@@ -20,7 +20,7 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.4.1 — Global Transport
+## Current milestone: v0.4.2 — Per-Track Groove Grids
 
 The desktop sandbox now includes:
 
@@ -38,8 +38,8 @@ The desktop sandbox now includes:
 - per-step chop and velocity editing
 - live record / overdub with **QNTZ / FREE / CURR** timing modes
 - destructive post-record **APPLY Q** that moves FREE events to the nearest current swung grid and clears the old timing
-- selectable **1/8 / 1/16 / 1/32 / 1/8T / 1/16T** sequence grids on a **96 PPQN** transport
-- global **50–75% swing** on straight grids
+- independent per-track **1/8 / 1/16 / 1/32 / 1/8T / 1/16T** sequence grids on a shared **96 PPQN** transport
+- independent per-track **50–75% swing** on straight grids
 - procedural quarter-note click track with bar accent
 - **global PLAY/STOP transport from every page**, with STOP silencing sequencer voices and active auditions
 - per-track sequencer mute
@@ -50,7 +50,7 @@ The desktop sandbox now includes:
 1. Load/chop samples on A, B and/or C as normal.
 2. Press **SEQ**.
 3. Select A/B/C with the final three keys.
-4. Use **PRESETS** to choose the grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for swing.
+4. Select A/B/C, then use **PRESETS** to choose that track's grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for that track's swing.
 5. Use **K1** for sequence length and **K2** to choose a step. Press a chop key to place it precisely.
 6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then arm **REC** and press **PLAY/STOP**.
 7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
@@ -58,8 +58,8 @@ The desktop sandbox now includes:
 
 Sequencer controls:
 
-- **PRESETS** — grid resolution: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T
-- **ALGORITHM** — swing, 50–75% (straight grids)
+- **PRESETS** — active track grid resolution: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T
+- **ALGORITHM** — active track swing, 50–75% (straight grids)
 - **K1** — length (1–64 steps)
 - **K2** — edit step
 - **K3** — BPM
@@ -72,9 +72,11 @@ Sequencer controls:
 - **PLAY/STOP** — global transport from every page; STOP also silences active audition/sample voices
 - **REC** — live record / overdub arm
 
-The three track lengths remain independent. Grid resolution determines how much musical time each step represents: for example, 16 steps at 1/16 is one 4/4 bar, while 16 steps at 1/8 is two bars.
+The three track lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
 
-**v0.4.1 transport rule:** PLAY/STOP now means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
+**v0.4.1 transport rule:** PLAY/STOP means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
+
+**v0.4.2 groove rule:** BPM/transport/click stay shared, but each sequence track owns its own grid and swing. Changing C to 1/32 for hi-hats no longer changes A or B. Live QNTZ and APPLY Q always use the active track's own grid/swing. FREE timing also retains its raw 96-PPQN performance tick, so changing a track's grid before APPLY Q does not move the performance prematurely.
 
 
 ## Manual chop quick start

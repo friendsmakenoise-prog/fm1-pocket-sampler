@@ -23,12 +23,14 @@ void SequenceTrack::setLength(std::size_t steps) noexcept {
 }
 
 void SequenceTrack::setEvent(std::size_t step, std::size_t sliceIndex, std::uint8_t velocity,
-                             std::int16_t timingTicks, bool freeTiming) noexcept {
+                             std::int16_t timingTicks, bool freeTiming,
+                             std::uint16_t rawTick) noexcept {
     if (step >= kMaxSteps || sliceIndex >= 24) return;
     events_[step].active = true;
     events_[step].sliceIndex = static_cast<std::uint8_t>(sliceIndex);
     events_[step].velocity = std::clamp<std::uint8_t>(velocity, 1, 127);
     events_[step].timingTicks = timingTicks;
+    events_[step].rawTick = freeTiming ? rawTick : 0;
     events_[step].freeTiming = freeTiming;
 }
 
@@ -46,11 +48,7 @@ const StepEvent& SequenceTrack::event(std::size_t step) const noexcept {
     return events_[step];
 }
 
-void Sequencer::setBpm(float bpm) noexcept {
-    bpm_ = std::clamp(bpm, kMinBpm, kMaxBpm);
-}
-
-std::uint32_t Sequencer::ticksPerStep() const noexcept {
+std::uint32_t SequenceTrack::ticksPerStep() const noexcept {
     switch (grid_) {
         case GridResolution::Eighth: return 48;
         case GridResolution::Sixteenth: return 24;
@@ -62,7 +60,7 @@ std::uint32_t Sequencer::ticksPerStep() const noexcept {
     return 24;
 }
 
-const char* Sequencer::gridLabel() const noexcept {
+const char* SequenceTrack::gridLabel() const noexcept {
     switch (grid_) {
         case GridResolution::Eighth: return "1/8";
         case GridResolution::Sixteenth: return "1/16";
@@ -74,20 +72,56 @@ const char* Sequencer::gridLabel() const noexcept {
     return "1/16";
 }
 
-void Sequencer::setSwing(float percent) noexcept {
+void SequenceTrack::setSwing(float percent) noexcept {
     swingPercent_ = std::clamp(percent, kMinSwing, kMaxSwing);
 }
 
-bool Sequencer::swingApplies() const noexcept {
+bool SequenceTrack::swingApplies() const noexcept {
     return grid_ == GridResolution::Eighth || grid_ == GridResolution::Sixteenth ||
            grid_ == GridResolution::ThirtySecond;
 }
 
-std::int32_t Sequencer::swingDelayTicks(std::size_t step) const noexcept {
+std::int32_t SequenceTrack::swingDelayTicks(std::size_t step) const noexcept {
     if (!swingApplies() || (step % 2U) == 0U || swingPercent_ <= 50.0f) return 0;
     const double pairTicks = static_cast<double>(ticksPerStep()) * 2.0;
     const double delay = pairTicks * (static_cast<double>(swingPercent_) / 100.0 - 0.5);
     return static_cast<std::int32_t>(std::llround(delay));
+}
+
+void Sequencer::setBpm(float bpm) noexcept {
+    bpm_ = std::clamp(bpm, kMinBpm, kMaxBpm);
+}
+
+void Sequencer::setGrid(std::size_t trackIndex, GridResolution gridValue) noexcept {
+    track(trackIndex).setGrid(gridValue);
+}
+
+GridResolution Sequencer::grid(std::size_t trackIndex) const noexcept {
+    return track(trackIndex).grid();
+}
+
+std::uint32_t Sequencer::ticksPerStep(std::size_t trackIndex) const noexcept {
+    return track(trackIndex).ticksPerStep();
+}
+
+const char* Sequencer::gridLabel(std::size_t trackIndex) const noexcept {
+    return track(trackIndex).gridLabel();
+}
+
+void Sequencer::setSwing(std::size_t trackIndex, float percent) noexcept {
+    track(trackIndex).setSwing(percent);
+}
+
+float Sequencer::swing(std::size_t trackIndex) const noexcept {
+    return track(trackIndex).swing();
+}
+
+bool Sequencer::swingApplies(std::size_t trackIndex) const noexcept {
+    return track(trackIndex).swingApplies();
+}
+
+std::int32_t Sequencer::swingDelayTicks(std::size_t trackIndex, std::size_t step) const noexcept {
+    return track(trackIndex).swingDelayTicks(step);
 }
 
 SequenceTrack& Sequencer::track(std::size_t index) noexcept {
@@ -104,13 +138,13 @@ double Sequencer::framesPerTick(std::uint32_t sampleRate) const noexcept {
            (static_cast<double>(bpm_) * static_cast<double>(kPpqn));
 }
 
-double Sequencer::framesPerStep(std::uint32_t sampleRate) const noexcept {
-    return framesPerTick(sampleRate) * static_cast<double>(ticksPerStep());
+double Sequencer::framesPerStep(std::uint32_t sampleRate, std::size_t trackIndex) const noexcept {
+    return framesPerTick(sampleRate) * static_cast<double>(ticksPerStep(trackIndex));
 }
 
 std::uint64_t Sequencer::patternTicks(std::size_t trackIndex) const noexcept {
     const auto& sequence = track(trackIndex);
-    return static_cast<std::uint64_t>(sequence.length()) * ticksPerStep();
+    return static_cast<std::uint64_t>(sequence.length()) * sequence.ticksPerStep();
 }
 
 std::uint64_t Sequencer::gridStepTick(std::size_t trackIndex, std::size_t step) const noexcept {
@@ -118,8 +152,8 @@ std::uint64_t Sequencer::gridStepTick(std::size_t trackIndex, std::size_t step) 
     if (sequence.length() == 0) return 0;
     step %= sequence.length();
     const auto period = patternTicks(trackIndex);
-    const long long straight = static_cast<long long>(step * static_cast<std::size_t>(ticksPerStep()));
-    return normalizeTick(straight + swingDelayTicks(step), period);
+    const long long straight = static_cast<long long>(step * static_cast<std::size_t>(sequence.ticksPerStep()));
+    return normalizeTick(straight + sequence.swingDelayTicks(step), period);
 }
 
 std::uint64_t Sequencer::eventTick(std::size_t trackIndex, std::size_t step,
@@ -127,8 +161,10 @@ std::uint64_t Sequencer::eventTick(std::size_t trackIndex, std::size_t step,
     const auto period = patternTicks(trackIndex);
     if (period == 0) return 0;
     if (!event.freeTiming) return gridStepTick(trackIndex, step);
-    const long long straight = static_cast<long long>(step * static_cast<std::size_t>(ticksPerStep()));
-    return normalizeTick(straight + static_cast<long long>(event.timingTicks), period);
+    // FREE performances are anchored to their captured raw transport tick, not
+    // to the track's current grid. This lets the user change grid/swing and then
+    // APPLY Q without the unquantized performance moving first.
+    return normalizeTick(static_cast<long long>(event.rawTick), period);
 }
 
 double Sequencer::circularDistance(double a, double b, double period) noexcept {
@@ -177,7 +213,7 @@ std::size_t Sequencer::nearestStraightStep(std::size_t trackIndex, double patter
 
     std::size_t best = 0;
     double bestDistance = std::numeric_limits<double>::max();
-    const double stepTicks = static_cast<double>(ticksPerStep());
+    const double stepTicks = static_cast<double>(sequence.ticksPerStep());
     for (std::size_t step = 0; step < length; ++step) {
         const double target = static_cast<double>(step) * stepTicks;
         const double distance = circularDistance(patternTick, target, period);
@@ -191,10 +227,11 @@ std::size_t Sequencer::nearestStraightStep(std::size_t trackIndex, double patter
 
 std::int16_t Sequencer::freeTimingOffset(std::size_t trackIndex, std::size_t step,
                                          double patternTick) const noexcept {
+    const auto& sequence = track(trackIndex);
     const double period = static_cast<double>(patternTicks(trackIndex));
     if (period <= 0.0) return 0;
-    const double straight = static_cast<double>(step % track(trackIndex).length()) *
-                            static_cast<double>(ticksPerStep());
+    const double straight = static_cast<double>(step % sequence.length()) *
+                            static_cast<double>(sequence.ticksPerStep());
     const long long rounded = std::llround(signedCircularDelta(patternTick, straight, period));
     return static_cast<std::int16_t>(std::clamp<long long>(rounded, -32768, 32767));
 }
@@ -232,6 +269,7 @@ QuantizeResult Sequencer::quantizeTrack(std::size_t trackIndex) noexcept {
 
         StepEvent snapped = event;
         snapped.timingTicks = 0;
+        snapped.rawTick = 0;
         snapped.freeTiming = false;
         quantized[target] = snapped;
         bestDistance[target] = distance;
@@ -242,7 +280,7 @@ QuantizeResult Sequencer::quantizeTrack(std::size_t trackIndex) noexcept {
     for (std::size_t step = 0; step < length; ++step) {
         const auto& event = quantized[step];
         if (!event.active) continue;
-        sequence.setEvent(step, event.sliceIndex, event.velocity, 0, false);
+        sequence.setEvent(step, event.sliceIndex, event.velocity, 0, false, 0);
         ++result.activeAfter;
     }
     // Preserve dormant events outside the current loop length. Shrinking a
@@ -251,7 +289,8 @@ QuantizeResult Sequencer::quantizeTrack(std::size_t trackIndex) noexcept {
     for (std::size_t step = length; step < SequenceTrack::kMaxSteps; ++step) {
         const auto& event = source[step];
         if (!event.active) continue;
-        sequence.setEvent(step, event.sliceIndex, event.velocity, event.timingTicks, event.freeTiming);
+        sequence.setEvent(step, event.sliceIndex, event.velocity, event.timingTicks,
+                          event.freeTiming, event.rawTick);
     }
     return result;
 }

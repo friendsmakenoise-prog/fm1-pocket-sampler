@@ -37,14 +37,14 @@ The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition funct
 
 With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbouring chops.
 
-## SEQ page — v0.4.1
+## SEQ page — v0.4.2
 
 | FM-1 control | Sequencer function |
 |---|---|
 | PLAY/STOP | Global transport; starts/stops all sequence tracks from any page |
 | REC | Arm live record/overdub |
-| PRESETS | Grid: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
-| ALGORITHM | Swing 50–75% on straight grids |
+| PRESETS | Active track grid: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
+| ALGORITHM | Active track swing 50–75% on straight grids |
 | K1 | Active track length, 1–64 steps |
 | K2 | Step edit cursor |
 | K3 | Global tempo, 40–240 BPM |
@@ -57,7 +57,7 @@ With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbou
 | final 3 keys | Select sequence track A/B/C |
 | first 24 keys | Place/audition chop; during REC+PLAY, record chop |
 
-All sampler tracks share one **96 PPQN** transport but keep independent 1–64-step lengths. The selected grid controls how much musical time each step represents. Quantized events follow the current swing grid dynamically. FREE events retain their signed timing offset until APPLY Q is used; APPLY Q moves them to the nearest current swung grid and clears the old unquantized timing.
+All sampler tracks share one **96 PPQN** clock, BPM, global PLAY/STOP and click, but each track keeps its own 1–64-step length, grid resolution and swing. Quantized events follow that track's current swing grid dynamically. FREE events retain both their signed display offset and their raw captured 96-PPQN tick until APPLY Q is used; changing the track grid first does not move the raw performance. APPLY Q then moves them to the nearest grid point for that track and clears the old unquantized timing.
 
 The click is synthesized procedurally at quarter-note intervals, with a stronger beat-1 accent every four quarter notes.
 
@@ -91,3 +91,8 @@ With MAN+REC armed, the next uncreated key still captures the next boundary. Any
 ## v0.4.1 Global transport
 
 PLAY/STOP is no longer context-sensitive. From any page, PLAY starts the shared 96-PPQN transport at tick zero and drives every sequenced sampler track plus the click when enabled. STOP resets the transport and immediately silences sequencer-triggered sample voices and any MASTER/MAN audition that is currently sounding. Individual audition remains on the keybed, so the transport button no longer doubles as a per-track preview control.
+
+
+## v0.4.2 Per-track grid + swing
+
+A/B/C no longer share one quantize grid. PRESETS and ALGORITHM on the SEQ page edit only the currently selected sequence track. BPM, click and PLAY/STOP remain global. This allows combinations such as A=1/16 drums, B=1/8T chops and C=1/32 hi-hats without one track changing the timing basis of the others. APPLY Q and live QNTZ always reference the active track's own grid and swing.

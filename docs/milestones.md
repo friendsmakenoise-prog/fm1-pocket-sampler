@@ -38,3 +38,8 @@ Moves the protected groovebox workflow onto a 96-PPQN transport with selectable 
 ## v0.4.1 — Global Transport
 
 Makes PLAY/STOP hardware-wide instead of page-dependent. PLAY always starts the shared 96-PPQN transport from zero; STOP halts the transport/click and silences sequencer voices plus any active edit audition. Keybed audition and MAN rehearsal remain independent.
+
+
+## v0.4.2 — Per-Track Groove Grids
+
+Moves grid resolution and swing from global sequencer state into each A/B/C sequence track while keeping BPM, 96-PPQN transport, click and PLAY/STOP global. Live QNTZ and APPLY Q now use the active track's own groove definition. FREE-recorded events also retain their raw transport tick so changing grid/swing before APPLY Q does not silently reinterpret the performance.

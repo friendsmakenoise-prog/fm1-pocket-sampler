@@ -45,8 +45,8 @@
 - [x] nearest-step record quantise
 - [x] FREE live timing at 96 PPQN
 - [x] destructive post-record quantise to current swung grid
-- [x] selectable 1/8 / 1/16 / 1/32 / triplet grids
-- [x] 50–75% swing
+- [x] independent per-track 1/8 / 1/16 / 1/32 / triplet grids
+- [x] independent per-track 50–75% swing
 - [x] procedural click track
 - [x] global PLAY/STOP transport across pages
 - [x] per-step velocity
