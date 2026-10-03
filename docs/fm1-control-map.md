@@ -70,3 +70,13 @@ Mouse waveform editing and right-drag panning remain desktop development conveni
 With MAN chop mode and REC armed, the playable keys become an ordered chop-capture strip. S01 is fixed to MASTER START and starts the audition pass if it is stopped. S02..S24 stamp successive chop starts at the current play position. Keys must be used in order so the physical keyboard always matches chop order. SEL (while MAN+REC is armed) and desktop Backspace undo the most recently stamped boundary.
 
 MASTER TRIM K4 controls the current Sample A/B/C track level. CHOP EDIT K4 still controls only the selected chop level, so track and chop gain remain independent and multiplicative.
+
+
+## v0.3.2 MAN capture feedback
+
+While MAN+REC is armed, the display holds the full MASTER region in view. The red line is the live audition playhead; each accepted S02..S24 punch appears immediately as a labelled shared boundary. The screen shows the expected next key and current position. S01 always starts/restarts playback from MASTER START; restarting does not erase boundaries unless beginning a brand-new armed pass. SEL/Backspace removes the most recent boundary and steps the expected key backwards.
+
+
+## v0.3.3 MAN rehearsal / cue
+
+With MAN+REC armed, the next uncreated key still captures the next boundary. Any earlier, already-created chop key is non-destructive: it restarts playback from that chop and becomes the rehearsal cue point. For example, if S06 is next, S05 gives a one-chop run-up and S03 gives a longer groove run-up before S06 is punched. The current cue point is highlighted separately from the red next-capture key; SEL/Backspace still removes the latest boundary.

@@ -16,7 +16,7 @@
 - [x] waveform display
 - [x] WAV / MP3 / FLAC / OGG desktop import
 - [x] 8 / 16 / 24 equal chops
-- [x] sequential manual punch chops + undo
+- [x] sequential manual punch chops + undo + rehearsal/cue from existing chops
 - [x] master trim + master tune before chopping
 - [x] per-track master level plus per-chop level
 - [x] PRE / GATE / 1SHOT / LOOP / TAIL trim audition

@@ -101,3 +101,14 @@ MASTER TUNE adds only one floating-point control value per sampler engine in the
 The v0.3 sequencer deliberately stores events rather than audio. Each sampler track has at most 64 step records containing an active flag, chop index and velocity, plus a few bytes of track state. Even allowing for C++ structure padding, the three-track grid remains in the low-kilobyte range on desktop and can be packed much tighter in firmware. Independent track length, quantise state, BPM, mute and edit cursors do not materially change the audio-memory budget.
 
 The expensive part remains the voices that those events trigger, not the sequence data itself. The real FM-1 port should therefore keep the compact event model and benchmark a shared sampler voice pool.
+
+## Near-term feature cost (v0.3.3 planning)
+
+The next proposed musical features are inexpensive in RAM/flash compared with sample payloads:
+
+- **sequencer grid/quantise divisions** — a few bytes of state plus timing arithmetic; effectively negligible storage cost;
+- **click/metronome** — can be generated procedurally from a short impulse/noise/envelope, so it needs almost no sample storage and only tiny runtime state;
+- **FM/DX-style sequence track** — sequence events are metadata and remain low-kilobyte at most. The real cost is the FM synthesis engine/voice CPU and its working state, not the note grid;
+- **pattern banks/song chains** — cheap enough to keep many patterns if events are packed; storage scales with event count rather than audio duration.
+
+The main constraints remain sample-bank flash, the real measured dynamic RAM headroom, display buffering, and simultaneous DSP/voice load. A fourth FM sequence track is therefore much more plausible than adding another stream of recorded audio.

@@ -18,3 +18,8 @@ Future development can extend this workflow, but should avoid making the core se
 ## v0.3.1 — Manual Chop + Track Level
 
 Repairs manual chopping around a sequential keybed workflow and adds per-track master level while preserving per-chop level.
+
+
+## v0.3.2 — Manual Capture Reliability
+
+Hardens the performance-style manual chopping workflow and adds visible live playhead/boundary feedback without changing the protected v0.3.0 sequencer workflow.

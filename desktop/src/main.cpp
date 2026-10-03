@@ -63,6 +63,8 @@ struct TrackState {
     bool mono = true;
     bool linkChops = true;
     bool manualPunchStarted = false;
+    std::size_t manualNextKey = 0; // 0=S01 start confirmation, 1=S02 boundary, ...
+    std::size_t manualCueKey = kMaxSlices; // existing chop used as the current rehearsal start
     std::atomic<bool> previewPlaying{false};
     double previewPosition = 0.0;
     std::size_t previewStart = 0;
@@ -281,6 +283,8 @@ void setChopMode(TrackState& t, ChopMode mode) {
     if (mode == ChopMode::Manual) {
         t.manualMarkers = {t.masterStart, t.masterEnd};
         t.manualPunchStarted = false;
+        t.manualNextKey = 0;
+        t.manualCueKey = kMaxSlices;
     }
     rebuildChops(t);
     gUi.status = std::string("SAMPLE ") + trackLetter(gUi.activeTrack) + "  " + chopModeLabel(mode) + " chop mode.";
@@ -753,45 +757,98 @@ std::size_t previewFrameSnapshot(const TrackState& t) {
     return std::min<std::size_t>(t.sample.frames(), static_cast<std::size_t>(t.previewPosition));
 }
 
+void showManualCaptureView(TrackState& t) {
+    if (t.sample.empty()) return;
+    t.viewStart = std::min(t.masterStart, t.sample.frames());
+    t.viewEnd = std::clamp(t.masterEnd, t.viewStart + 1, t.sample.frames());
+}
+
+std::size_t manualExpectedKey(const TrackState& t) {
+    if (!t.manualPunchStarted) return 0;
+    return std::min<std::size_t>(t.manualNextKey, kMaxSlices);
+}
+
+void startManualRehearsal(TrackState& t, std::size_t keyIndex) {
+    if (t.sample.empty() || !t.manualPunchStarted || t.manualMarkers.size() < 2 ||
+        keyIndex >= t.manualNextKey || keyIndex >= t.manualMarkers.size() - 1) return;
+
+    stopAllPreviews();
+    const std::size_t start = std::clamp(t.manualMarkers[keyIndex], t.masterStart, t.masterEnd);
+    if (start >= t.masterEnd) return;
+
+    t.auditionMode = AuditionMode::OneShot;
+    t.auditionGateHeld = false;
+    t.previewStart = start;
+    t.previewEnd = t.masterEnd;
+    t.previewPosition = static_cast<double>(start);
+    t.previewPlaying.store(true);
+    t.manualCueKey = keyIndex;
+    t.selectedSlice = std::min<std::size_t>(keyIndex, t.activeSlices > 0 ? t.activeSlices - 1 : 0);
+    gUi.auditionKeyCode = 0;
+    gUi.auditionFromMouse = false;
+    showManualCaptureView(t);
+}
+
 void manualPunchKeyHit(std::size_t keyIndex) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     auto& t = activeTrack();
     if (t.sample.empty() || keyIndex >= kMaxSlices) return;
-    if (t.chopMode != ChopMode::Manual) setChopMode(t, ChopMode::Manual);
 
-    // Manual chopping is deliberately sequential: S01 owns MASTER START,
-    // then S02..S24 stamp successive shared boundaries while audio runs.
+    if (t.chopMode != ChopMode::Manual) {
+        setChopMode(t, ChopMode::Manual);
+        gUi.punchArmed = true;
+    }
+
+    // S01 is a deliberate 'start the pass' gesture. It resets the capture map
+    // to MASTER START/END and always restarts playback at MASTER START.
     if (!t.manualPunchStarted) {
         if (keyIndex != 0) {
-            gUi.status = "MAN PUNCH: start with S01.";
+            gUi.status = "MAN REC: hit S01 first.";
             return;
         }
         t.manualMarkers = {t.masterStart, t.masterEnd};
         syncManualSlices(t);
         t.selectedSlice = 0;
         t.manualPunchStarted = true;
-        centerViewOn(t, t.masterStart);
-        if (!t.previewPlaying.load()) startMasterAudition(AuditionMode::OneShot);
-        gUi.status = "MAN PUNCH: S01 = MASTER START. Next S02.";
+        t.manualNextKey = 1;
+        t.manualCueKey = 0;
+        showManualCaptureView(t);
+        startMasterAudition(AuditionMode::OneShot);
+        gUi.status = "MAN REC: S01 = MASTER START. Listening for S02.";
         return;
     }
 
-    const std::size_t expectedKey = t.activeSlices; // active 1 slice -> next boundary belongs to S02.
-    if (expectedKey >= kMaxSlices) {
-        gUi.status = "MAN PUNCH: 24 chops captured.";
-        return;
-    }
-    if (!t.previewPlaying.load()) {
-        if (keyIndex == 0) {
-            startMasterAudition(AuditionMode::OneShot);
-            gUi.status = TextFormat("MAN PUNCH: pass restarted. Next S%02i.", static_cast<int>(expectedKey + 1));
+    const std::size_t expectedKey = manualExpectedKey(t);
+
+    // Any chop that already exists becomes a rehearsal/cue key while REC is
+    // armed. It never changes the chop map: it simply restarts playback from
+    // that chop so you can regain the groove before punching the next boundary.
+    if (keyIndex < expectedKey) {
+        startManualRehearsal(t, keyIndex);
+        if (expectedKey >= kMaxSlices) {
+            gUi.status = TextFormat("MAN REC: rehearse from S%02i. Chop map complete.",
+                                    static_cast<int>(keyIndex + 1));
         } else {
-            gUi.status = "MAN PUNCH: playback stopped. Hit S01 to restart the pass.";
+            gUi.status = TextFormat("MAN REC: rehearse from S%02i. Next S%02i.",
+                                    static_cast<int>(keyIndex + 1), static_cast<int>(expectedKey + 1));
         }
         return;
     }
+
+    if (expectedKey >= kMaxSlices) {
+        gUi.status = "MAN REC: 24 chops captured. Existing keys rehearse; SEL = undo.";
+        return;
+    }
+
     if (keyIndex != expectedKey) {
-        gUi.status = TextFormat("MAN PUNCH: next key is S%02i.", static_cast<int>(expectedKey + 1));
+        gUi.status = TextFormat("MAN REC: next capture is S%02i. Earlier keys rehearse.",
+                                static_cast<int>(expectedKey + 1));
+        return;
+    }
+
+    if (!t.previewPlaying.load()) {
+        gUi.status = TextFormat("MAN REC: playback stopped. Cue S01-S%02i, then punch S%02i.",
+                                static_cast<int>(expectedKey), static_cast<int>(expectedKey + 1));
         return;
     }
 
@@ -799,22 +856,29 @@ void manualPunchKeyHit(std::size_t keyIndex) {
         ? t.manualMarkers[t.manualMarkers.size() - 2]
         : t.masterStart;
     if (previousBoundary + 1 >= t.masterEnd) {
-        gUi.status = "MAN PUNCH: no room for another chop.";
+        gUi.status = "MAN REC: no room for another chop.";
         return;
     }
 
-    std::size_t frame = previewFrameSnapshot(t);
-    frame = std::clamp(frame, previousBoundary + 1, t.masterEnd - 1);
+    const std::size_t frame = previewFrameSnapshot(t);
+    if (frame <= previousBoundary || frame >= t.masterEnd) {
+        gUi.status = TextFormat("MAN REC: wait for playhead, then hit S%02i.", static_cast<int>(expectedKey + 1));
+        return;
+    }
+
     t.manualMarkers.insert(t.manualMarkers.end() - 1, frame);
     syncManualSlices(t);
     t.selectedSlice = std::min<std::size_t>(keyIndex, t.activeSlices - 1);
-    centerViewOn(t, frame);
+    t.manualNextKey = keyIndex + 1;
+    showManualCaptureView(t);
 
-    if (t.activeSlices >= kMaxSlices)
-        gUi.status = "MAN PUNCH: S24 captured. Chop map complete.";
-    else
-        gUi.status = TextFormat("MAN PUNCH: S%02i start captured. Next S%02i.",
-                                static_cast<int>(keyIndex + 1), static_cast<int>(keyIndex + 2));
+    const double seconds = static_cast<double>(frame) / std::max<uint32_t>(1, t.sample.sampleRate);
+    if (t.manualNextKey >= kMaxSlices) {
+        gUi.status = TextFormat("MAN REC: S24 @ %.2fs. Chop map complete.", seconds);
+    } else {
+        gUi.status = TextFormat("MAN REC: S%02i @ %.2fs. Next S%02i.",
+                                static_cast<int>(keyIndex + 1), seconds, static_cast<int>(t.manualNextKey + 1));
+    }
 }
 
 void undoLastManualMarker() {
@@ -826,21 +890,26 @@ void undoLastManualMarker() {
     }
 
     if (t.manualMarkers.size() > 2) {
-        const std::size_t removed = t.manualMarkers[t.manualMarkers.size() - 2];
         t.manualMarkers.erase(t.manualMarkers.end() - 2);
         syncManualSlices(t);
         t.selectedSlice = t.activeSlices > 0 ? t.activeSlices - 1 : 0;
-        centerViewOn(t, removed);
-        gUi.status = TextFormat("MAN UNDO: last boundary removed. Next S%02i.",
-                                static_cast<int>(t.activeSlices + 1));
+        t.manualPunchStarted = true;
+        t.manualNextKey = t.activeSlices;
+        if (t.manualCueKey >= t.manualNextKey)
+            t.manualCueKey = t.manualNextKey > 0 ? t.manualNextKey - 1 : kMaxSlices;
+        showManualCaptureView(t);
+        gUi.status = TextFormat("MAN UNDO: boundary removed. Next S%02i.",
+                                static_cast<int>(t.manualNextKey + 1));
         return;
     }
 
     if (t.manualPunchStarted) {
         t.manualPunchStarted = false;
+        t.manualNextKey = 0;
+        t.manualCueKey = kMaxSlices;
         t.selectedSlice = 0;
-        centerViewOn(t, t.masterStart);
-        gUi.status = "MAN UNDO: S01 start confirmation cleared.";
+        showManualCaptureView(t);
+        gUi.status = "MAN UNDO: start pass cleared. Hit S01 to begin.";
     } else {
         gUi.status = "MAN UNDO: nothing to remove.";
     }
@@ -932,6 +1001,8 @@ std::string loadSampleIntoActiveTrack(const std::string& path) {
         t.selectedSlice = 0;
         t.manualMarkers.clear();
         t.manualPunchStarted = false;
+        t.manualCueKey = kMaxSlices;
+        t.manualNextKey = 0;
         stopPreview(t);
         t.previewPosition = 0.0;
         t.previewStart = 0;
@@ -1115,24 +1186,52 @@ void drawWaveform(Rectangle bounds, const TrackState& t,
     drawFrameLine(t.masterStart, Color{246, 113, 63, 255}, 2.0f);
     drawFrameLine(t.masterEnd, Color{246, 113, 63, 255}, 2.0f);
 
-    // Always show the chop map, even while MASTER TRIM is selected. That way
-    // the user never loses sight of the 8/16/24/manual divisions. In CHOP edit
-    // the selected slice is promoted to the yellow focus markers.
+    // Always show the chop map, even while MASTER TRIM is selected. During a
+    // manual capture pass, internal boundaries are promoted and labelled so
+    // you can see the map being built in real time.
     for (std::size_t i = 0; i < t.activeSlices; ++i) {
         if (!slices[i].valid()) continue;
         const bool selected = gUi.editStage == EditStage::Chop && i == t.selectedSlice;
-        const Color marker = selected ? kMarker
-                                      : (gUi.editStage == EditStage::Chop
-                                             ? Color{93, 145, 112, 225}
-                                             : Color{76, 116, 94, 170});
-        drawFrameLine(slices[i].startFrame, marker, selected ? 2.0f : 1.0f);
+        const bool manualCapture = punchArmed && t.chopMode == ChopMode::Manual;
+        const Color marker = manualCapture ? kMarker
+                                           : (selected ? kMarker
+                                                       : (gUi.editStage == EditStage::Chop
+                                                              ? Color{93, 145, 112, 225}
+                                                              : Color{76, 116, 94, 170}));
+        drawFrameLine(slices[i].startFrame, marker, (manualCapture || selected) ? 2.0f : 1.0f);
     }
     if (gUi.editStage == EditStage::Chop && t.selectedSlice < t.activeSlices && slices[t.selectedSlice].valid())
         drawFrameLine(slices[t.selectedSlice].endFrame, kMarker, 2.0f);
 
+    if (punchArmed && t.chopMode == ChopMode::Manual && t.manualMarkers.size() > 2) {
+        for (std::size_t markerIndex = 1; markerIndex + 1 < t.manualMarkers.size(); ++markerIndex) {
+            const std::size_t frame = t.manualMarkers[markerIndex];
+            if (frame < viewStart || frame > viewEnd) continue;
+            const float x = bounds.x + bounds.width * static_cast<float>(frame - viewStart) / static_cast<float>(span);
+            const char* label = TextFormat("S%02i", static_cast<int>(markerIndex + 1));
+            DrawText(label, static_cast<int>(x + 3.0f), static_cast<int>(bounds.y + 3.0f), 8, kMarker);
+        }
+    }
+
+    if (punchArmed && t.chopMode == ChopMode::Manual && t.manualPunchStarted &&
+        t.manualCueKey < t.manualNextKey && t.manualCueKey < t.manualMarkers.size() - 1) {
+        const std::size_t cueFrame = t.manualMarkers[t.manualCueKey];
+        if (cueFrame >= viewStart && cueFrame <= viewEnd) {
+            drawFrameLine(cueFrame, kCream, 2.5f);
+            const float x = bounds.x + bounds.width * static_cast<float>(cueFrame - viewStart) / static_cast<float>(span);
+            DrawText("CUE", static_cast<int>(x + 3.0f), static_cast<int>(bounds.y + bounds.height - 12.0f), 8, kCream);
+        }
+    }
+
     const std::size_t preview = previewFrameSnapshot(t);
-    if (t.previewPlaying.load() && preview >= viewStart && preview <= viewEnd)
-        drawFrameLine(preview, punchArmed ? Color{226, 81, 73, 255} : Color{230, 232, 225, 220}, 2.0f);
+    if (t.previewPlaying.load() && preview >= viewStart && preview <= viewEnd) {
+        const Color playhead = punchArmed ? Color{239, 80, 67, 255} : Color{230, 232, 225, 220};
+        drawFrameLine(preview, playhead, punchArmed ? 3.0f : 2.0f);
+        if (punchArmed) {
+            const float x = bounds.x + bounds.width * static_cast<float>(preview - viewStart) / static_cast<float>(span);
+            DrawCircleV(Vector2{x, bounds.y + 5.0f}, 3.5f, playhead);
+        }
+    }
 }
 
 struct PianoKeyVisual {
@@ -1192,6 +1291,9 @@ void drawPiano(const std::vector<PianoKeyVisual>& keys, const TrackState& t) {
     };
 
     int seqAssignedSlice = -1;
+    const bool manualCapture = gUi.page != ScreenPage::Seq && gUi.editStage == EditStage::Chop &&
+                               gUi.punchArmed && t.chopMode == ChopMode::Manual;
+    const std::size_t manualExpected = manualCapture ? manualExpectedKey(t) : kMaxSlices;
     if (gUi.page == ScreenPage::Seq) {
         std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
         const auto& sequence = gSeq.engine.track(gUi.activeTrack);
@@ -1206,10 +1308,12 @@ void drawPiano(const std::vector<PianoKeyVisual>& keys, const TrackState& t) {
         bool selected = false;
         if (key.index < kMaxSlices) {
             if (gUi.page == ScreenPage::Seq) selected = static_cast<int>(key.index) == seqAssignedSlice;
+            else if (manualCapture) selected = key.index <= manualExpected;
             else selected = key.index == t.selectedSlice && key.index < t.activeSlices;
         } else selected = (key.index - kMaxSlices) == gUi.activeTrack;
-        DrawCircleV(Vector2{key.rect.x + key.rect.width * 0.5f, ledY}, 2.8f,
-                    selected ? kMarker : Color{87, 31, 24, 255});
+        const bool expectedManualKey = manualCapture && key.index < kMaxSlices && key.index == manualExpected;
+        DrawCircleV(Vector2{key.rect.x + key.rect.width * 0.5f, ledY}, expectedManualKey ? 4.0f : 2.8f,
+                    expectedManualKey ? Color{239, 80, 67, 255} : (selected ? kMarker : Color{87, 31, 24, 255}));
         if (key.upperOrdinal >= 0 && key.upperOrdinal < static_cast<int>(upperLabels.size())) {
             const char* label = upperLabels[static_cast<std::size_t>(key.upperOrdinal)];
             if (label[0] != '\0') {
@@ -1227,19 +1331,28 @@ void drawPiano(const std::vector<PianoKeyVisual>& keys, const TrackState& t) {
         const int auditionOrdinal = trimContext && !trackKey ? masterAuditionOrdinal(key.index) : -1;
         const AuditionMode keyAuditionMode = auditionModeForOrdinal(auditionOrdinal);
         const bool auditionActive = auditionOrdinal >= 0 && t.previewPlaying.load() && t.auditionMode == keyAuditionMode;
+        const bool capturedManualKey = manualCapture && !trackKey && t.manualPunchStarted && key.index < t.manualNextKey;
+        const bool expectedManualKey = manualCapture && !trackKey && key.index == manualExpected;
+        const bool cueManualKey = manualCapture && !trackKey && t.manualPunchStarted &&
+                                  key.index == t.manualCueKey && key.index < t.manualNextKey;
         const bool selected = trackKey ? (key.index - kMaxSlices) == gUi.activeTrack
                                        : (gUi.page == ScreenPage::Seq
                                               ? static_cast<int>(key.index) == seqAssignedSlice
-                                              : (gUi.editStage == EditStage::Trim ? auditionActive
-                                                                                  : (key.index == t.selectedSlice && sliceAssigned)));
+                                              : (manualCapture ? (capturedManualKey || expectedManualKey)
+                                                               : (gUi.editStage == EditStage::Trim ? auditionActive
+                                                                                                   : (key.index == t.selectedSlice && sliceAssigned))));
         Color fill = key.upper ? Color{148, 52, 34, 255} : Color{161, 57, 35, 255};
         if (!sliceAssigned && !trackKey) fill = Color{130, 48, 34, 255};
+        if (capturedManualKey) fill = Color{72, 51, 31, 255};
+        if (cueManualKey) fill = Color{91, 78, 62, 255};
+        if (expectedManualKey) fill = Color{187, 69, 42, 255};
         if (trackKey) fill = selected ? Color{58, 44, 35, 255} : Color{83, 46, 37, 255};
-        if (selected && !trackKey) fill = Color{72, 51, 31, 255};
+        if (selected && !trackKey && !expectedManualKey && !cueManualKey) fill = Color{72, 51, 31, 255};
 
         DrawRectangleRounded(key.rect, 0.46f, 10, fill);
-        DrawRectangleRoundedLinesEx(key.rect, 0.46f, 10, selected ? 2.0f : 1.0f,
-                                    selected ? kMarker : Color{111, 40, 29, 255});
+        DrawRectangleRoundedLinesEx(key.rect, 0.46f, 10, expectedManualKey ? 3.0f : (cueManualKey ? 2.5f : (selected ? 2.0f : 1.0f)),
+                                    expectedManualKey ? Color{239, 80, 67, 255}
+                                                      : (cueManualKey ? kCream : (selected ? kMarker : Color{111, 40, 29, 255})));
         Rectangle stripe{key.rect.x + key.rect.width * 0.47f, key.rect.y + key.rect.height * 0.23f,
                          std::max(2.0f, key.rect.width * 0.07f), key.rect.height * 0.45f};
         DrawRectangleRounded(stripe, 0.8f, 4, trackKey ? Color{236, 218, 196, 185}
@@ -1291,8 +1404,27 @@ void drawSamplerScreen(Rectangle screen, const TrackState& t,
     const Rectangle waveform{screen.x + 7.0f, screen.y + 28.0f, screen.width - 14.0f, screen.height - 86.0f};
     drawWaveform(waveform, t, slices, gUi.punchArmed);
 
+    const bool manualCapture = gUi.punchArmed && t.chopMode == ChopMode::Manual && gUi.editStage == EditStage::Chop;
     if (!t.sample.empty()) {
-        if (gUi.editStage == EditStage::Trim) {
+        if (manualCapture) {
+            const std::size_t expected = manualExpectedKey(t);
+            const double position = static_cast<double>(previewFrameSnapshot(t)) / std::max<uint32_t>(1, t.sample.sampleRate);
+            if (!t.manualPunchStarted) {
+                DrawText("MAN REC  START WITH S01", static_cast<int>(screen.x + 8),
+                         static_cast<int>(screen.y + screen.height - 50), 11, kMarker);
+            } else if (expected < kMaxSlices) {
+                const std::size_t cue = t.manualCueKey < t.manualNextKey ? t.manualCueKey : 0;
+                DrawText(TextFormat("MAN REC  FROM S%02i -> S%02i  %.2fs", static_cast<int>(cue + 1),
+                                    static_cast<int>(expected + 1), position),
+                         static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 50), 10, kMarker);
+            } else {
+                const std::size_t cue = t.manualCueKey < t.manualNextKey ? t.manualCueKey : 0;
+                DrawText(TextFormat("MAN REC  FROM S%02i  COMPLETE  %.2fs", static_cast<int>(cue + 1), position),
+                         static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 50), 10, kMarker);
+            }
+            DrawText(TextFormat("%02i CHOPS  OLD KEY=CUE  SEL=UNDO", static_cast<int>(t.activeSlices)),
+                     static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 34), 9, kScreenGreen);
+        } else if (gUi.editStage == EditStage::Trim) {
             const double start = static_cast<double>(t.masterStart) / t.sample.sampleRate;
             const double end = static_cast<double>(t.masterEnd) / t.sample.sampleRate;
             DrawText(TextFormat("MASTER %.2f-%.2fs  T%+.0f  LV%.0f%%", start, end, t.sampler.globalSemitones(),
@@ -1321,13 +1453,15 @@ void drawSamplerScreen(Rectangle screen, const TrackState& t,
         if (t.manualPunchStarted && t.activeSlices >= kMaxSlices) {
             punchTransport = "REC DONE";
         } else {
-            const std::size_t expected = t.manualPunchStarted ? t.activeSlices + 1 : 1;
+            const std::size_t expected = t.manualPunchStarted ? manualExpectedKey(t) + 1 : 1;
             punchTransport = TextFormat("REC S%02i", static_cast<int>(expected));
         }
         transport = punchTransport.c_str();
     }
-    DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 11) - 8),
-             static_cast<int>(screen.y + screen.height - 34), 11, gUi.punchArmed ? Color{233, 84, 72, 255} : kScreenGreen);
+    if (!manualCapture) {
+        DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 11) - 8),
+                 static_cast<int>(screen.y + screen.height - 34), 11, gUi.punchArmed ? Color{233, 84, 72, 255} : kScreenGreen);
+    }
 }
 
 void drawSequencerScreen(Rectangle screen) {
@@ -1690,7 +1824,10 @@ int main(int argc, char** argv) {
                 gUi.punchArmed = !gUi.punchArmed;
                 if (gUi.punchArmed) {
                     at.manualPunchStarted = false;
-                    gUi.status = "MAN PUNCH armed. Hit S01 to start, then S02..S24.";
+                    at.manualNextKey = 0;
+                    at.manualCueKey = kMaxSlices;
+                    showManualCaptureView(at);
+                    gUi.status = "MAN REC armed. Hit S01 to start, then S02..S24.";
                 } else {
                     gUi.status = "MAN PUNCH disarmed.";
                 }

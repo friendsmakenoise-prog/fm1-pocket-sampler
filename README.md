@@ -20,7 +20,7 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.3.1 — manual chop workflow + track level
+## Current milestone: v0.3.3 — manual chop rehearsal/cue workflow
 
 The desktop sandbox now includes:
 
@@ -32,7 +32,7 @@ The desktop sandbox now includes:
 - 8 / 16 / 24 / MANUAL chop modes
 - shared-boundary LINK CHOPS editing, default **ON**
 - optional FREE independent chop boundaries
-- sequential manual punch chopping with undo, auto-centred zoom, per-slice tune/level and per-track MONO/POLY
+- sequential manual punch chopping with undo, live playhead/boundary feedback, rehearsal from any existing chop, per-slice tune/level and per-track MONO/POLY
 - **three simultaneous A/B/C sequencer tracks**
 - independent **1–64 step** length for each sequence track
 - per-step chop and velocity editing
@@ -70,12 +70,13 @@ Track lengths are independent, so A can loop at 16 steps while B uses 12 and C u
 ## Manual chop quick start
 
 1. Choose **MAN** with PRESETS and arm **REC**.
-2. Hit **S01**. It is locked to MASTER START and starts playback if needed.
-3. Tap **S02**, then **S03**, and so on as the sample plays. Each key stamps the start of that chop and the shared end of the previous chop.
-4. **SEL** while MAN+REC is armed, or desktop **Backspace**, undoes the most recent boundary.
-5. Disarm REC when the chop map feels right, then fine-tune shared boundaries normally with LINK CHOPS.
+2. Hit **S01**. It is locked to MASTER START and always starts a fresh audition pass from the beginning of the master region.
+3. Watch the red playhead cross the waveform. Tap **S02**, then **S03**, and so on as the sample plays. Each accepted key stamps a labelled shared boundary in real time.
+4. While REC stays armed, **any already-created chop key becomes a rehearsal/cue key**. If S06 is next, pressing S05 restarts from Chop 5; pressing S03 gives you a longer run-up. The existing map is not changed.
+5. The display shows the cue start, expected next capture key and current playback position. **SEL** while MAN+REC is armed, or desktop **Backspace**, undoes the most recent boundary.
+6. Disarm REC when the chop map feels right, then fine-tune shared boundaries normally with LINK CHOPS.
 
-Manual capture is intentionally sequential so the physical key order always matches chop order.
+Manual capture remains sequential for new boundaries, while existing chops double as non-destructive rehearsal points.
 
 ## Sampler control map
 
