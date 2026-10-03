@@ -37,23 +37,29 @@ The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition funct
 
 With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbouring chops.
 
-## SEQ page — v0.3.0
+## SEQ page — v0.4.0
 
 | FM-1 control | Sequencer function |
 |---|---|
 | PLAY/STOP | Start/stop all sampler sequence tracks |
 | REC | Arm live record/overdub |
+| PRESETS | Grid: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
+| ALGORITHM | Swing 50–75% on straight grids |
 | K1 | Active track length, 1–64 steps |
 | K2 | Step edit cursor |
 | K3 | Global tempo, 40–240 BPM |
 | K4 | Event velocity |
-| OCT- | QNTZ nearest-step / CURR current-step live recording |
+| OCT- | Cycle QNTZ / FREE / CURR live-record timing |
 | OCT+ | Mute/unmute active sequence track |
+| FX | APPLY Q to active track (SEQ context) |
+| ARP | Click on/off (SEQ context) |
 | SEL | Clear selected step |
 | final 3 keys | Select sequence track A/B/C |
-| first 24 keys | Place/audition chop; during REC+PLAY, record chop to grid |
+| first 24 keys | Place/audition chop; during REC+PLAY, record chop |
 
-All sampler tracks share one 1/16-note clock but have independent loop lengths. This permits conventional patterns and simple polymetric loops without storing audio tracks.
+All sampler tracks share one **96 PPQN** transport but keep independent 1–64-step lengths. The selected grid controls how much musical time each step represents. Quantized events follow the current swing grid dynamically. FREE events retain their signed timing offset until APPLY Q is used; APPLY Q moves them to the nearest current swung grid and clears the old unquantized timing.
+
+The click is synthesized procedurally at quarter-note intervals, with a stronger beat-1 accent every four quarter notes.
 
 ## Desktop shortcuts
 

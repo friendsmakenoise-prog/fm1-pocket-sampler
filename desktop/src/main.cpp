@@ -92,15 +92,24 @@ struct UiState {
 std::array<TrackState, kTrackCount> gTracks;
 UiState gUi;
 
+enum class RecordTimingMode : int { Quantized = 0, Free, CurrentStep };
+
 struct SequencerState {
     fm1::Sequencer engine;
     std::array<std::size_t, kTrackCount> editStep{};
     bool running = false;
     bool recordArmed = false;
-    bool quantizeToNearestStep = true;
+    RecordTimingMode recordMode = RecordTimingMode::Quantized;
     std::uint8_t velocity = 110;
-    std::uint64_t globalStep = 0;
+    std::uint64_t globalTick = 0;
     double phaseFrames = 0.0;
+
+    bool clickEnabled = false;
+    unsigned int clickFramesRemaining = 0;
+    unsigned int clickFramesTotal = 1;
+    double clickPhase = 0.0;
+    double clickFrequency = 1200.0;
+    float clickAmplitude = 0.15f;
 };
 
 SequencerState gSeq;
@@ -375,20 +384,74 @@ void selectTrack(std::size_t index) {
     gUi.status = std::string("SAMPLE ") + trackLetter(index) + " selected" + (t.sample.empty() ? " (empty)." : ".");
 }
 
-std::size_t sequencerTrackStep(std::size_t trackIndex, std::uint64_t globalStep) {
-    const auto& track = gSeq.engine.track(trackIndex);
-    return track.length() == 0 ? 0 : static_cast<std::size_t>(globalStep % track.length());
+const char* recordModeLabel(RecordTimingMode mode) {
+    switch (mode) {
+        case RecordTimingMode::Quantized: return "QNTZ";
+        case RecordTimingMode::Free: return "FREE";
+        case RecordTimingMode::CurrentStep: return "CURR";
+    }
+    return "QNTZ";
 }
 
-void triggerSequencerStep(std::uint64_t globalStep) {
+std::size_t sequencerTrackStep(std::size_t trackIndex, std::uint64_t globalTick) {
+    const auto& track = gSeq.engine.track(trackIndex);
+    if (track.length() == 0) return 0;
+    const auto period = gSeq.engine.patternTicks(trackIndex);
+    if (period == 0) return 0;
+    const auto patternTick = globalTick % period;
+
+    // Follow the actual swung grid rather than the straight mathematical step
+    // boundary so the playhead/CURR mode agree with what the listener hears.
+    std::size_t current = 0;
+    for (std::size_t step = 0; step < track.length(); ++step) {
+        if (gSeq.engine.gridStepTick(trackIndex, step) <= patternTick) current = step;
+        else break;
+    }
+    return current;
+}
+
+double transportTickPosition() {
+    const double tickFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
+    const double fraction = tickFrames > 0.0 ? std::clamp(gSeq.phaseFrames / tickFrames, 0.0, 0.999999) : 0.0;
+    return static_cast<double>(gSeq.globalTick) + fraction;
+}
+
+double currentPatternTick(std::size_t trackIndex) {
+    const double period = static_cast<double>(gSeq.engine.patternTicks(trackIndex));
+    if (period <= 0.0) return 0.0;
+    double tick = std::fmod(transportTickPosition(), period);
+    if (tick < 0.0) tick += period;
+    return tick;
+}
+
+void triggerClick(bool accent) {
+    if (!gSeq.clickEnabled) return;
+    gSeq.clickFramesTotal = std::max(1U, static_cast<unsigned int>(kOutputSampleRate * 0.028));
+    gSeq.clickFramesRemaining = gSeq.clickFramesTotal;
+    gSeq.clickPhase = 0.0;
+    gSeq.clickFrequency = accent ? 1900.0 : 1250.0;
+    gSeq.clickAmplitude = accent ? 0.22f : 0.14f;
+}
+
+void triggerSequencerTick(std::uint64_t globalTick) {
+    if ((globalTick % fm1::Sequencer::kPpqn) == 0U)
+        triggerClick((globalTick % (fm1::Sequencer::kPpqn * 4ULL)) == 0U);
+
     for (std::size_t trackIndex = 0; trackIndex < kTrackCount; ++trackIndex) {
         auto& sequence = gSeq.engine.track(trackIndex);
         if (sequence.muted()) continue;
-        const std::size_t step = sequencerTrackStep(trackIndex, globalStep);
-        const auto& event = sequence.event(step);
+        const auto period = gSeq.engine.patternTicks(trackIndex);
+        if (period == 0) continue;
+        const auto patternTick = globalTick % period;
         auto& samplerTrack = gTracks[trackIndex];
-        if (!event.active || samplerTrack.sample.empty() || event.sliceIndex >= samplerTrack.activeSlices) continue;
-        samplerTrack.sampler.noteOn(event.sliceIndex, static_cast<float>(event.velocity) / 127.0f);
+        if (samplerTrack.sample.empty()) continue;
+
+        for (std::size_t step = 0; step < sequence.length(); ++step) {
+            const auto& event = sequence.event(step);
+            if (!event.active || event.sliceIndex >= samplerTrack.activeSlices) continue;
+            if (gSeq.engine.eventTick(trackIndex, step, event) != patternTick) continue;
+            samplerTrack.sampler.noteOn(event.sliceIndex, static_cast<float>(event.velocity) / 127.0f);
+        }
     }
 }
 
@@ -396,8 +459,9 @@ void stopSequencer(bool resetPosition = true) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     gSeq.running = false;
     gSeq.recordArmed = false;
+    gSeq.clickFramesRemaining = 0;
     if (resetPosition) {
-        gSeq.globalStep = 0;
+        gSeq.globalTick = 0;
         gSeq.phaseFrames = 0.0;
     }
 }
@@ -410,10 +474,10 @@ void toggleSequencer() {
         return;
     }
     gSeq.running = true;
-    gSeq.globalStep = 0;
+    gSeq.globalTick = 0;
     gSeq.phaseFrames = 0.0;
-    triggerSequencerStep(0);
-    gUi.status = TextFormat("Sequencer PLAY %.0f BPM.", gSeq.engine.bpm());
+    triggerSequencerTick(0);
+    gUi.status = TextFormat("Sequencer PLAY %.0f BPM  %s.", gSeq.engine.bpm(), gSeq.engine.gridLabel());
 }
 
 void setSequencerLength(int delta) {
@@ -422,7 +486,9 @@ void setSequencerLength(int delta) {
     const int current = static_cast<int>(sequence.length());
     sequence.setLength(static_cast<std::size_t>(std::clamp(current + delta, 1, static_cast<int>(fm1::SequenceTrack::kMaxSteps))));
     gSeq.editStep[gUi.activeTrack] = std::min(gSeq.editStep[gUi.activeTrack], sequence.length() - 1);
-    gUi.status = TextFormat("SEQ %s length %02i steps.", trackLetter(gUi.activeTrack), static_cast<int>(sequence.length()));
+    const double beats = static_cast<double>(sequence.length() * gSeq.engine.ticksPerStep()) / fm1::Sequencer::kPpqn;
+    gUi.status = TextFormat("SEQ %s length %02i steps (%.2f beats).", trackLetter(gUi.activeTrack),
+                            static_cast<int>(sequence.length()), beats);
 }
 
 void nudgeSequencerEditStep(int delta) {
@@ -438,10 +504,10 @@ void nudgeSequencerEditStep(int delta) {
 
 void nudgeSequencerBpm(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
-    const double oldFrames = gSeq.engine.framesPerStep(kOutputSampleRate);
+    const double oldFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
     const double progress = oldFrames > 0.0 ? std::clamp(gSeq.phaseFrames / oldFrames, 0.0, 1.0) : 0.0;
     gSeq.engine.setBpm(gSeq.engine.bpm() + static_cast<float>(delta));
-    const double newFrames = gSeq.engine.framesPerStep(kOutputSampleRate);
+    const double newFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
     gSeq.phaseFrames = progress * newFrames;
     gUi.status = TextFormat("Tempo %.0f BPM.", gSeq.engine.bpm());
 }
@@ -452,6 +518,55 @@ void nudgeSequencerVelocity(int delta) {
     velocity = std::clamp(velocity, 1, 127);
     gSeq.velocity = static_cast<std::uint8_t>(velocity);
     gUi.status = TextFormat("Step velocity %i.", velocity);
+}
+
+void cycleSequencerGrid(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    const int count = static_cast<int>(fm1::GridResolution::Count);
+    int grid = static_cast<int>(gSeq.engine.grid());
+    grid = (grid + delta) % count;
+    if (grid < 0) grid += count;
+    gSeq.engine.setGrid(static_cast<fm1::GridResolution>(grid));
+    for (std::size_t i = 0; i < kTrackCount; ++i)
+        gSeq.editStep[i] = std::min(gSeq.editStep[i], gSeq.engine.track(i).length() - 1);
+    gUi.status = TextFormat("GRID %s (%u ticks/step).", gSeq.engine.gridLabel(), gSeq.engine.ticksPerStep());
+}
+
+void nudgeSequencerSwing(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gSeq.engine.setSwing(gSeq.engine.swing() + static_cast<float>(delta));
+    if (gSeq.engine.swingApplies())
+        gUi.status = TextFormat("SWING %.0f%%.", gSeq.engine.swing());
+    else
+        gUi.status = TextFormat("SWING %.0f%% stored; triplet grid already supplies triplet feel.", gSeq.engine.swing());
+}
+
+void cycleRecordTimingMode() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    int mode = (static_cast<int>(gSeq.recordMode) + 1) % 3;
+    gSeq.recordMode = static_cast<RecordTimingMode>(mode);
+    if (gSeq.recordMode == RecordTimingMode::Free)
+        gUi.status = "LIVE REC FREE: timing is preserved until APPLY Q.";
+    else if (gSeq.recordMode == RecordTimingMode::CurrentStep)
+        gUi.status = "LIVE REC CURR: hits write to the currently passing step.";
+    else
+        gUi.status = "LIVE REC QNTZ: hits snap to nearest swung grid step.";
+}
+
+void toggleClickTrack() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gSeq.clickEnabled = !gSeq.clickEnabled;
+    if (!gSeq.clickEnabled) gSeq.clickFramesRemaining = 0;
+    gUi.status = gSeq.clickEnabled ? "CLICK ON: quarter-note metronome." : "CLICK OFF.";
+}
+
+void quantizeActiveSequencerTrack() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    const auto result = gSeq.engine.quantizeTrack(gUi.activeTrack);
+    gUi.status = TextFormat("APPLY Q %s: %i snapped, %i collision%s -> %s SW%.0f.",
+                            trackLetter(gUi.activeTrack), static_cast<int>(result.moved),
+                            static_cast<int>(result.collisions), result.collisions == 1 ? "" : "s",
+                            gSeq.engine.gridLabel(), gSeq.engine.swing());
 }
 
 void clearCurrentSequencerStep() {
@@ -474,17 +589,32 @@ void sequencerKeyHit(std::size_t sliceIndex) {
     std::size_t step = std::min(gSeq.editStep[gUi.activeTrack], sequence.length() - 1);
 
     if (gSeq.running && gSeq.recordArmed) {
-        std::uint64_t quantizedGlobalStep = gSeq.globalStep;
-        const double stepFrames = gSeq.engine.framesPerStep(kOutputSampleRate);
-        if (gSeq.quantizeToNearestStep && stepFrames > 0.0 && gSeq.phaseFrames >= stepFrames * 0.5)
-            ++quantizedGlobalStep;
-        step = sequencerTrackStep(gUi.activeTrack, quantizedGlobalStep);
+        const double patternTick = currentPatternTick(gUi.activeTrack);
+        std::int16_t timingTicks = 0;
+        bool freeTiming = false;
+
+        if (gSeq.recordMode == RecordTimingMode::Quantized) {
+            step = gSeq.engine.nearestGridStep(gUi.activeTrack, patternTick);
+        } else if (gSeq.recordMode == RecordTimingMode::Free) {
+            step = gSeq.engine.nearestStraightStep(gUi.activeTrack, patternTick);
+            timingTicks = gSeq.engine.freeTimingOffset(gUi.activeTrack, step, patternTick);
+            freeTiming = true;
+        } else {
+            step = sequencerTrackStep(gUi.activeTrack, gSeq.globalTick);
+        }
+
         gSeq.editStep[gUi.activeTrack] = step;
-        sequence.setEvent(step, sliceIndex, gSeq.velocity);
-        gUi.status = TextFormat("REC QNTZ: S%02i -> step %02i.", static_cast<int>(sliceIndex + 1), static_cast<int>(step + 1));
+        sequence.setEvent(step, sliceIndex, gSeq.velocity, timingTicks, freeTiming);
+        if (freeTiming)
+            gUi.status = TextFormat("REC FREE: S%02i -> step %02i  %+it.", static_cast<int>(sliceIndex + 1),
+                                    static_cast<int>(step + 1), static_cast<int>(timingTicks));
+        else
+            gUi.status = TextFormat("REC %s: S%02i -> step %02i.", recordModeLabel(gSeq.recordMode),
+                                    static_cast<int>(sliceIndex + 1), static_cast<int>(step + 1));
     } else if (!gSeq.running) {
-        sequence.setEvent(step, sliceIndex, gSeq.velocity);
-        gUi.status = TextFormat("SEQ %s step %02i = S%02i.", trackLetter(gUi.activeTrack), static_cast<int>(step + 1), static_cast<int>(sliceIndex + 1));
+        sequence.setEvent(step, sliceIndex, gSeq.velocity, 0, false);
+        gUi.status = TextFormat("SEQ %s step %02i = S%02i.", trackLetter(gUi.activeTrack),
+                                static_cast<int>(step + 1), static_cast<int>(sliceIndex + 1));
     }
 }
 
@@ -946,6 +1076,20 @@ void renderAudioChunk(float* output, unsigned int frames) {
     }
 }
 
+void renderClickTrack(float* output, unsigned int frames) {
+    constexpr double kTwoPi = 6.28318530717958647692;
+    for (unsigned int frame = 0; frame < frames; ++frame) {
+        if (gSeq.clickFramesRemaining == 0) break;
+        const float progress = 1.0f - static_cast<float>(gSeq.clickFramesRemaining) /
+            static_cast<float>(std::max(1U, gSeq.clickFramesTotal));
+        const float envelope = std::exp(-7.5f * progress);
+        output[frame] += static_cast<float>(std::sin(gSeq.clickPhase)) * gSeq.clickAmplitude * envelope;
+        gSeq.clickPhase += kTwoPi * gSeq.clickFrequency / static_cast<double>(kOutputSampleRate);
+        if (gSeq.clickPhase >= kTwoPi) gSeq.clickPhase -= kTwoPi;
+        --gSeq.clickFramesRemaining;
+    }
+}
+
 void audioCallback(void* bufferData, unsigned int frames) {
     auto* output = static_cast<float*>(bufferData);
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
@@ -956,25 +1100,26 @@ void audioCallback(void* bufferData, unsigned int frames) {
         unsigned int chunk = frames - rendered;
 
         if (gSeq.running) {
-            const double stepFrames = gSeq.engine.framesPerStep(kOutputSampleRate);
-            if (stepFrames > 0.0) {
-                const double remaining = std::max(0.0, stepFrames - gSeq.phaseFrames);
+            const double tickFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
+            if (tickFrames > 0.0) {
+                const double remaining = std::max(0.0, tickFrames - gSeq.phaseFrames);
                 const auto framesToBoundary = static_cast<unsigned int>(std::max(1.0, std::ceil(remaining)));
                 chunk = std::min(chunk, framesToBoundary);
             }
         }
 
         renderAudioChunk(output + rendered, chunk);
+        renderClickTrack(output + rendered, chunk);
         rendered += chunk;
 
         if (gSeq.running) {
-            const double stepFrames = gSeq.engine.framesPerStep(kOutputSampleRate);
-            if (stepFrames > 0.0) {
+            const double tickFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
+            if (tickFrames > 0.0) {
                 gSeq.phaseFrames += chunk;
-                while (gSeq.phaseFrames + 1e-9 >= stepFrames) {
-                    gSeq.phaseFrames -= stepFrames;
-                    ++gSeq.globalStep;
-                    triggerSequencerStep(gSeq.globalStep);
+                while (gSeq.phaseFrames + 1e-9 >= tickFrames) {
+                    gSeq.phaseFrames -= tickFrames;
+                    ++gSeq.globalTick;
+                    triggerSequencerTick(gSeq.globalTick);
                 }
             }
         }
@@ -1469,8 +1614,9 @@ void drawSequencerScreen(Rectangle screen) {
     const auto& sequence = gSeq.engine.track(gUi.activeTrack);
     const std::size_t length = sequence.length();
     const std::size_t editStep = std::min(gSeq.editStep[gUi.activeTrack], length - 1);
-    const std::size_t playStep = sequencerTrackStep(gUi.activeTrack, gSeq.globalStep);
+    const std::size_t playStep = sequencerTrackStep(gUi.activeTrack, gSeq.globalTick);
     const std::size_t pageStart = (editStep / 16) * 16;
+    const double beats = static_cast<double>(length * gSeq.engine.ticksPerStep()) / fm1::Sequencer::kPpqn;
 
     DrawRectangleRec(screen, kScreenBg);
     DrawRectangleLinesEx(screen, 2.0f, Color{58, 91, 75, 255});
@@ -1479,15 +1625,20 @@ void drawSequencerScreen(Rectangle screen) {
     DrawText(TextFormat("%.0f BPM", gSeq.engine.bpm()), static_cast<int>(screen.x + screen.width - 66),
              static_cast<int>(screen.y + 7), 11, kMarker);
 
-    DrawText(TextFormat("LEN %02i  EDIT %02i/%02i", static_cast<int>(length),
-                        static_cast<int>(editStep + 1), static_cast<int>(length)),
-             static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 27), 10, kScreenGreen);
+    const char* grooveLine = gSeq.engine.swingApplies()
+        ? TextFormat("%s  SW%.0f  CLK %s", gSeq.engine.gridLabel(), gSeq.engine.swing(), gSeq.clickEnabled ? "ON" : "OFF")
+        : TextFormat("%s  SW--  CLK %s", gSeq.engine.gridLabel(), gSeq.clickEnabled ? "ON" : "OFF");
+    DrawText(grooveLine, static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 25), 9,
+             gSeq.clickEnabled ? kMarker : kScreenGreen);
+    DrawText(TextFormat("LEN %02i  %.2f BEAT  EDIT %02i", static_cast<int>(length), beats,
+                        static_cast<int>(editStep + 1)),
+             static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 38), 8, kScreenDim);
 
     const float gridX = screen.x + 8.0f;
-    const float gridY = screen.y + 52.0f;
+    const float gridY = screen.y + 55.0f;
     const float gap = 4.0f;
     const float cellW = (screen.width - 16.0f - gap * 3.0f) / 4.0f;
-    const float cellH = 36.0f;
+    const float cellH = 34.0f;
 
     for (std::size_t local = 0; local < 16; ++local) {
         const std::size_t step = pageStart + local;
@@ -1500,7 +1651,7 @@ void drawSequencerScreen(Rectangle screen) {
         const auto& event = sequence.event(step);
 
         Color fill = inRange ? Color{22, 37, 31, 255} : Color{18, 25, 22, 255};
-        if (event.active && inRange) fill = Color{36, 69, 52, 255};
+        if (event.active && inRange) fill = event.freeTiming ? Color{67, 58, 34, 255} : Color{36, 69, 52, 255};
         DrawRectangleRounded(cell, 0.16f, 4, fill);
         DrawRectangleRoundedLinesEx(cell, 0.16f, 4, isEdit ? 2.0f : 1.0f,
                                     isEdit ? kMarker : (isPlay ? kCream : Color{65, 96, 79, 255}));
@@ -1510,19 +1661,24 @@ void drawSequencerScreen(Rectangle screen) {
                  static_cast<int>(cell.y + 4), 8, inRange ? kScreenDim : Color{48, 61, 54, 255});
         if (event.active && inRange) {
             DrawText(TextFormat("S%02i", static_cast<int>(event.sliceIndex + 1)), static_cast<int>(cell.x + 7),
-                     static_cast<int>(cell.y + 17), 11, kCream);
-            DrawText(TextFormat("%03i", static_cast<int>(event.velocity)), static_cast<int>(cell.x + cell.width - 25),
-                     static_cast<int>(cell.y + 19), 7, kScreenGreen);
+                     static_cast<int>(cell.y + 16), 10, kCream);
+            if (event.freeTiming) {
+                DrawText(TextFormat("%+it", static_cast<int>(event.timingTicks)),
+                         static_cast<int>(cell.x + cell.width - 27), static_cast<int>(cell.y + 18), 7, kMarker);
+            } else {
+                DrawText(TextFormat("%03i", static_cast<int>(event.velocity)),
+                         static_cast<int>(cell.x + cell.width - 25), static_cast<int>(cell.y + 18), 7, kScreenGreen);
+            }
         }
     }
 
-    const int bottomY = static_cast<int>(screen.y + screen.height - 58);
+    const int bottomY = static_cast<int>(screen.y + screen.height - 61);
     DrawText(TextFormat("A%02i B%02i C%02i", static_cast<int>(gSeq.engine.track(0).length()),
                         static_cast<int>(gSeq.engine.track(1).length()), static_cast<int>(gSeq.engine.track(2).length())),
              static_cast<int>(screen.x + 8), bottomY, 9, kScreenGreen);
-    DrawText(TextFormat("VEL %03i  %s", static_cast<int>(gSeq.velocity),
-                        gSeq.quantizeToNearestStep ? "QNTZ" : "CURR"),
-             static_cast<int>(screen.x + 8), bottomY + 14, 9, gSeq.quantizeToNearestStep ? kMarker : kScreenGreen);
+    DrawText(TextFormat("VEL %03i  REC %s", static_cast<int>(gSeq.velocity), recordModeLabel(gSeq.recordMode)),
+             static_cast<int>(screen.x + 8), bottomY + 14, 9,
+             gSeq.recordMode == RecordTimingMode::Free ? kMarker : kScreenGreen);
 
     const char* mute = sequence.muted() ? "MUTE" : "LIVE";
     DrawText(mute, static_cast<int>(screen.x + screen.width - MeasureText(mute, 10) - 8), bottomY, 10,
@@ -1531,7 +1687,7 @@ void drawSequencerScreen(Rectangle screen) {
     DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 10) - 8), bottomY + 14, 10,
              gSeq.recordArmed ? Color{233, 84, 72, 255} : (gSeq.running ? kMarker : kScreenGreen));
 
-    DrawText("K1 LEN K2 STEP K3 BPM K4 VEL | SEL=CLEAR", static_cast<int>(screen.x + 8),
+    DrawText("PRESETS=GRID ALG=SWING FX=APPLY-Q ARP=CLICK", static_cast<int>(screen.x + 8),
              static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
 }
 
@@ -1544,7 +1700,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.3.1");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.4.0");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -1696,12 +1852,19 @@ int main(int argc, char** argv) {
         }
 
         const int presetsDelta = knobDelta(presetsC, leftKnobR, mouseWheel);
-        if (presetsDelta != 0 && gUi.page != ScreenPage::Seq) cycleChopMode(presetsDelta);
+        if (presetsDelta != 0) {
+            if (gUi.page == ScreenPage::Seq) cycleSequencerGrid(presetsDelta);
+            else cycleChopMode(presetsDelta);
+        }
 
         const int algorithmDelta = knobDelta(algorithmC, leftKnobR, mouseWheel);
-        if (algorithmDelta != 0 && gUi.page != ScreenPage::Seq && !t.sample.empty()) {
-            zoomView(t, algorithmDelta > 0 ? 0.75 : 1.333333, selectedFocusFrame(t));
-            gUi.status = algorithmDelta > 0 ? "Zoom in (auto-centred)." : "Zoom out (auto-centred).";
+        if (algorithmDelta != 0) {
+            if (gUi.page == ScreenPage::Seq) {
+                nudgeSequencerSwing(algorithmDelta);
+            } else if (!t.sample.empty()) {
+                zoomView(t, algorithmDelta > 0 ? 0.75 : 1.333333, selectedFocusFrame(t));
+                gUi.status = algorithmDelta > 0 ? "Zoom in (auto-centred)." : "Zoom out (auto-centred).";
+            }
         }
 
         const std::size_t editStep = visibleBoundaryStep(t);
@@ -1728,9 +1891,7 @@ int main(int argc, char** argv) {
 
         if (buttonPressed(octMinus)) {
             if (gUi.page == ScreenPage::Seq) {
-                std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
-                gSeq.quantizeToNearestStep = !gSeq.quantizeToNearestStep;
-                gUi.status = gSeq.quantizeToNearestStep ? "LIVE REC quantize: nearest step." : "LIVE REC: current step.";
+                cycleRecordTimingMode();
             } else {
                 t.linkChops = !t.linkChops;
                 gUi.status = t.linkChops ? "LINK CHOPS ON." : "LINK CHOPS OFF.";
@@ -1790,7 +1951,10 @@ int main(int argc, char** argv) {
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT)) gUi.panning = false;
 
-        if (buttonPressed(topButtons[0])) setPage(ScreenPage::Fx, "FX page reserved for sampler/filter effects.");
+        if (buttonPressed(topButtons[0])) {
+            if (gUi.page == ScreenPage::Seq) quantizeActiveSequencerTrack();
+            else setPage(ScreenPage::Fx, "FX page reserved for sampler/filter effects.");
+        }
         if (buttonPressed(topButtons[1])) {
             if (gUi.page == ScreenPage::Seq) clearCurrentSequencerStep();
             else if (t.chopMode == ChopMode::Manual && gUi.punchArmed) undoLastManualMarker();
@@ -1806,8 +1970,11 @@ int main(int argc, char** argv) {
 
         if (buttonPressed(bottomButtons[0])) setPage(ScreenPage::Home, "Sampler home.");
         if (buttonPressed(bottomButtons[1])) gUi.status = "SAVE reserved for bank/project save.";
-        if (buttonPressed(bottomButtons[2])) setPage(ScreenPage::Arp, "ARP reserved for note-repeat / performance tools.");
-        if (buttonPressed(bottomButtons[3])) setPage(ScreenPage::Seq, "SEQ: K1 length, K2 step, K3 BPM, K4 velocity.");
+        if (buttonPressed(bottomButtons[2])) {
+            if (gUi.page == ScreenPage::Seq) toggleClickTrack();
+            else setPage(ScreenPage::Arp, "ARP reserved for note-repeat / performance tools.");
+        }
+        if (buttonPressed(bottomButtons[3])) setPage(ScreenPage::Seq, "SEQ: PRESETS grid, ALGORITHM swing, FX apply quantize, ARP click.");
         if (buttonPressed(bottomButtons[4])) {
             if (gUi.page == ScreenPage::Seq) toggleSequencer();
             else togglePreview();
@@ -1816,7 +1983,9 @@ int main(int argc, char** argv) {
             if (gUi.page == ScreenPage::Seq) {
                 std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
                 gSeq.recordArmed = !gSeq.recordArmed;
-                gUi.status = gSeq.recordArmed ? "SEQ REC armed: live hits write to grid." : "SEQ REC disarmed.";
+                gUi.status = gSeq.recordArmed
+                    ? TextFormat("SEQ REC armed: %s timing.", recordModeLabel(gSeq.recordMode))
+                    : "SEQ REC disarmed.";
             } else {
                 auto& at = activeTrack();
                 if (at.chopMode != ChopMode::Manual) setChopMode(at, ChopMode::Manual);
@@ -1835,18 +2004,22 @@ int main(int argc, char** argv) {
         }
 
         const auto slices = snapshotSlices(activeTrack());
-        bool seqRunning = false, seqRecordArmed = false, seqQuantize = true, seqMuted = false;
-        float seqBpm = 90.0f;
+        bool seqRunning = false, seqRecordArmed = false, seqMuted = false, seqClick = false;
+        float seqBpm = 90.0f, seqSwing = 50.0f;
         std::size_t seqLength = 16, seqEdit = 0;
-        int seqVelocity = 110;
+        int seqVelocity = 110, seqGridIndex = 1;
+        RecordTimingMode seqRecordMode = RecordTimingMode::Quantized;
         {
             std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
             const auto& sequence = gSeq.engine.track(gUi.activeTrack);
             seqRunning = gSeq.running;
             seqRecordArmed = gSeq.recordArmed;
-            seqQuantize = gSeq.quantizeToNearestStep;
+            seqRecordMode = gSeq.recordMode;
             seqMuted = sequence.muted();
+            seqClick = gSeq.clickEnabled;
             seqBpm = gSeq.engine.bpm();
+            seqSwing = gSeq.engine.swing();
+            seqGridIndex = static_cast<int>(gSeq.engine.grid());
             seqLength = sequence.length();
             seqEdit = std::min(gSeq.editStep[gUi.activeTrack], seqLength - 1);
             seqVelocity = static_cast<int>(gSeq.velocity);
@@ -1866,14 +2039,18 @@ int main(int argc, char** argv) {
 
         drawKnob(masterC, leftKnobR, "MASTER", gMasterVolume.load());
         drawKnob(selectC, leftKnobR, "SELECT", gUi.page == ScreenPage::Seq ? 0.5f : (gUi.editStage == EditStage::Chop ? 1.0f : 0.0f));
-        drawKnob(presetsC, leftKnobR, "PRESETS", gUi.page == ScreenPage::Seq ? 0.5f : static_cast<float>(static_cast<int>(activeTrack().chopMode)) / 3.0f);
+        const float seqGridNorm = static_cast<float>(seqGridIndex) /
+            static_cast<float>(std::max(1, static_cast<int>(fm1::GridResolution::Count) - 1));
+        drawKnob(presetsC, leftKnobR, "PRESETS", gUi.page == ScreenPage::Seq ? seqGridNorm : static_cast<float>(static_cast<int>(activeTrack().chopMode)) / 3.0f);
         const float zoomNorm = activeTrack().sample.empty() || activeTrack().viewEnd <= activeTrack().viewStart
             ? 0.0f : 1.0f - static_cast<float>(activeTrack().viewEnd - activeTrack().viewStart) / static_cast<float>(activeTrack().sample.frames());
-        drawKnob(algorithmC, leftKnobR, "ALGORITHM", gUi.page == ScreenPage::Seq ? 0.5f : zoomNorm);
+        const float seqSwingNorm = (seqSwing - fm1::Sequencer::kMinSwing) /
+            (fm1::Sequencer::kMaxSwing - fm1::Sequencer::kMinSwing);
+        drawKnob(algorithmC, leftKnobR, "ALGORITHM", gUi.page == ScreenPage::Seq ? seqSwingNorm : zoomNorm);
 
-        drawButton(octMinus, "OCT-", gUi.page == ScreenPage::Seq ? seqQuantize : activeTrack().linkChops);
+        drawButton(octMinus, "OCT-", gUi.page == ScreenPage::Seq ? seqRecordMode == RecordTimingMode::Quantized : activeTrack().linkChops);
         drawButton(octPlus, "OCT+", gUi.page == ScreenPage::Seq ? seqMuted : activeTrack().mono);
-        const char* octMinusLabel = gUi.page == ScreenPage::Seq ? "QNTZ" : "LINK";
+        const char* octMinusLabel = gUi.page == ScreenPage::Seq ? recordModeLabel(seqRecordMode) : "LINK";
         const char* octPlusLabel = gUi.page == ScreenPage::Seq ? "MUTE" : (activeTrack().mono ? "MONO" : "POLY");
         DrawText(octMinusLabel, static_cast<int>(octMinus.x + 13.0f * scale), static_cast<int>(octMinus.y + 36.0f * scale),
                  std::max(8, static_cast<int>(9.0f * scale)), kPanelInk);
@@ -1948,7 +2125,7 @@ int main(int argc, char** argv) {
         drawButton(topButtons[5], "GLO", gUi.page == ScreenPage::Global);
         drawButton(bottomButtons[0], "HOME", gUi.page == ScreenPage::Home);
         drawButton(bottomButtons[1], "SAVE", false);
-        drawButton(bottomButtons[2], "ARP", gUi.page == ScreenPage::Arp);
+        drawButton(bottomButtons[2], "ARP", gUi.page == ScreenPage::Seq ? seqClick : gUi.page == ScreenPage::Arp);
         drawButton(bottomButtons[3], "SEQ", gUi.page == ScreenPage::Seq);
         drawButton(bottomButtons[4], "PLAY/STOP", gUi.page == ScreenPage::Seq ? seqRunning : at.previewPlaying.load());
         drawButton(bottomButtons[5], "REC", gUi.page == ScreenPage::Seq ? seqRecordArmed : gUi.punchArmed, true);
@@ -1959,7 +2136,7 @@ int main(int argc, char** argv) {
         DrawText(gUi.status.c_str(), static_cast<int>(device.x + 48.0f * scale),
                  static_cast<int>(device.y + 708.0f * scale), statusSize, kCream);
         const char* footer = gUi.page == ScreenPage::Seq
-            ? "SEQ: K1=LEN K2=STEP K3=BPM K4=VEL  OCT-=QNTZ OCT+=MUTE SEL=CLEAR"
+            ? "SEQ: PRESETS=GRID ALG=SWING FX=APPLY-Q ARP=CLICK OCT-=REC MODE"
             : "SELECT=TRIM/CHOP  PRESETS=8/16/24/MAN  OCT-=LINK  OCT+=MONO/POLY  MAN+REC: SEL=UNDO";
         DrawText(footer, static_cast<int>(device.x + 565.0f * scale), static_cast<int>(device.y + 708.0f * scale),
                  std::max(8, static_cast<int>(9.0f * scale)), kPanelInk);

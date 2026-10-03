@@ -112,3 +112,9 @@ The next proposed musical features are inexpensive in RAM/flash compared with sa
 - **pattern banks/song chains** — cheap enough to keep many patterns if events are packed; storage scales with event count rather than audio duration.
 
 The main constraints remain sample-bank flash, the real measured dynamic RAM headroom, display buffering, and simultaneous DSP/voice load. A fourth FM sequence track is therefore much more plausible than adding another stream of recorded audio.
+
+## v0.4 transport / groove cost
+
+The 96-PPQN transport does **not** store 96 events per quarter note. It is only the scheduler resolution. Each sampler track still owns at most 64 event slots. v0.4 adds a small timing offset and FREE/quantized flag to each event plus a few bytes of global grid/swing/click state. This remains low-kilobyte metadata on desktop and can be packed more tightly on hardware.
+
+The click is procedural and therefore uses no sample flash. The more relevant hardware cost is the increased scheduler wake-up rate (96 ticks per quarter note), which is tiny compared with audio-rate DSP but should still be benchmarked alongside FM synthesis and sample voice decoding on the real unit.

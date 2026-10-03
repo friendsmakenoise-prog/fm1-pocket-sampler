@@ -20,7 +20,7 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.3.3 — manual chop rehearsal/cue workflow
+## Current milestone: v0.4.0 — Transport & Groove
 
 The desktop sandbox now includes:
 
@@ -36,8 +36,11 @@ The desktop sandbox now includes:
 - **three simultaneous A/B/C sequencer tracks**
 - independent **1–64 step** length for each sequence track
 - per-step chop and velocity editing
-- live record / overdub
-- live record quantise to nearest step by default
+- live record / overdub with **QNTZ / FREE / CURR** timing modes
+- destructive post-record **APPLY Q** that moves FREE events to the nearest current swung grid and clears the old timing
+- selectable **1/8 / 1/16 / 1/32 / 1/8T / 1/16T** sequence grids on a **96 PPQN** transport
+- global **50–75% swing** on straight grids
+- procedural quarter-note click track with bar accent
 - per-track sequencer mute
 - 40–240 BPM global sequencer tempo
 
@@ -46,25 +49,29 @@ The desktop sandbox now includes:
 1. Load/chop samples on A, B and/or C as normal.
 2. Press **SEQ**.
 3. Select A/B/C with the final three keys.
-4. Use **K1** for sequence length and **K2** to choose a step.
-5. Press one of chop keys 1–24 to place that chop on the selected step.
-6. Use **SEL** to clear the selected step.
-7. Press **PLAY/STOP** to run all three tracks together.
-8. Arm **REC** while playing and finger-drum; `QNTZ` snaps each hit to the nearest step.
+4. Use **PRESETS** to choose the grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for swing.
+5. Use **K1** for sequence length and **K2** to choose a step. Press a chop key to place it precisely.
+6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then arm **REC** and press **PLAY/STOP**.
+7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
+8. Press **ARP** on the SEQ page to toggle the click track. **SEL** clears the currently selected step.
 
 Sequencer controls:
 
+- **PRESETS** — grid resolution: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T
+- **ALGORITHM** — swing, 50–75% (straight grids)
 - **K1** — length (1–64 steps)
 - **K2** — edit step
 - **K3** — BPM
 - **K4** — velocity
-- **OCT-** — `QNTZ` nearest-step recording / `CURR` current-step recording
+- **OCT-** — cycle `QNTZ` / `FREE` / `CURR` live-record timing
 - **OCT+** — mute active sequence track
+- **FX** — APPLY Q to the active sequence track
+- **ARP** — click on/off while on SEQ
 - **SEL** — clear selected step
 - **PLAY/STOP** — global sequencer transport
 - **REC** — live record / overdub arm
 
-Track lengths are independent, so A can loop at 16 steps while B uses 12 and C uses 7, all against the same tempo/grid.
+The three track lengths remain independent. Grid resolution determines how much musical time each step represents: for example, 16 steps at 1/16 is one 4/4 bar, while 16 steps at 1/8 is two bars.
 
 
 ## Manual chop quick start

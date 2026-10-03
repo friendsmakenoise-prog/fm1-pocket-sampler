@@ -23,3 +23,13 @@ Repairs manual chopping around a sequential keybed workflow and adds per-track m
 ## v0.3.2 — Manual Capture Reliability
 
 Hardens the performance-style manual chopping workflow and adds visible live playhead/boundary feedback without changing the protected v0.3.0 sequencer workflow.
+
+
+## v0.3.3 — MAN Rehearsal / Cue
+
+Existing manual chops become non-destructive rehearsal start points while REC remains armed.
+
+
+## v0.4.0 — Transport & Groove
+
+Moves the protected groovebox workflow onto a 96-PPQN transport with selectable grids, swing, FREE/QNTZ/CURR live recording, destructive post-record quantize and a procedural click. This is the timing foundation intended to support the future FM/DX7 sequence layer.

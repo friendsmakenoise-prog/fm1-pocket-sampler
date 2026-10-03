@@ -6,10 +6,31 @@
 
 namespace fm1 {
 
+enum class GridResolution : std::uint8_t {
+    Eighth = 0,
+    Sixteenth,
+    ThirtySecond,
+    EighthTriplet,
+    SixteenthTriplet,
+    Count
+};
+
 struct StepEvent {
     bool active = false;
     std::uint8_t sliceIndex = 0;
     std::uint8_t velocity = 127;
+    // FREE-recorded events keep their timing as a signed offset from the
+    // straight step boundary. Quantized/step-entered events keep this at zero
+    // and follow the live swing grid instead.
+    std::int16_t timingTicks = 0;
+    bool freeTiming = false;
+};
+
+struct QuantizeResult {
+    std::size_t activeBefore = 0;
+    std::size_t activeAfter = 0;
+    std::size_t moved = 0;
+    std::size_t collisions = 0;
 };
 
 class SequenceTrack {
@@ -19,7 +40,8 @@ public:
     void setLength(std::size_t steps) noexcept;
     [[nodiscard]] std::size_t length() const noexcept { return length_; }
 
-    void setEvent(std::size_t step, std::size_t sliceIndex, std::uint8_t velocity = 127) noexcept;
+    void setEvent(std::size_t step, std::size_t sliceIndex, std::uint8_t velocity = 127,
+                  std::int16_t timingTicks = 0, bool freeTiming = false) noexcept;
     void clearEvent(std::size_t step) noexcept;
     void clearAll() noexcept;
     [[nodiscard]] const StepEvent& event(std::size_t step) const noexcept;
@@ -38,18 +60,47 @@ public:
     static constexpr std::size_t kTrackCount = 3;
     static constexpr float kMinBpm = 40.0f;
     static constexpr float kMaxBpm = 240.0f;
+    static constexpr std::uint32_t kPpqn = 96;
+    static constexpr float kMinSwing = 50.0f;
+    static constexpr float kMaxSwing = 75.0f;
 
     void setBpm(float bpm) noexcept;
     [[nodiscard]] float bpm() const noexcept { return bpm_; }
 
+    void setGrid(GridResolution grid) noexcept { grid_ = grid; }
+    [[nodiscard]] GridResolution grid() const noexcept { return grid_; }
+    [[nodiscard]] std::uint32_t ticksPerStep() const noexcept;
+    [[nodiscard]] const char* gridLabel() const noexcept;
+
+    void setSwing(float percent) noexcept;
+    [[nodiscard]] float swing() const noexcept { return swingPercent_; }
+    [[nodiscard]] bool swingApplies() const noexcept;
+    [[nodiscard]] std::int32_t swingDelayTicks(std::size_t step) const noexcept;
+
     [[nodiscard]] SequenceTrack& track(std::size_t index) noexcept;
     [[nodiscard]] const SequenceTrack& track(std::size_t index) const noexcept;
 
+    [[nodiscard]] double framesPerTick(std::uint32_t sampleRate) const noexcept;
     [[nodiscard]] double framesPerStep(std::uint32_t sampleRate) const noexcept;
+    [[nodiscard]] std::uint64_t patternTicks(std::size_t trackIndex) const noexcept;
+    [[nodiscard]] std::uint64_t gridStepTick(std::size_t trackIndex, std::size_t step) const noexcept;
+    [[nodiscard]] std::uint64_t eventTick(std::size_t trackIndex, std::size_t step,
+                                          const StepEvent& event) const noexcept;
+    [[nodiscard]] std::size_t nearestGridStep(std::size_t trackIndex, double patternTick) const noexcept;
+    [[nodiscard]] std::size_t nearestStraightStep(std::size_t trackIndex, double patternTick) const noexcept;
+    [[nodiscard]] std::int16_t freeTimingOffset(std::size_t trackIndex, std::size_t step,
+                                                double patternTick) const noexcept;
+
+    QuantizeResult quantizeTrack(std::size_t trackIndex) noexcept;
 
 private:
+    [[nodiscard]] static double circularDistance(double a, double b, double period) noexcept;
+    [[nodiscard]] static double signedCircularDelta(double value, double reference, double period) noexcept;
+
     std::array<SequenceTrack, kTrackCount> tracks_{};
     float bpm_ = 90.0f;
+    GridResolution grid_ = GridResolution::Sixteenth;
+    float swingPercent_ = 50.0f;
 };
 
 } // namespace fm1

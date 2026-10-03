@@ -43,11 +43,14 @@
 - [x] per-step chop editing
 - [x] live record / overdub
 - [x] nearest-step record quantise
+- [x] FREE live timing at 96 PPQN
+- [x] destructive post-record quantise to current swung grid
+- [x] selectable 1/8 / 1/16 / 1/32 / triplet grids
+- [x] 50–75% swing
+- [x] procedural click track
 - [x] per-step velocity
 - [x] per-track mute
 - [ ] FM synth sequence track
-- [ ] swing
-- [ ] true microtiming / post-record quantise
 - [ ] pattern chain / song mode
 
 ## Phase 3 — resampling and character
