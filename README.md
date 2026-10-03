@@ -18,19 +18,21 @@ Treat the FM-1 like a tiny late-1990s sampler that happens to contain an FM synt
 
 The Akai MPC-style chop workflow is a reference point, but the interface is being redesigned around the controls actually available on the FM-1.
 
-## Current milestone: v0.3.0 — sequencer foundation
+> **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
+
+## Current milestone: v0.3.1 — manual chop workflow + track level
 
 The desktop sandbox now includes:
 
 - orange FM-1-inspired front-panel skin and B-Boy Edition startup reveal
 - WAV / MP3 / FLAC / OGG desktop import
 - three sample tracks selected by the final three physical keys
-- master START / END / TUNE before chopping
+- master START / END / TUNE / TRACK LEVEL before chopping
 - PRE / GATE / 1SHOT / LOOP / TAIL trim audition
 - 8 / 16 / 24 / MANUAL chop modes
 - shared-boundary LINK CHOPS editing, default **ON**
 - optional FREE independent chop boundaries
-- manual punch chopping, auto-centred zoom, per-slice tune/level and per-track MONO/POLY
+- sequential manual punch chopping with undo, auto-centred zoom, per-slice tune/level and per-track MONO/POLY
 - **three simultaneous A/B/C sequencer tracks**
 - independent **1–64 step** length for each sequence track
 - per-step chop and velocity editing
@@ -64,6 +66,17 @@ Sequencer controls:
 
 Track lengths are independent, so A can loop at 16 steps while B uses 12 and C uses 7, all against the same tempo/grid.
 
+
+## Manual chop quick start
+
+1. Choose **MAN** with PRESETS and arm **REC**.
+2. Hit **S01**. It is locked to MASTER START and starts playback if needed.
+3. Tap **S02**, then **S03**, and so on as the sample plays. Each key stamps the start of that chop and the shared end of the previous chop.
+4. **SEL** while MAN+REC is armed, or desktop **Backspace**, undoes the most recent boundary.
+5. Disarm REC when the chop map feels right, then fine-tune shared boundaries normally with LINK CHOPS.
+
+Manual capture is intentionally sequential so the physical key order always matches chop order.
+
 ## Sampler control map
 
 - **MASTER** — output level
@@ -72,13 +85,13 @@ Track lengths are independent, so A can loop at 16 steps while B uses 12 and C u
 - **ALGORITHM** — zoom, automatically centred on the current edit focus
 - **K1 / K2** — master start/end in TRIM, selected chop start/end in CHOP
 - **K3** — MASTER TUNE in TRIM; selected chop tune in CHOP
-- **K4** — reserved in TRIM; selected chop level in CHOP
+- **K4** — current sample track level in TRIM; selected chop level in CHOP
 - **OCT-** — LINK CHOPS on/off
 - **OCT+** — current sample track MONO/POLY
 - **PLAY/STOP** — one-shot audition / stop for the master-trimmed source outside SEQ
-- **REC** — arm manual punch chopping outside SEQ
+- **REC** — arm sequential manual punch chopping outside SEQ; S01 starts the pass, S02..S24 add chop starts
 - first five white keys in MASTER TRIM — PRE / GATE / 1SHOT / LOOP / TAIL
-- first 24 keys in CHOP EDIT — chop triggers / selection
+- first 24 keys in CHOP EDIT — chop triggers / selection; in MAN+REC they become sequential chop-start punches
 - final 3 keys — SAMPLE A / B / C
 
 Desktop QWERTY mapping follows the displayed F-based bed:

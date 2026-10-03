@@ -91,3 +91,12 @@ The first sequencer milestone gives SAMPLE A/B/C independent 1–64-step loops o
 ## Master tune
 
 Each SAMPLE A/B/C track owns a master semitone offset. MASTER TRIM K3 adjusts it before chopping. The master offset is applied at playback time and is additive to each slice's own CHOP EDIT tune value, so the user can pitch the whole source first and still detune individual chops later. This is classic sampler-style pitch/speed behaviour, not independent time-stretch.
+
+
+## Sequential manual capture (v0.3.1)
+
+MAN+REC maps chop order directly to the keybed. S01 is the immutable MASTER START, and S02..S24 create successive internal shared boundaries in performance order. This avoids an unordered marker list and makes the physical key number equal the resulting chop number. Undo removes the newest internal boundary first.
+
+## Gain hierarchy
+
+Each sampler track has a track-level gain (MASTER TRIM K4), while each chop retains its own slice gain (CHOP EDIT K4). Playback gain is effectively `track level × chop level × velocity`, allowing broad A/B/C balancing without giving up detailed per-chop correction.

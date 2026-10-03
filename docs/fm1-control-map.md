@@ -13,7 +13,7 @@ The desktop simulator deliberately maps sampler and sequencer functions onto the
 | OCT- | LINK CHOPS toggle; defaults ON |
 | OCT+ | MONO/POLY toggle for current Sample A/B/C track |
 | PLAY/STOP | Play/stop current track master preview |
-| REC | Arm/disarm manual punch chopping |
+| REC | Arm/disarm sequential manual punch chopping |
 
 ### MASTER TRIM
 
@@ -22,7 +22,7 @@ The desktop simulator deliberately maps sampler and sequencer functions onto the
 | K1 | Master sample start |
 | K2 | Master sample end |
 | K3 | Master tune |
-| K4 | Reserved |
+| K4 | Current Sample A/B/C track level |
 
 The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition functions.
 
@@ -63,3 +63,10 @@ All sampler tracks share one 1/16-note clock but have independent loop lengths. 
 - QWERTY chop map: `Z S X D C F V B H N J M | Q 2 W 3 E 4 R T 6 Y 7 U`
 
 Mouse waveform editing and right-drag panning remain desktop development conveniences; the intended hardware workflow does not depend on them.
+
+
+## v0.3.1 Sequential MAN punch
+
+With MAN chop mode and REC armed, the playable keys become an ordered chop-capture strip. S01 is fixed to MASTER START and starts the audition pass if it is stopped. S02..S24 stamp successive chop starts at the current play position. Keys must be used in order so the physical keyboard always matches chop order. SEL (while MAN+REC is armed) and desktop Backspace undo the most recently stamped boundary.
+
+MASTER TRIM K4 controls the current Sample A/B/C track level. CHOP EDIT K4 still controls only the selected chop level, so track and chop gain remain independent and multiplicative.

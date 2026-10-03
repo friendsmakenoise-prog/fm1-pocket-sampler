@@ -62,6 +62,7 @@ struct TrackState {
     std::size_t viewEnd = 0;
     bool mono = true;
     bool linkChops = true;
+    bool manualPunchStarted = false;
     std::atomic<bool> previewPlaying{false};
     double previewPosition = 0.0;
     std::size_t previewStart = 0;
@@ -277,7 +278,10 @@ void setChopMode(TrackState& t, ChopMode mode) {
     t.chopMode = mode;
     gUi.punchArmed = false;
     if (t.sample.empty()) return;
-    if (mode == ChopMode::Manual) t.manualMarkers = {t.masterStart, t.masterEnd};
+    if (mode == ChopMode::Manual) {
+        t.manualMarkers = {t.masterStart, t.masterEnd};
+        t.manualPunchStarted = false;
+    }
     rebuildChops(t);
     gUi.status = std::string("SAMPLE ") + trackLetter(gUi.activeTrack) + "  " + chopModeLabel(mode) + " chop mode.";
 }
@@ -658,6 +662,15 @@ void gainSelected(float delta) {
     autoAuditionSelected();
 }
 
+void gainTrack(float delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    auto& t = activeTrack();
+    if (t.sample.empty()) return;
+    const float gain = std::clamp(t.sampler.globalGain() + delta, 0.0f, 2.0f);
+    t.sampler.setGlobalGain(gain);
+    gUi.status = TextFormat("SAMPLE %s LEVEL %.0f%%.", trackLetter(gUi.activeTrack), gain * 100.0f);
+}
+
 void stopPreview(TrackState& t) {
     t.previewPlaying.store(false);
     t.auditionMode = AuditionMode::None;
@@ -740,29 +753,97 @@ std::size_t previewFrameSnapshot(const TrackState& t) {
     return std::min<std::size_t>(t.sample.frames(), static_cast<std::size_t>(t.previewPosition));
 }
 
-void insertManualMarker(std::size_t frame) {
+void manualPunchKeyHit(std::size_t keyIndex) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     auto& t = activeTrack();
-    if (t.sample.empty()) return;
+    if (t.sample.empty() || keyIndex >= kMaxSlices) return;
     if (t.chopMode != ChopMode::Manual) setChopMode(t, ChopMode::Manual);
-    if (t.manualMarkers.size() >= kMaxSlices + 1) {
-        gUi.status = "Manual chop limit reached (24 slices).";
+
+    // Manual chopping is deliberately sequential: S01 owns MASTER START,
+    // then S02..S24 stamp successive shared boundaries while audio runs.
+    if (!t.manualPunchStarted) {
+        if (keyIndex != 0) {
+            gUi.status = "MAN PUNCH: start with S01.";
+            return;
+        }
+        t.manualMarkers = {t.masterStart, t.masterEnd};
+        syncManualSlices(t);
+        t.selectedSlice = 0;
+        t.manualPunchStarted = true;
+        centerViewOn(t, t.masterStart);
+        if (!t.previewPlaying.load()) startMasterAudition(AuditionMode::OneShot);
+        gUi.status = "MAN PUNCH: S01 = MASTER START. Next S02.";
         return;
     }
-    frame = std::clamp(frame, t.masterStart + 1, t.masterEnd > 0 ? t.masterEnd - 1 : t.masterEnd);
-    const std::size_t tolerance = std::max<std::size_t>(1, (t.masterEnd - t.masterStart) / 10000);
-    for (auto marker : t.manualMarkers) {
-        const auto distance = marker > frame ? marker - frame : frame - marker;
-        if (distance <= tolerance) return;
+
+    const std::size_t expectedKey = t.activeSlices; // active 1 slice -> next boundary belongs to S02.
+    if (expectedKey >= kMaxSlices) {
+        gUi.status = "MAN PUNCH: 24 chops captured.";
+        return;
     }
-    t.manualMarkers.push_back(frame);
-    std::sort(t.manualMarkers.begin(), t.manualMarkers.end());
-    auto it = std::lower_bound(t.manualMarkers.begin(), t.manualMarkers.end(), frame);
-    const std::size_t boundaryIndex = static_cast<std::size_t>(std::distance(t.manualMarkers.begin(), it));
+    if (!t.previewPlaying.load()) {
+        if (keyIndex == 0) {
+            startMasterAudition(AuditionMode::OneShot);
+            gUi.status = TextFormat("MAN PUNCH: pass restarted. Next S%02i.", static_cast<int>(expectedKey + 1));
+        } else {
+            gUi.status = "MAN PUNCH: playback stopped. Hit S01 to restart the pass.";
+        }
+        return;
+    }
+    if (keyIndex != expectedKey) {
+        gUi.status = TextFormat("MAN PUNCH: next key is S%02i.", static_cast<int>(expectedKey + 1));
+        return;
+    }
+
+    const std::size_t previousBoundary = t.manualMarkers.size() >= 2
+        ? t.manualMarkers[t.manualMarkers.size() - 2]
+        : t.masterStart;
+    if (previousBoundary + 1 >= t.masterEnd) {
+        gUi.status = "MAN PUNCH: no room for another chop.";
+        return;
+    }
+
+    std::size_t frame = previewFrameSnapshot(t);
+    frame = std::clamp(frame, previousBoundary + 1, t.masterEnd - 1);
+    t.manualMarkers.insert(t.manualMarkers.end() - 1, frame);
     syncManualSlices(t);
-    t.selectedSlice = boundaryIndex == 0 ? 0 : std::min<std::size_t>(t.activeSlices - 1, boundaryIndex - 1);
+    t.selectedSlice = std::min<std::size_t>(keyIndex, t.activeSlices - 1);
     centerViewOn(t, frame);
-    gUi.status = "Punch marker added.";
+
+    if (t.activeSlices >= kMaxSlices)
+        gUi.status = "MAN PUNCH: S24 captured. Chop map complete.";
+    else
+        gUi.status = TextFormat("MAN PUNCH: S%02i start captured. Next S%02i.",
+                                static_cast<int>(keyIndex + 1), static_cast<int>(keyIndex + 2));
+}
+
+void undoLastManualMarker() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    auto& t = activeTrack();
+    if (t.chopMode != ChopMode::Manual) {
+        gUi.status = "UNDO is available in MAN chop mode.";
+        return;
+    }
+
+    if (t.manualMarkers.size() > 2) {
+        const std::size_t removed = t.manualMarkers[t.manualMarkers.size() - 2];
+        t.manualMarkers.erase(t.manualMarkers.end() - 2);
+        syncManualSlices(t);
+        t.selectedSlice = t.activeSlices > 0 ? t.activeSlices - 1 : 0;
+        centerViewOn(t, removed);
+        gUi.status = TextFormat("MAN UNDO: last boundary removed. Next S%02i.",
+                                static_cast<int>(t.activeSlices + 1));
+        return;
+    }
+
+    if (t.manualPunchStarted) {
+        t.manualPunchStarted = false;
+        t.selectedSlice = 0;
+        centerViewOn(t, t.masterStart);
+        gUi.status = "MAN UNDO: S01 start confirmation cleared.";
+    } else {
+        gUi.status = "MAN UNDO: nothing to remove.";
+    }
 }
 
 void renderAudioChunk(float* output, unsigned int frames) {
@@ -790,7 +871,7 @@ void renderAudioChunk(float* output, unsigned int frames) {
             const auto i1 = std::min(i0 + 1, t.sample.frames() - 1);
             const float frac = static_cast<float>(t.previewPosition - static_cast<double>(i0));
             const float value = t.sample.mono[i0] + (t.sample.mono[i1] - t.sample.mono[i0]) * frac;
-            output[frame] += value * 0.75f;
+            output[frame] += value * 0.75f * t.sampler.globalGain();
             t.previewPosition += increment;
         }
     }
@@ -845,10 +926,12 @@ std::string loadSampleIntoActiveTrack(const std::string& path) {
         t.sampler.setSample(&t.sample);
         t.sampler.setMonophonic(t.mono);
         t.sampler.setGlobalSemitones(0.0f);
+        t.sampler.setGlobalGain(1.0f);
         t.masterStart = 0;
         t.masterEnd = frames;
         t.selectedSlice = 0;
         t.manualMarkers.clear();
+        t.manualPunchStarted = false;
         stopPreview(t);
         t.previewPosition = 0.0;
         t.previewStart = 0;
@@ -1212,9 +1295,10 @@ void drawSamplerScreen(Rectangle screen, const TrackState& t,
         if (gUi.editStage == EditStage::Trim) {
             const double start = static_cast<double>(t.masterStart) / t.sample.sampleRate;
             const double end = static_cast<double>(t.masterEnd) / t.sample.sampleRate;
-            DrawText(TextFormat("MASTER %.2f-%.2fs  T%+.0f", start, end, t.sampler.globalSemitones()), static_cast<int>(screen.x + 8),
+            DrawText(TextFormat("MASTER %.2f-%.2fs  T%+.0f  LV%.0f%%", start, end, t.sampler.globalSemitones(),
+                                t.sampler.globalGain() * 100.0f), static_cast<int>(screen.x + 8),
                      static_cast<int>(screen.y + screen.height - 50), 11, kCream);
-            DrawText("K1 START K2 END K3 TUNE | PRE GATE 1SHOT LOOP TAIL", static_cast<int>(screen.x + 8),
+            DrawText("K1 START K2 END K3 TUNE K4 LEVEL | PRE GATE 1SHOT LOOP TAIL", static_cast<int>(screen.x + 8),
                      static_cast<int>(screen.y + screen.height - 34), 8, kScreenGreen);
         } else if (t.selectedSlice < t.activeSlices) {
             const auto& s = slices[t.selectedSlice];
@@ -1231,7 +1315,17 @@ void drawSamplerScreen(Rectangle screen, const TrackState& t,
     const char* voice = t.mono ? "MONO" : "POLY";
     DrawText(voice, static_cast<int>(screen.x + screen.width - MeasureText(voice, 11) - 8),
              static_cast<int>(screen.y + screen.height - 50), 11, t.mono ? kMarker : kScreenGreen);
-    const char* transport = gUi.punchArmed ? "REC PUNCH" : (t.previewPlaying.load() ? auditionModeLabel(t.auditionMode) : "STOP");
+    const char* transport = t.previewPlaying.load() ? auditionModeLabel(t.auditionMode) : "STOP";
+    std::string punchTransport;
+    if (gUi.punchArmed && t.chopMode == ChopMode::Manual) {
+        if (t.manualPunchStarted && t.activeSlices >= kMaxSlices) {
+            punchTransport = "REC DONE";
+        } else {
+            const std::size_t expected = t.manualPunchStarted ? t.activeSlices + 1 : 1;
+            punchTransport = TextFormat("REC S%02i", static_cast<int>(expected));
+        }
+        transport = punchTransport.c_str();
+    }
     DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 11) - 8),
              static_cast<int>(screen.y + screen.height - 34), 11, gUi.punchArmed ? Color{233, 84, 72, 255} : kScreenGreen);
 }
@@ -1316,7 +1410,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.3.0");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.3.1");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -1409,8 +1503,8 @@ int main(int argc, char** argv) {
                     const int ordinal = masterAuditionOrdinal(mousePianoIndex);
                     if (ordinal >= 0) startMasterAudition(auditionModeForOrdinal(ordinal), 0, true);
                     else gUi.status = "MASTER TRIM: use PRE / GATE / 1SHOT / LOOP / TAIL white keys.";
-                } else if (gUi.punchArmed && keyTrack.previewPlaying.load()) {
-                    insertManualMarker(previewFrameSnapshot(keyTrack));
+                } else if (gUi.punchArmed) {
+                    manualPunchKeyHit(mousePianoIndex);
                 } else {
                     triggerSlice(mousePianoIndex);
                 }
@@ -1428,8 +1522,8 @@ int main(int argc, char** argv) {
             } else if (gUi.editStage == EditStage::Trim) {
                 const int ordinal = masterAuditionOrdinal(i);
                 if (ordinal >= 0) startMasterAudition(auditionModeForOrdinal(ordinal), kTriggerKeys[i], false);
-            } else if (gUi.punchArmed && t.previewPlaying.load()) {
-                insertManualMarker(previewFrameSnapshot(t));
+            } else if (gUi.punchArmed) {
+                manualPunchKeyHit(i);
             } else {
                 triggerSlice(i);
             }
@@ -1448,13 +1542,8 @@ int main(int argc, char** argv) {
         if (IsKeyPressed(KEY_BACKSPACE)) {
             if (gUi.page == ScreenPage::Seq) {
                 clearCurrentSequencerStep();
-            } else if (t.chopMode == ChopMode::Manual && t.manualMarkers.size() > 2) {
-                if (t.selectedSlice + 1 < t.manualMarkers.size() - 1) {
-                    t.manualMarkers.erase(t.manualMarkers.begin() + static_cast<long long>(t.selectedSlice + 1));
-                    syncManualSlices(t);
-                    t.selectedSlice = std::min(t.selectedSlice, t.activeSlices - 1);
-                    gUi.status = "Manual marker deleted.";
-                }
+            } else if (t.chopMode == ChopMode::Manual) {
+                undoLastManualMarker();
             }
         }
 
@@ -1495,6 +1584,7 @@ int main(int argc, char** argv) {
             if (k1Delta != 0) nudgeMasterBoundary(static_cast<long long>(editStep) * k1Delta, false);
             if (k2Delta != 0) nudgeMasterBoundary(static_cast<long long>(editStep) * k2Delta, true);
             if (k3Delta != 0) tuneMaster(static_cast<float>(k3Delta));
+            if (k4Delta != 0) gainTrack(static_cast<float>(k4Delta) * 0.05f);
         } else {
             if (k1Delta != 0) nudgeSliceBoundary(static_cast<long long>(editStep) * k1Delta, false);
             if (k2Delta != 0) nudgeSliceBoundary(static_cast<long long>(editStep) * k2Delta, true);
@@ -1569,6 +1659,7 @@ int main(int argc, char** argv) {
         if (buttonPressed(topButtons[0])) setPage(ScreenPage::Fx, "FX page reserved for sampler/filter effects.");
         if (buttonPressed(topButtons[1])) {
             if (gUi.page == ScreenPage::Seq) clearCurrentSequencerStep();
+            else if (t.chopMode == ChopMode::Manual && gUi.punchArmed) undoLastManualMarker();
             else {
                 t.linkChops = !t.linkChops;
                 gUi.status = t.linkChops ? "LINK CHOPS ON." : "LINK CHOPS OFF.";
@@ -1597,7 +1688,12 @@ int main(int argc, char** argv) {
                 if (at.chopMode != ChopMode::Manual) setChopMode(at, ChopMode::Manual);
                 gUi.editStage = EditStage::Chop;
                 gUi.punchArmed = !gUi.punchArmed;
-                gUi.status = gUi.punchArmed ? "Punch armed. PLAY then tap chop keys." : "Punch disarmed.";
+                if (gUi.punchArmed) {
+                    at.manualPunchStarted = false;
+                    gUi.status = "MAN PUNCH armed. Hit S01 to start, then S02..S24.";
+                } else {
+                    gUi.status = "MAN PUNCH disarmed.";
+                }
             }
         }
 
@@ -1687,6 +1783,7 @@ int main(int argc, char** argv) {
                     n1 = static_cast<float>(at.masterStart) / static_cast<float>(at.sample.frames());
                     n2 = static_cast<float>(at.masterEnd) / static_cast<float>(at.sample.frames());
                     n3 = (at.sampler.globalSemitones() + 36.0f) / 72.0f;
+                    n4 = at.sampler.globalGain() / 2.0f;
                 } else if (at.selectedSlice < at.activeSlices) {
                     const auto& s = slices[at.selectedSlice];
                     n1 = static_cast<float>(s.startFrame) / static_cast<float>(at.sample.frames());
@@ -1698,8 +1795,8 @@ int main(int argc, char** argv) {
             k1Label = gUi.editStage == EditStage::Trim ? "K1 M.START" : "K1 START";
             k2Label = gUi.editStage == EditStage::Trim ? "K2 M.END" : "K2 END";
             k3Label = gUi.editStage == EditStage::Trim ? "K3 M.TUNE" : "K3 TUNE";
-            k4Label = gUi.editStage == EditStage::Trim ? "K4 --" : "K4 LEVEL";
-            k4Highlighted = gUi.editStage == EditStage::Chop;
+            k4Label = gUi.editStage == EditStage::Trim ? "K4 T.LEVEL" : "K4 LEVEL";
+            k4Highlighted = true;
         }
         drawKnob(kC[0], kR, k1Label, n1, true);
         drawKnob(kC[1], kR, k2Label, n2, true);
@@ -1726,7 +1823,7 @@ int main(int argc, char** argv) {
                  static_cast<int>(device.y + 708.0f * scale), statusSize, kCream);
         const char* footer = gUi.page == ScreenPage::Seq
             ? "SEQ: K1=LEN K2=STEP K3=BPM K4=VEL  OCT-=QNTZ OCT+=MUTE SEL=CLEAR"
-            : "SELECT=TRIM/CHOP  PRESETS=8/16/24/MAN  ALGORITHM=ZOOM  OCT-=LINK  OCT+=MONO/POLY";
+            : "SELECT=TRIM/CHOP  PRESETS=8/16/24/MAN  OCT-=LINK  OCT+=MONO/POLY  MAN+REC: SEL=UNDO";
         DrawText(footer, static_cast<int>(device.x + 565.0f * scale), static_cast<int>(device.y + 708.0f * scale),
                  std::max(8, static_cast<int>(9.0f * scale)), kPanelInk);
 

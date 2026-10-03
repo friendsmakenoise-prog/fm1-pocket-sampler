@@ -16,8 +16,9 @@
 - [x] waveform display
 - [x] WAV / MP3 / FLAC / OGG desktop import
 - [x] 8 / 16 / 24 equal chops
-- [x] manual punch chops
-- [x] master trim before chopping
+- [x] sequential manual punch chops + undo
+- [x] master trim + master tune before chopping
+- [x] per-track master level plus per-chop level
 - [x] PRE / GATE / 1SHOT / LOOP / TAIL trim audition
 - [x] shared-boundary LINK CHOPS editing
 - [x] optional FREE independent boundaries
@@ -34,6 +35,8 @@
 - [ ] project save/load
 
 ## Phase 2 — sequencing
+
+**v0.3.0 Playable Groovebox Checkpoint:** sequencing workflow locked as an important usability baseline.
 
 - [x] 3 simultaneous sampler sequence tracks
 - [x] independent 1–64-step track lengths

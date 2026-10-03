@@ -53,6 +53,10 @@ void Sampler::setGlobalSemitones(float semitones) noexcept {
     globalSemitones_ = std::clamp(semitones, -36.0f, 36.0f);
 }
 
+void Sampler::setGlobalGain(float gain) noexcept {
+    globalGain_ = std::clamp(gain, 0.0f, 2.0f);
+}
+
 void Sampler::noteOff(std::size_t sliceIndex) {
     for (auto& voice : voices_) {
         if (voice.active && voice.sliceIndex == sliceIndex) voice.gateHeld = false;
@@ -96,7 +100,7 @@ void Sampler::renderInternal(float* output, std::size_t frames, uint32_t outputS
             const auto i1 = std::min(i0 + 1, sample_->frames() - 1);
             const float frac = static_cast<float>(voice.position - static_cast<double>(i0));
             const float value = sample_->mono[i0] + (sample_->mono[i1] - sample_->mono[i0]) * frac;
-            output[frame] += value * s.gain * voice.velocity;
+            output[frame] += value * s.gain * voice.velocity * globalGain_;
             voice.position += increment;
         }
     }

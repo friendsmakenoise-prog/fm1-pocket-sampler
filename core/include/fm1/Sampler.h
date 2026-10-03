@@ -25,6 +25,8 @@ public:
     [[nodiscard]] bool monophonic() const noexcept { return monophonic_; }
     void setGlobalSemitones(float semitones) noexcept;
     [[nodiscard]] float globalSemitones() const noexcept { return globalSemitones_; }
+    void setGlobalGain(float gain) noexcept;
+    [[nodiscard]] float globalGain() const noexcept { return globalGain_; }
 
     void render(float* output, std::size_t frames, uint32_t outputSampleRate);
     void renderAdd(float* output, std::size_t frames, uint32_t outputSampleRate);
@@ -46,6 +48,7 @@ private:
     std::size_t nextVoice_ = 0;
     bool monophonic_ = true;
     float globalSemitones_ = 0.0f;
+    float globalGain_ = 1.0f;
 };
 
 } // namespace fm1

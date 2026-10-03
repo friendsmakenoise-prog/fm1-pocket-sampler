@@ -54,6 +54,13 @@ int main() {
     assert(std::abs(sampler.globalSemitones() - 36.0f) < 0.0001f);
     sampler.setGlobalSemitones(0.0f);
 
+
+    sampler.setGlobalGain(1.25f);
+    assert(std::abs(sampler.globalGain() - 1.25f) < 0.0001f);
+    sampler.setGlobalGain(5.0f);
+    assert(std::abs(sampler.globalGain() - 2.0f) < 0.0001f);
+    sampler.setGlobalGain(1.0f);
+
     sampler.stopAllVoices();
 
     std::cout << "Sampler tests passed\n";
