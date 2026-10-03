@@ -455,29 +455,62 @@ void triggerSequencerTick(std::uint64_t globalTick) {
     }
 }
 
-void stopSequencer(bool resetPosition = true) {
+void stopGlobalTransport(bool resetPosition = true) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     gSeq.running = false;
     gSeq.recordArmed = false;
     gSeq.clickFramesRemaining = 0;
+
+    // PLAY/STOP is the hardware-wide transport/panic control. STOP silences
+    // sequencer voices and any edit/audition playback, regardless of page.
+    for (auto& t : gTracks) {
+        t.sampler.stopAllVoices();
+        t.previewPlaying.store(false);
+        t.auditionMode = AuditionMode::None;
+        t.auditionGateHeld = false;
+    }
+    gUi.auditionKeyCode = 0;
+    gUi.auditionFromMouse = false;
+
     if (resetPosition) {
         gSeq.globalTick = 0;
         gSeq.phaseFrames = 0.0;
     }
 }
 
-void toggleSequencer() {
+bool anyPreviewPlaying() {
+    for (const auto& t : gTracks)
+        if (t.previewPlaying.load()) return true;
+    return false;
+}
+
+void toggleGlobalTransport() {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
-    if (gSeq.running) {
-        stopSequencer(true);
-        gUi.status = "Sequencer stopped.";
+
+    // If transport OR an edit audition is currently sounding, PLAY/STOP means
+    // STOP. This keeps the physical button dependable as a global silence key.
+    if (gSeq.running || anyPreviewPlaying()) {
+        stopGlobalTransport(true);
+        gUi.status = "GLOBAL STOP.";
         return;
     }
+
+    // Starting transport always begins cleanly from tick zero. Keybed/manual
+    // audition remains independent and can be started again from its own keys.
+    for (auto& t : gTracks) {
+        t.sampler.stopAllVoices();
+        t.previewPlaying.store(false);
+        t.auditionMode = AuditionMode::None;
+        t.auditionGateHeld = false;
+    }
+    gUi.auditionKeyCode = 0;
+    gUi.auditionFromMouse = false;
     gSeq.running = true;
     gSeq.globalTick = 0;
     gSeq.phaseFrames = 0.0;
+    gSeq.clickFramesRemaining = 0;
     triggerSequencerTick(0);
-    gUi.status = TextFormat("Sequencer PLAY %.0f BPM  %s.", gSeq.engine.bpm(), gSeq.engine.gridLabel());
+    gUi.status = TextFormat("GLOBAL PLAY %.0f BPM  %s.", gSeq.engine.bpm(), gSeq.engine.gridLabel());
 }
 
 void setSequencerLength(int delta) {
@@ -1538,7 +1571,8 @@ void drawPlaceholderScreen(Rectangle screen, const char* title, const char* line
 }
 
 void drawSamplerScreen(Rectangle screen, const TrackState& t,
-                       const std::array<fm1::Slice, kMaxSlices>& slices) {
+                       const std::array<fm1::Slice, kMaxSlices>& slices,
+                       bool globalTransportRunning) {
     DrawRectangleRec(screen, kScreenBg);
     DrawRectangleLinesEx(screen, 2.0f, Color{58, 91, 75, 255});
     const int topY = static_cast<int>(screen.y + 7);
@@ -1592,7 +1626,7 @@ void drawSamplerScreen(Rectangle screen, const TrackState& t,
     const char* voice = t.mono ? "MONO" : "POLY";
     DrawText(voice, static_cast<int>(screen.x + screen.width - MeasureText(voice, 11) - 8),
              static_cast<int>(screen.y + screen.height - 50), 11, t.mono ? kMarker : kScreenGreen);
-    const char* transport = t.previewPlaying.load() ? auditionModeLabel(t.auditionMode) : "STOP";
+    const char* transport = globalTransportRunning ? "PLAY" : (t.previewPlaying.load() ? auditionModeLabel(t.auditionMode) : "STOP");
     std::string punchTransport;
     if (gUi.punchArmed && t.chopMode == ChopMode::Manual) {
         if (t.manualPunchStarted && t.activeSlices >= kMaxSlices) {
@@ -1820,13 +1854,7 @@ int main(int argc, char** argv) {
         }
         if (gUi.page != ScreenPage::Seq) releaseMasterAuditionGateIfNeeded();
 
-        if (IsKeyPressed(KEY_SPACE)) {
-            if (gUi.page == ScreenPage::Seq) toggleSequencer();
-            else if (!t.sample.empty()) {
-                if (gUi.editStage == EditStage::Trim) startMasterAudition(AuditionMode::OneShot);
-                else triggerSlice(t.selectedSlice);
-            }
-        }
+        if (IsKeyPressed(KEY_SPACE)) toggleGlobalTransport();
         if (IsKeyPressed(KEY_ENTER) && gUi.page != ScreenPage::Seq) togglePreview();
 
         if (IsKeyPressed(KEY_BACKSPACE)) {
@@ -1975,10 +2003,7 @@ int main(int argc, char** argv) {
             else setPage(ScreenPage::Arp, "ARP reserved for note-repeat / performance tools.");
         }
         if (buttonPressed(bottomButtons[3])) setPage(ScreenPage::Seq, "SEQ: PRESETS grid, ALGORITHM swing, FX apply quantize, ARP click.");
-        if (buttonPressed(bottomButtons[4])) {
-            if (gUi.page == ScreenPage::Seq) toggleSequencer();
-            else togglePreview();
-        }
+        if (buttonPressed(bottomButtons[4])) toggleGlobalTransport();
         if (buttonPressed(bottomButtons[5])) {
             if (gUi.page == ScreenPage::Seq) {
                 std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
@@ -2058,7 +2083,7 @@ int main(int argc, char** argv) {
                  std::max(8, static_cast<int>(9.0f * scale)), kPanelInk);
 
         if (gUi.page == ScreenPage::Home || gUi.page == ScreenPage::Edit) {
-            drawSamplerScreen(screen, activeTrack(), slices);
+            drawSamplerScreen(screen, activeTrack(), slices, seqRunning);
         } else if (gUi.page == ScreenPage::Fx) {
             drawPlaceholderScreen(screen, "FX", "Filter / drive / delay", "planned for later build");
         } else if (gUi.page == ScreenPage::Env) {
@@ -2127,7 +2152,7 @@ int main(int argc, char** argv) {
         drawButton(bottomButtons[1], "SAVE", false);
         drawButton(bottomButtons[2], "ARP", gUi.page == ScreenPage::Seq ? seqClick : gUi.page == ScreenPage::Arp);
         drawButton(bottomButtons[3], "SEQ", gUi.page == ScreenPage::Seq);
-        drawButton(bottomButtons[4], "PLAY/STOP", gUi.page == ScreenPage::Seq ? seqRunning : at.previewPlaying.load());
+        drawButton(bottomButtons[4], "PLAY/STOP", seqRunning);
         drawButton(bottomButtons[5], "REC", gUi.page == ScreenPage::Seq ? seqRecordArmed : gUi.punchArmed, true);
 
         drawPiano(pianoKeys, at);

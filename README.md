@@ -20,7 +20,7 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.4.0 — Transport & Groove
+## Current milestone: v0.4.1 — Global Transport
 
 The desktop sandbox now includes:
 
@@ -41,6 +41,7 @@ The desktop sandbox now includes:
 - selectable **1/8 / 1/16 / 1/32 / 1/8T / 1/16T** sequence grids on a **96 PPQN** transport
 - global **50–75% swing** on straight grids
 - procedural quarter-note click track with bar accent
+- **global PLAY/STOP transport from every page**, with STOP silencing sequencer voices and active auditions
 - per-track sequencer mute
 - 40–240 BPM global sequencer tempo
 
@@ -68,10 +69,12 @@ Sequencer controls:
 - **FX** — APPLY Q to the active sequence track
 - **ARP** — click on/off while on SEQ
 - **SEL** — clear selected step
-- **PLAY/STOP** — global sequencer transport
+- **PLAY/STOP** — global transport from every page; STOP also silences active audition/sample voices
 - **REC** — live record / overdub arm
 
 The three track lengths remain independent. Grid resolution determines how much musical time each step represents: for example, 16 steps at 1/16 is one 4/4 bar, while 16 steps at 1/8 is two bars.
+
+**v0.4.1 transport rule:** PLAY/STOP now means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
 
 
 ## Manual chop quick start
@@ -96,7 +99,7 @@ Manual capture remains sequential for new boundaries, while existing chops doubl
 - **K4** — current sample track level in TRIM; selected chop level in CHOP
 - **OCT-** — LINK CHOPS on/off
 - **OCT+** — current sample track MONO/POLY
-- **PLAY/STOP** — one-shot audition / stop for the master-trimmed source outside SEQ
+- **PLAY/STOP** — global transport everywhere; individual sample/trim audition stays on the keybed
 - **REC** — arm sequential manual punch chopping outside SEQ; S01 starts the pass, S02..S24 add chop starts
 - first five white keys in MASTER TRIM — PRE / GATE / 1SHOT / LOOP / TAIL
 - first 24 keys in CHOP EDIT — chop triggers / selection; in MAN+REC they become sequential chop-start punches

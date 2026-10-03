@@ -12,7 +12,7 @@ The desktop simulator deliberately maps sampler and sequencer functions onto the
 | ALGORITHM | Waveform zoom, auto-centred on current edit focus |
 | OCT- | LINK CHOPS toggle; defaults ON |
 | OCT+ | MONO/POLY toggle for current Sample A/B/C track |
-| PLAY/STOP | Play/stop current track master preview |
+| PLAY/STOP | Global transport on every page; STOP silences transport + active auditions |
 | REC | Arm/disarm sequential manual punch chopping |
 
 ### MASTER TRIM
@@ -37,11 +37,11 @@ The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition funct
 
 With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbouring chops.
 
-## SEQ page — v0.4.0
+## SEQ page — v0.4.1
 
 | FM-1 control | Sequencer function |
 |---|---|
-| PLAY/STOP | Start/stop all sampler sequence tracks |
+| PLAY/STOP | Global transport; starts/stops all sequence tracks from any page |
 | REC | Arm live record/overdub |
 | PRESETS | Grid: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
 | ALGORITHM | Swing 50–75% on straight grids |
@@ -64,7 +64,7 @@ The click is synthesized procedurally at quarter-note intervals, with a stronger
 ## Desktop shortcuts
 
 - F1 / F2 / F3 — select A / B / C
-- Space on SEQ page — PLAY/STOP
+- Space on any page — global PLAY/STOP
 - Backspace on SEQ page — clear selected step
 - QWERTY chop map: `Z S X D C F V B H N J M | Q 2 W 3 E 4 R T 6 Y 7 U`
 
@@ -86,3 +86,8 @@ While MAN+REC is armed, the display holds the full MASTER region in view. The re
 ## v0.3.3 MAN rehearsal / cue
 
 With MAN+REC armed, the next uncreated key still captures the next boundary. Any earlier, already-created chop key is non-destructive: it restarts playback from that chop and becomes the rehearsal cue point. For example, if S06 is next, S05 gives a one-chop run-up and S03 gives a longer groove run-up before S06 is punched. The current cue point is highlighted separately from the red next-capture key; SEL/Backspace still removes the latest boundary.
+
+
+## v0.4.1 Global transport
+
+PLAY/STOP is no longer context-sensitive. From any page, PLAY starts the shared 96-PPQN transport at tick zero and drives every sequenced sampler track plus the click when enabled. STOP resets the transport and immediately silences sequencer-triggered sample voices and any MASTER/MAN audition that is currently sounding. Individual audition remains on the keybed, so the transport button no longer doubles as a per-track preview control.

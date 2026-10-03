@@ -33,3 +33,8 @@ Existing manual chops become non-destructive rehearsal start points while REC re
 ## v0.4.0 — Transport & Groove
 
 Moves the protected groovebox workflow onto a 96-PPQN transport with selectable grids, swing, FREE/QNTZ/CURR live recording, destructive post-record quantize and a procedural click. This is the timing foundation intended to support the future FM/DX7 sequence layer.
+
+
+## v0.4.1 — Global Transport
+
+Makes PLAY/STOP hardware-wide instead of page-dependent. PLAY always starts the shared 96-PPQN transport from zero; STOP halts the transport/click and silences sequencer voices plus any active edit audition. Keybed audition and MAN rehearsal remain independent.

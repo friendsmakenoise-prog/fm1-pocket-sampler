@@ -48,6 +48,7 @@
 - [x] selectable 1/8 / 1/16 / 1/32 / triplet grids
 - [x] 50–75% swing
 - [x] procedural click track
+- [x] global PLAY/STOP transport across pages
 - [x] per-step velocity
 - [x] per-track mute
 - [ ] FM synth sequence track
