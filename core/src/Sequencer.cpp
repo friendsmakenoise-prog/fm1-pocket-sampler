@@ -8,6 +8,7 @@
 namespace fm1 {
 namespace {
 const StepEvent kEmptyEvent{};
+TickNoteEvent kEmptyTickEvent{};
 
 std::uint64_t normalizeTick(long long tick, std::uint64_t period) noexcept {
     if (period == 0) return 0;
@@ -16,6 +17,72 @@ std::uint64_t normalizeTick(long long tick, std::uint64_t period) noexcept {
     if (value < 0) value += p;
     return static_cast<std::uint64_t>(value);
 }
+}
+
+void TickNoteLane::clearAll() noexcept {
+    events_.fill(TickNoteEvent{});
+    size_ = 0;
+}
+
+const TickNoteEvent& TickNoteLane::event(std::size_t index) const noexcept {
+    return index < size_ ? events_[index] : kEmptyTickEvent;
+}
+
+TickNoteEvent& TickNoteLane::eventMutable(std::size_t index) noexcept {
+    return index < size_ ? events_[index] : kEmptyTickEvent;
+}
+
+bool TickNoteLane::upsert(
+    std::uint16_t tick, std::uint16_t unitTicks,
+    const std::array<std::uint8_t, StepEvent::kMaxPolyNotes>& notes,
+    std::size_t noteCount, std::uint8_t velocity, std::uint16_t gatePercent) noexcept {
+    noteCount = std::min<std::size_t>(noteCount, StepEvent::kMaxPolyNotes);
+    if (noteCount == 0) return false;
+
+    std::size_t pos = 0;
+    while (pos < size_ && events_[pos].tick < tick) ++pos;
+    const bool replace = pos < size_ && events_[pos].tick == tick;
+    if (!replace) {
+        if (size_ >= kMaxEvents) return false;
+        for (std::size_t i = size_; i > pos; --i) events_[i] = events_[i - 1];
+        ++size_;
+    }
+
+    TickNoteEvent e{};
+    e.active = true;
+    e.tick = tick;
+    e.unitTicks = std::max<std::uint16_t>(1, unitTicks);
+    e.gatePercent = static_cast<std::uint16_t>(std::clamp<int>(gatePercent, 10, 200));
+    e.velocity = static_cast<std::uint8_t>(std::clamp<int>(velocity, 1, 127));
+    e.noteCount = static_cast<std::uint8_t>(noteCount);
+    for (std::size_t i = 0; i < noteCount; ++i) e.notes[i] = notes[i];
+    events_[pos] = e;
+    return true;
+}
+
+bool TickNoteLane::upsertSingle(std::uint16_t tick, std::uint16_t unitTicks,
+                                std::uint8_t midiNote, std::uint8_t velocity,
+                                std::uint16_t gatePercent) noexcept {
+    std::array<std::uint8_t, StepEvent::kMaxPolyNotes> notes{};
+    notes[0] = static_cast<std::uint8_t>(std::min<int>(midiNote, 127));
+    return upsert(tick, unitTicks, notes, 1, velocity, gatePercent);
+}
+
+void TickNoteLane::erase(std::size_t index) noexcept {
+    if (index >= size_) return;
+    for (std::size_t i = index + 1; i < size_; ++i) events_[i - 1] = events_[i];
+    if (size_ > 0) --size_;
+    events_[size_] = TickNoteEvent{};
+}
+
+void TickNoteLane::eraseRange(std::uint16_t beginTick, std::uint16_t endTick) noexcept {
+    if (endTick <= beginTick) return;
+    std::size_t i = 0;
+    while (i < size_) {
+        const auto tick = events_[i].tick;
+        if (tick >= beginTick && tick < endTick) erase(i);
+        else ++i;
+    }
 }
 
 void SequenceTrack::setLength(std::size_t steps) noexcept {
@@ -39,14 +106,14 @@ void SequenceTrack::setEvent(std::size_t step, std::size_t sliceIndex, std::uint
 void SequenceTrack::setPolyEvent(
     std::size_t step,
     const std::array<std::uint8_t, StepEvent::kMaxPolyNotes>& notes,
-    std::size_t noteCount, std::uint8_t velocity, std::uint8_t gatePercent,
+    std::size_t noteCount, std::uint8_t velocity, std::uint16_t gatePercent,
     std::int16_t timingTicks, bool freeTiming, std::uint16_t rawTick) noexcept {
     if (step >= kMaxSteps) return;
     auto& event = events_[step];
     event = StepEvent{};
     event.active = true;
     event.velocity = std::clamp<std::uint8_t>(velocity, 1, 127);
-    event.gatePercent = std::clamp<std::uint8_t>(gatePercent, 10, 100);
+    event.gatePercent = static_cast<std::uint16_t>(std::clamp<int>(gatePercent, 10, 200));
     event.noteCount = static_cast<std::uint8_t>(std::min<std::size_t>(noteCount, StepEvent::kMaxPolyNotes));
     for (std::size_t i = 0; i < event.noteCount; ++i)
         event.notes[i] = static_cast<std::uint8_t>(std::min<int>(notes[i], 127));
@@ -58,6 +125,16 @@ void SequenceTrack::setPolyEvent(
     event.timingTicks = timingTicks;
     event.rawTick = freeTiming ? rawTick : 0;
     event.freeTiming = freeTiming;
+}
+
+void SequenceTrack::setEventGatePercent(std::size_t step, int percent) noexcept {
+    if (step >= kMaxSteps || !events_[step].active) return;
+    events_[step].gatePercent = static_cast<std::uint16_t>(std::clamp(percent, 10, 200));
+}
+
+void SequenceTrack::setEventVelocity(std::size_t step, int velocity) noexcept {
+    if (step >= kMaxSteps || !events_[step].active) return;
+    events_[step].velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
 }
 
 void SequenceTrack::clearEvent(std::size_t step) noexcept {

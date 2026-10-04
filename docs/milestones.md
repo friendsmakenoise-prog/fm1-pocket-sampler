@@ -57,3 +57,8 @@ Turns the former ARP placeholder into the synth performance area: POLY, one-fing
 ## v0.5.2 — Record Workflow
 
 Adds last-note-priority MONO performance plus a global sequencer recording workflow for A/B/C/FM: REC for a fresh first pass, OVR for nondestructive lane-level overdub, and WAIT for first-key/chop transport start. REC automatically becomes OVR after the armed lane's first pattern cycle. REC/OVR gain optional 1- or 2-bar count-in on every lane, while the procedural click now has independently selectable 1/4, 1/8, 1/16 and triplet subdivisions with hierarchical accents. Record action remains separate from QNTZ/FREE/CURR timing.
+
+
+## v0.5.3 — Arp Print + Note Length
+
+Completes the first-pass FM performance-to-sequencer workflow. Live ARP recording now captures the generated note stream itself at exact 96-PPQN arp ticks rather than storing only the held source chord/root. A dedicated fixed-capacity tick lane preserves fast and triplet arp divisions independently of the FM step grid. FM NOTE EDIT adds chronological event selection plus per-event 10–200% gate editing, allowing staccato, overlap and legato phrasing without moving note starts. WAIT+ARP starts with a printed tick-zero note, while REC/OVR/count-in behaviour from v0.5.2 remains unchanged.

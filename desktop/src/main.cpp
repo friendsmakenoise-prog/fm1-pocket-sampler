@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iomanip>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
@@ -102,6 +103,8 @@ struct UiState {
     std::size_t synthEnvStage = 0;
     int synthMouseNote = -1;
     int synthOctave = 0;
+    bool synthSeqNoteEdit = false;
+    std::size_t synthSeqEventCursor = 0;
     std::array<int, kMaxSlices> synthHeldMidiByKey = [] { std::array<int, kMaxSlices> a{}; a.fill(-1); return a; }();
     std::string status = "HOME: choose SAMPLER or SYNTH.";
 };
@@ -301,6 +304,20 @@ int chooseNextArpNote(const ArpPool& pool) {
     return note;
 }
 
+void printArpNoteToSequencer(int midiNote, std::uint64_t tick, std::uint64_t rateTicks) {
+    if (!gSeq.running || !gSeq.recordingActive || gSeq.recordingTrack != kSynthSeqTrack) return;
+    if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Arp) return;
+    const auto period = gSeq.engine.patternTicks(kSynthSeqTrack);
+    if (period == 0) return;
+    const auto patternTick = static_cast<std::uint16_t>(tick % period);
+    (void)gSeq.engine.synthTickLane().upsertSingle(
+        patternTick,
+        static_cast<std::uint16_t>(std::max<std::uint64_t>(1, rateTicks)),
+        static_cast<std::uint8_t>(std::clamp(midiNote, 0, 127)),
+        gSeq.velocity,
+        static_cast<std::uint16_t>(gSynthPerf.config.gatePercent()));
+}
+
 void processSynthArpTick(std::uint64_t tick) {
     if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Arp) return;
 
@@ -317,7 +334,9 @@ void processSynthArpTick(std::uint64_t tick) {
     if (gSynthPerf.arpCurrentNote >= 0) gSynth.noteOff(gSynthPerf.arpCurrentNote);
     const int note = chooseNextArpNote(pool);
     if (note < 0) return;
+    gSynth.noteOff(note);
     gSynth.noteOn(note, 0.9f);
+    printArpNoteToSequencer(note, tick, rateTicks);
     gSynthPerf.arpCurrentNote = note;
     const auto gateTicks = std::max<std::uint64_t>(1,
         rateTicks * static_cast<std::uint64_t>(gSynthPerf.config.gatePercent()) / 100ULL);
@@ -746,6 +765,15 @@ void processClickTick(std::uint64_t tick, bool force = false) {
 }
 
 void scheduleSynthNoteOff(int midiNote, std::uint64_t offTick) {
+    // Retriggering the same pitch replaces its older pending release. This is
+    // important now that note length can exceed 100%: a stale note-off from
+    // the previous event must not cut a newly retriggered note short.
+    for (auto& pending : gSynthSeqNoteOffs) {
+        if (pending.active && pending.midiNote == midiNote) {
+            pending.offTick = offTick;
+            return;
+        }
+    }
     for (auto& pending : gSynthSeqNoteOffs) {
         if (!pending.active) {
             pending.active = true;
@@ -768,10 +796,6 @@ void triggerSequencerTick(std::uint64_t globalTick) {
             pending.active = false;
         }
     }
-
-    // The live synth arpeggiator shares the exact same 96-PPQN clock while
-    // transport is running, so it stays phase-locked to sampler/FM sequences.
-    processSynthArpTick(globalTick);
 
     for (std::size_t trackIndex = 0; trackIndex < kTrackCount; ++trackIndex) {
         auto& sequence = gSeq.engine.track(trackIndex);
@@ -809,7 +833,7 @@ void triggerSequencerTick(std::uint64_t globalTick) {
                 if (gSeq.engine.eventTick(kSynthSeqTrack, step, event) != patternTick) continue;
 
                 const auto gate = std::max<std::uint64_t>(1, synthSequence.ticksPerStep() *
-                    static_cast<std::uint64_t>(std::clamp<int>(event.gatePercent, 10, 100)) / 100ULL);
+                    static_cast<std::uint64_t>(std::clamp<int>(event.gatePercent, 10, 200)) / 100ULL);
                 if (event.noteCount > 0) {
                     for (std::size_t i = 0; i < event.noteCount; ++i) {
                         const int midi = event.notes[i];
@@ -828,6 +852,36 @@ void triggerSequencerTick(std::uint64_t globalTick) {
             }
         }
     }
+
+    // Printed arpeggios use their own tick-resolution event lane. This means
+    // 1/32 or triplet arp timing is preserved even when the visible FM grid is
+    // something else.
+    if (!synthSequence.muted()) {
+        const auto period = gSeq.engine.patternTicks(kSynthSeqTrack);
+        if (period > 0) {
+            const auto patternTick = globalTick % period;
+            const auto& tickLane = gSeq.engine.synthTickLane();
+            for (std::size_t i = 0; i < tickLane.size(); ++i) {
+                const auto& event = tickLane.event(i);
+                if (!event.active || event.tick >= period || event.tick != patternTick) continue;
+                const auto gate = std::max<std::uint64_t>(1,
+                    static_cast<std::uint64_t>(event.unitTicks) *
+                    static_cast<std::uint64_t>(std::clamp<int>(event.gatePercent, 10, 200)) / 100ULL);
+                for (std::size_t n = 0; n < event.noteCount; ++n) {
+                    const int midi = event.notes[n];
+                    gSynth.noteOff(midi);
+                    gSynth.noteOn(midi, static_cast<float>(event.velocity) / 127.0f);
+                    scheduleSynthNoteOff(midi, globalTick + gate);
+                }
+            }
+        }
+    }
+
+    // The live synth arpeggiator shares the same 96-PPQN clock. It runs after
+    // sequence playback so a newly printed event is not immediately replayed
+    // a second time on the same tick.
+    processSynthArpTick(globalTick);
+
 }
 
 void silenceForTransportStart(bool clearHeld = true) {
@@ -851,7 +905,9 @@ void startGlobalTransportNow(bool recording = false, std::size_t recordTrack = k
     silenceForTransportStart(clearHeld);
     if (clearRecordTrack && recordTrack < fm1::Sequencer::kTrackCount) {
         gSeq.engine.track(recordTrack).clearAll();
+        if (recordTrack == kSynthSeqTrack) gSeq.engine.synthTickLane().clearAll();
         gSeq.editStep[recordTrack] = 0;
+        if (recordTrack == kSynthSeqTrack) gUi.synthSeqEventCursor = 0;
     }
     gSeq.countInActive = false;
     gSeq.countInTick = 0;
@@ -999,6 +1055,104 @@ void nudgeSequencerVelocity(int delta) {
     gUi.status = TextFormat("Step velocity %i.", velocity);
 }
 
+struct SynthEditableEventRef {
+    bool tickEvent = false;
+    std::size_t index = 0; // tick-lane index or step index
+    std::uint64_t tick = 0;
+};
+
+std::vector<SynthEditableEventRef> synthEditableEvents() {
+    std::vector<SynthEditableEventRef> refs;
+    const auto& sequence = gSeq.engine.track(kSynthSeqTrack);
+    const auto period = gSeq.engine.patternTicks(kSynthSeqTrack);
+    refs.reserve(sequence.length() + gSeq.engine.synthTickLane().size());
+    for (std::size_t step = 0; step < sequence.length(); ++step) {
+        const auto& event = sequence.event(step);
+        if (!event.active) continue;
+        refs.push_back(SynthEditableEventRef{false, step, gSeq.engine.eventTick(kSynthSeqTrack, step, event)});
+    }
+    const auto& tickLane = gSeq.engine.synthTickLane();
+    for (std::size_t i = 0; i < tickLane.size(); ++i) {
+        const auto& event = tickLane.event(i);
+        if (!event.active || event.tick >= period) continue;
+        refs.push_back(SynthEditableEventRef{true, i, event.tick});
+    }
+    std::sort(refs.begin(), refs.end(), [](const auto& a, const auto& b) {
+        if (a.tick != b.tick) return a.tick < b.tick;
+        return static_cast<int>(a.tickEvent) < static_cast<int>(b.tickEvent);
+    });
+    return refs;
+}
+
+void syncSynthEventCursorToVisibleStep() {
+    auto refs = synthEditableEvents();
+    if (refs.empty()) {
+        gUi.synthSeqEventCursor = 0;
+        return;
+    }
+    const auto target = static_cast<std::uint64_t>(gSeq.editStep[kSynthSeqTrack]) *
+                        gSeq.engine.track(kSynthSeqTrack).ticksPerStep();
+    std::size_t best = 0;
+    std::uint64_t bestDistance = std::numeric_limits<std::uint64_t>::max();
+    for (std::size_t i = 0; i < refs.size(); ++i) {
+        const auto distance = refs[i].tick > target ? refs[i].tick - target : target - refs[i].tick;
+        if (distance < bestDistance) { bestDistance = distance; best = i; }
+    }
+    gUi.synthSeqEventCursor = best;
+}
+
+void nudgeSynthSeqEventCursor(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    auto refs = synthEditableEvents();
+    if (refs.empty()) {
+        gUi.status = "FM NOTE EDIT: no events yet.";
+        gUi.synthSeqEventCursor = 0;
+        return;
+    }
+    int next = static_cast<int>(std::min(gUi.synthSeqEventCursor, refs.size() - 1));
+    next = (next + delta) % static_cast<int>(refs.size());
+    if (next < 0) next += static_cast<int>(refs.size());
+    gUi.synthSeqEventCursor = static_cast<std::size_t>(next);
+    const auto& ref = refs[gUi.synthSeqEventCursor];
+    const auto stepTicks = std::max<std::uint32_t>(1, gSeq.engine.track(kSynthSeqTrack).ticksPerStep());
+    gSeq.editStep[kSynthSeqTrack] = std::min<std::size_t>(
+        static_cast<std::size_t>(ref.tick / stepTicks), gSeq.engine.track(kSynthSeqTrack).length() - 1);
+    gUi.status = TextFormat("FM NOTE %02i/%02i @ tick %i.", next + 1,
+                            static_cast<int>(refs.size()), static_cast<int>(ref.tick));
+}
+
+int selectedSynthSeqGatePercent() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    auto refs = synthEditableEvents();
+    if (refs.empty()) return 75;
+    gUi.synthSeqEventCursor = std::min(gUi.synthSeqEventCursor, refs.size() - 1);
+    const auto& ref = refs[gUi.synthSeqEventCursor];
+    if (ref.tickEvent) return gSeq.engine.synthTickLane().event(ref.index).gatePercent;
+    return gSeq.engine.track(kSynthSeqTrack).event(ref.index).gatePercent;
+}
+
+void nudgeSynthSeqGate(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    auto refs = synthEditableEvents();
+    if (refs.empty()) {
+        gUi.status = "FM NOTE EDIT: no event selected.";
+        return;
+    }
+    gUi.synthSeqEventCursor = std::min(gUi.synthSeqEventCursor, refs.size() - 1);
+    const auto& ref = refs[gUi.synthSeqEventCursor];
+    int gate = 75;
+    if (ref.tickEvent) {
+        auto& event = gSeq.engine.synthTickLane().eventMutable(ref.index);
+        gate = std::clamp(static_cast<int>(event.gatePercent) + delta * 5, 10, 200);
+        event.gatePercent = static_cast<std::uint16_t>(gate);
+    } else {
+        const auto& current = gSeq.engine.track(kSynthSeqTrack).event(ref.index);
+        gate = std::clamp(static_cast<int>(current.gatePercent) + delta * 5, 10, 200);
+        gSeq.engine.track(kSynthSeqTrack).setEventGatePercent(ref.index, gate);
+    }
+    gUi.status = TextFormat("FM NOTE %02i GATE %i%%.", static_cast<int>(gUi.synthSeqEventCursor + 1), gate);
+}
+
 void cycleSequencerGrid(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
@@ -1129,6 +1283,12 @@ void clearCurrentSequencerStep() {
     auto& sequence = gSeq.engine.track(seqIndex);
     const std::size_t step = std::min(gSeq.editStep[seqIndex], sequence.length() - 1);
     sequence.clearEvent(step);
+    if (seqIndex == kSynthSeqTrack) {
+        const auto begin = static_cast<std::uint16_t>(step * sequence.ticksPerStep());
+        const auto end = static_cast<std::uint16_t>((step + 1) * sequence.ticksPerStep());
+        gSeq.engine.synthTickLane().eraseRange(begin, end);
+        gUi.synthSeqEventCursor = 0;
+    }
     gUi.status = TextFormat("SEQ %s step %02i cleared.", sequencerTrackLabel(seqIndex), static_cast<int>(step + 1));
 }
 
@@ -1152,15 +1312,21 @@ void sequencerKeyHit(std::size_t keyIndex) {
 
     const bool armedHere = gSeq.armedRecordTrack == seqIndex &&
         gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off;
+    bool waitStartedThisHit = false;
     if (!gSeq.running && !gSeq.countInActive && armedHere &&
         gSeq.workflow.recordMode() == fm1::SequenceRecordMode::Wait) {
         startWaitTake(seqIndex);
+        waitStartedThisHit = true;
     }
 
     // Always audition the performed event, including during count-in/rehearsal.
-    if (seqIndex == kSynthSeqTrack)
+    if (seqIndex == kSynthSeqTrack) {
         synthPerformanceNoteOn(synthRoot, static_cast<float>(gSeq.velocity) / 127.0f);
-    else
+        // WAIT starts transport before the root is held, so give a synced arp
+        // an explicit tick-zero pulse once the first chord/key exists.
+        if (waitStartedThisHit && gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp)
+            processSynthArpTick(0);
+    } else
         gTracks[seqIndex].sampler.noteOn(keyIndex, static_cast<float>(gSeq.velocity) / 127.0f);
 
     // During count-in the keybed is rehearsal-only on every lane. This avoids
@@ -1182,6 +1348,15 @@ void sequencerKeyHit(std::size_t keyIndex) {
     }
 
     const bool liveRecordActive = gSeq.recordingActive && gSeq.recordingTrack == seqIndex;
+    if (gSeq.running && liveRecordActive && seqIndex == kSynthSeqTrack &&
+        gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp) {
+        gUi.status = TextFormat("%s ARP PRINT %s @ %s, gate %i%%.",
+                                gSeq.workflow.recordModeLabel(),
+                                gSynthPerf.config.arpPatternLabel(),
+                                gSynthPerf.config.arpGridLabel(),
+                                gSynthPerf.config.gatePercent());
+        return;
+    }
     if (gSeq.running && liveRecordActive) {
         const double patternTick = currentPatternTick(seqIndex);
         std::int16_t timingTicks = 0;
@@ -2647,11 +2822,24 @@ void drawSequencerScreen(Rectangle screen) {
     const auto seqIndex = activeSequencerTrackIndex();
     const auto& sequence = gSeq.engine.track(seqIndex);
     const std::size_t length = sequence.length();
-    const std::size_t editStep = std::min(gSeq.editStep[seqIndex], length - 1);
+    const bool synthLane = seqIndex == kSynthSeqTrack;
+    std::size_t editStep = std::min(gSeq.editStep[seqIndex], length - 1);
+    std::vector<SynthEditableEventRef> synthRefs;
+    std::uint64_t selectedNoteTick = 0;
+    bool selectedNoteValid = false;
+    if (synthLane && gUi.synthSeqNoteEdit) {
+        synthRefs = synthEditableEvents();
+        if (!synthRefs.empty()) {
+            gUi.synthSeqEventCursor = std::min(gUi.synthSeqEventCursor, synthRefs.size() - 1);
+            selectedNoteTick = synthRefs[gUi.synthSeqEventCursor].tick;
+            selectedNoteValid = true;
+            editStep = std::min<std::size_t>(static_cast<std::size_t>(selectedNoteTick /
+                std::max<std::uint32_t>(1, sequence.ticksPerStep())), length - 1);
+        }
+    }
     const std::size_t playStep = sequencerTrackStep(seqIndex, gSeq.globalTick);
     const std::size_t pageStart = (editStep / 16) * 16;
     const double beats = static_cast<double>(length * sequence.ticksPerStep()) / fm1::Sequencer::kPpqn;
-    const bool synthLane = seqIndex == kSynthSeqTrack;
 
     DrawRectangleRec(screen, synthLane ? Color{7, 10, 25, 255} : kScreenBg);
     DrawRectangleLinesEx(screen, 2.0f, synthLane ? kSynthPurple : Color{58, 91, 75, 255});
@@ -2667,9 +2855,16 @@ void drawSequencerScreen(Rectangle screen) {
                      gSeq.workflow.clickDivisionLabel(), gSeq.clickEnabled ? "ON" : "OFF");
     DrawText(grooveLine, static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 25), 9,
              gSeq.clickEnabled ? kMarker : (synthLane ? kSynthPink : kScreenGreen));
-    DrawText(TextFormat("LEN %02i  %.2f BEAT  EDIT %02i", static_cast<int>(length), beats,
-                        static_cast<int>(editStep + 1)),
-             static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 38), 8, kScreenDim);
+    if (synthLane && gUi.synthSeqNoteEdit) {
+        DrawText(TextFormat("LEN %02i  %.2f BEAT  NOTE %02i/%02i", static_cast<int>(length), beats,
+                            synthRefs.empty() ? 0 : static_cast<int>(gUi.synthSeqEventCursor + 1),
+                            static_cast<int>(synthRefs.size())),
+                 static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 38), 8, kScreenDim);
+    } else {
+        DrawText(TextFormat("LEN %02i  %.2f BEAT  EDIT %02i", static_cast<int>(length), beats,
+                            static_cast<int>(editStep + 1)),
+                 static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 38), 8, kScreenDim);
+    }
 
     const float gridX = screen.x + 8.0f;
     const float gridY = screen.y + 55.0f;
@@ -2686,35 +2881,60 @@ void drawSequencerScreen(Rectangle screen) {
         const bool isEdit = inRange && step == editStep;
         const bool isPlay = gSeq.running && inRange && step == playStep;
         const auto& event = sequence.event(step);
+        std::size_t fineCount = 0;
+        const fm1::TickNoteEvent* firstFine = nullptr;
+        bool selectedFineCell = false;
+        if (synthLane && inRange) {
+            const auto beginTick = static_cast<std::uint64_t>(step) * sequence.ticksPerStep();
+            const auto endTick = beginTick + sequence.ticksPerStep();
+            const auto& tickLane = gSeq.engine.synthTickLane();
+            for (std::size_t i = 0; i < tickLane.size(); ++i) {
+                const auto& fine = tickLane.event(i);
+                if (!fine.active || fine.tick < beginTick || fine.tick >= endTick) continue;
+                if (!firstFine) firstFine = &fine;
+                ++fineCount;
+            }
+            selectedFineCell = selectedNoteValid && selectedNoteTick >= beginTick && selectedNoteTick < endTick;
+        }
 
         Color fill = inRange ? (synthLane ? Color{18, 23, 52, 255} : Color{22, 37, 31, 255}) : Color{18, 25, 22, 255};
-        if (event.active && inRange)
-            fill = event.freeTiming ? Color{67, 58, 34, 255} : (synthLane ? Color{45, 34, 83, 255} : Color{36, 69, 52, 255});
+        if ((event.active || fineCount > 0) && inRange)
+            fill = event.active && event.freeTiming ? Color{67, 58, 34, 255}
+                                                   : (synthLane ? Color{45, 34, 83, 255} : Color{36, 69, 52, 255});
         DrawRectangleRounded(cell, 0.16f, 4, fill);
-        DrawRectangleRoundedLinesEx(cell, 0.16f, 4, isEdit ? 2.0f : 1.0f,
-                                    isEdit ? kMarker : (isPlay ? kCream : (synthLane ? kSynthPurple : Color{65, 96, 79, 255})));
+        const bool noteEditCell = synthLane && gUi.synthSeqNoteEdit && selectedFineCell;
+        const bool editOutline = isEdit || noteEditCell;
+        DrawRectangleRoundedLinesEx(cell, 0.16f, 4, editOutline ? 2.0f : 1.0f,
+                                    editOutline ? kMarker : (isPlay ? kCream : (synthLane ? kSynthPurple : Color{65, 96, 79, 255})));
         if (isPlay) DrawCircleV(Vector2{cell.x + cell.width - 7.0f, cell.y + 7.0f}, 2.5f, kMarker);
 
         DrawText(TextFormat("%02i", static_cast<int>(step + 1)), static_cast<int>(cell.x + 4),
                  static_cast<int>(cell.y + 4), 8, inRange ? kScreenDim : Color{48, 61, 54, 255});
-        if (event.active && inRange) {
+        if ((event.active || fineCount > 0) && inRange) {
             if (synthLane) {
-                if (event.noteCount > 0) {
+                if (event.active && event.noteCount > 0) {
                     const std::string root = synthNoteLabel(event.notes[0]);
                     DrawText(event.noteCount > 1 ? TextFormat("%s+%i", root.c_str(), static_cast<int>(event.noteCount - 1)) : root.c_str(),
                              static_cast<int>(cell.x + 5), static_cast<int>(cell.y + 16), 8, kSynthCyan);
-                } else {
+                } else if (event.active) {
                     DrawText(fm1::FmSynth::noteName(synthMidiForKey(event.sliceIndex)), static_cast<int>(cell.x + 7),
                              static_cast<int>(cell.y + 16), 10, kSynthCyan);
+                } else if (firstFine && firstFine->noteCount > 0) {
+                    const std::string root = synthNoteLabel(firstFine->notes[0]);
+                    DrawText(fineCount > 1 ? TextFormat("%s x%i", root.c_str(), static_cast<int>(fineCount)) : root.c_str(),
+                             static_cast<int>(cell.x + 5), static_cast<int>(cell.y + 16), 8, kSynthCyan);
                 }
+                if (fineCount > 0 && event.active)
+                    DrawText(TextFormat("A%i", static_cast<int>(fineCount)), static_cast<int>(cell.x + cell.width - 19),
+                             static_cast<int>(cell.y + 4), 7, kSynthPink);
             } else {
                 DrawText(TextFormat("S%02i", static_cast<int>(event.sliceIndex + 1)), static_cast<int>(cell.x + 7),
                          static_cast<int>(cell.y + 16), 10, kCream);
             }
-            if (event.freeTiming) {
+            if (event.active && event.freeTiming) {
                 DrawText(TextFormat("%+it", static_cast<int>(event.timingTicks)),
                          static_cast<int>(cell.x + cell.width - 27), static_cast<int>(cell.y + 18), 7, kMarker);
-            } else {
+            } else if (event.active) {
                 DrawText(TextFormat("%03i", static_cast<int>(event.velocity)),
                          static_cast<int>(cell.x + cell.width - 25), static_cast<int>(cell.y + 18), 7,
                          synthLane ? kSynthPink : kScreenGreen);
@@ -2730,10 +2950,16 @@ void drawSequencerScreen(Rectangle screen) {
     const bool laneRecordSelected = (gSeq.armedRecordTrack == seqIndex || gSeq.recordingTrack == seqIndex) &&
                                     gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off;
     const char* laneRecordLabel = laneRecordSelected ? gSeq.workflow.recordModeLabel() : "OFF";
-    DrawText(TextFormat("VEL %03i %s  %s  CI %s", static_cast<int>(gSeq.velocity), recordModeLabel(gSeq.recordMode),
-                        laneRecordLabel, gSeq.workflow.countInLabel()),
-             static_cast<int>(screen.x + 8), bottomY + 14, 8,
-             gSeq.recordMode == RecordTimingMode::Free ? kMarker : (synthLane ? kSynthPink : kScreenGreen));
+    if (synthLane && gUi.synthSeqNoteEdit) {
+        DrawText(TextFormat("GATE %03i%% NOTE EDIT  %s  CI %s", selectedSynthSeqGatePercent(),
+                            laneRecordLabel, gSeq.workflow.countInLabel()),
+                 static_cast<int>(screen.x + 8), bottomY + 14, 8, kSynthPink);
+    } else {
+        DrawText(TextFormat("VEL %03i %s  %s  CI %s", static_cast<int>(gSeq.velocity), recordModeLabel(gSeq.recordMode),
+                            laneRecordLabel, gSeq.workflow.countInLabel()),
+                 static_cast<int>(screen.x + 8), bottomY + 14, 8,
+                 gSeq.recordMode == RecordTimingMode::Free ? kMarker : (synthLane ? kSynthPink : kScreenGreen));
+    }
 
     const char* mute = sequence.muted() ? "MUTE" : "LIVE";
     DrawText(mute, static_cast<int>(screen.x + screen.width - MeasureText(mute, 10) - 8), bottomY, 10,
@@ -2757,7 +2983,8 @@ void drawSequencerScreen(Rectangle screen) {
     DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 10) - 8), bottomY + 14, 10,
              recordColour ? Color{233, 84, 72, 255} : (gSeq.running ? kMarker : (synthLane ? kSynthPink : kScreenGreen)));
 
-    DrawText("SELECT=CLK DIV  GLO=COUNT-IN  REC=REC/OVR/WAIT",
+    DrawText(synthLane ? "EDIT=NOTE LEN  SELECT=CLK DIV  GLO=COUNT-IN  REC=REC/OVR/WAIT"
+                       : "SELECT=CLK DIV  GLO=COUNT-IN  REC=REC/OVR/WAIT",
              static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
 }
 
@@ -2770,7 +2997,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.2");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.3");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -2995,9 +3222,19 @@ int main(int argc, char** argv) {
         const int k4Delta = knobDelta(kC[3], kR, mouseWheel);
         if (gUi.page == ScreenPage::Seq) {
             if (k1Delta != 0) setSequencerLength(k1Delta);
-            if (k2Delta != 0) nudgeSequencerEditStep(k2Delta);
+            if (k2Delta != 0) {
+                if (activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit)
+                    nudgeSynthSeqEventCursor(k2Delta);
+                else
+                    nudgeSequencerEditStep(k2Delta);
+            }
             if (k3Delta != 0) nudgeSequencerBpm(k3Delta);
-            if (k4Delta != 0) nudgeSequencerVelocity(k4Delta);
+            if (k4Delta != 0) {
+                if (activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit)
+                    nudgeSynthSeqGate(k4Delta);
+                else
+                    nudgeSequencerVelocity(k4Delta);
+            }
         } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
             if (gUi.page == ScreenPage::Arp) {
                 if (k1Delta != 0) cycleSynthPlayMode(k1Delta);
@@ -3137,7 +3374,15 @@ int main(int argc, char** argv) {
         if (buttonPressed(topButtons[3]))
             setPage(ScreenPage::Lfo, gUi.mode == InstrumentMode::Synth ? "SYNTH LFO: rate / depth / feedback / level." : "Sampler LFO reserved for later.");
         if (buttonPressed(topButtons[4])) {
-            if (gUi.mode == InstrumentMode::Synth) setPage(ScreenPage::Synth, "SYNTH main edit.");
+            if (gUi.page == ScreenPage::Seq && activeSequencerTrackIndex() == kSynthSeqTrack) {
+                gUi.synthSeqNoteEdit = !gUi.synthSeqNoteEdit;
+                if (gUi.synthSeqNoteEdit) {
+                    syncSynthEventCursorToVisibleStep();
+                    gUi.status = "FM NOTE EDIT: K2 selects event, K4 changes note length.";
+                } else {
+                    gUi.status = "FM STEP EDIT: K2 selects step, K4 sets entry velocity.";
+                }
+            } else if (gUi.mode == InstrumentMode::Synth) setPage(ScreenPage::Synth, "SYNTH main edit.");
             else setPage(ScreenPage::Edit, "Sample trim / chop edit.");
         }
         if (buttonPressed(topButtons[5])) {
@@ -3301,11 +3546,19 @@ int main(int argc, char** argv) {
             n1 = static_cast<float>(seqLength - 1) / 63.0f;
             n2 = seqLength > 1 ? static_cast<float>(seqEdit) / static_cast<float>(seqLength - 1) : 0.0f;
             n3 = (seqBpm - fm1::Sequencer::kMinBpm) / (fm1::Sequencer::kMaxBpm - fm1::Sequencer::kMinBpm);
-            n4 = static_cast<float>(seqVelocity - 1) / 126.0f;
+            const bool fmNoteEdit = activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit;
+            if (fmNoteEdit) {
+                const int gate = selectedSynthSeqGatePercent();
+                n4 = static_cast<float>(gate - 10) / 190.0f;
+                k2Label = "K2 EVENT";
+                k4Label = "K4 GATE";
+            } else {
+                n4 = static_cast<float>(seqVelocity - 1) / 126.0f;
+                k2Label = "K2 STEP";
+                k4Label = "K4 VEL";
+            }
             k1Label = "K1 LEN";
-            k2Label = "K2 STEP";
             k3Label = "K3 BPM";
-            k4Label = "K4 VEL";
             k4Highlighted = true;
         } else if (gUi.page == ScreenPage::Home) {
             n1 = n2 = n3 = n4 = 0.0f;
@@ -3394,7 +3647,8 @@ int main(int argc, char** argv) {
         drawButton(topButtons[1], "SEL", selLit);
         drawButton(topButtons[2], "ENV", gUi.page == ScreenPage::Env);
         drawButton(topButtons[3], "LFO", gUi.page == ScreenPage::Lfo);
-        drawButton(topButtons[4], "EDIT", gUi.page == ScreenPage::Edit || gUi.page == ScreenPage::Synth);
+        drawButton(topButtons[4], "EDIT", gUi.page == ScreenPage::Edit || gUi.page == ScreenPage::Synth ||
+                   (gUi.page == ScreenPage::Seq && activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit));
         drawButton(topButtons[5], "GLO", gUi.page == ScreenPage::Global ||
                    (gUi.page == ScreenPage::Seq &&
                     gSeq.workflow.countInBars() != fm1::CountInBars::Off));
@@ -3415,7 +3669,9 @@ int main(int argc, char** argv) {
         if (gUi.page == ScreenPage::Home)
             footer = "HOME: SELECT=MODE  SEL=ENTER  PLAY/STOP=GLOBAL";
         else if (gUi.page == ScreenPage::Seq)
-            footer = "SEQ: REC=REC/OVR/WAIT  SELECT=CLICK DIV  GLO=COUNT-IN  OCT-=QNTZ MODE";
+            footer = activeSequencerTrackIndex() == kSynthSeqTrack
+                ? "SEQ FM: EDIT=NOTE LENGTH  REC=REC/OVR/WAIT  SELECT=CLICK DIV  GLO=COUNT-IN"
+                : "SEQ: REC=REC/OVR/WAIT  SELECT=CLICK DIV  GLO=COUNT-IN  OCT-=QNTZ MODE";
         else if (gUi.mode == InstrumentMode::Synth)
             footer = gUi.page == ScreenPage::Arp
                 ? "SYNTH PERF: K1=POLY/MONO/CHORD/ARP K2=CHORD K3=ARP RATE K4=GATE SEL=CAPTURE"

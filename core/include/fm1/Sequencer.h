@@ -23,7 +23,9 @@ struct StepEvent {
     std::uint8_t velocity = 127;
     std::array<std::uint8_t, kMaxPolyNotes> notes{};
     std::uint8_t noteCount = 0;
-    std::uint8_t gatePercent = 75;
+    // 100% = one lane step. v0.5.3 allows >100% so FM notes can overlap
+    // the following event for legato/groove editing.
+    std::uint16_t gatePercent = 75;
     // FREE-recorded events retain both a display-friendly signed offset and
     // the raw transport tick captured at performance time. The raw tick means
     // changing this track's grid later does not move the performance before
@@ -31,6 +33,47 @@ struct StepEvent {
     std::int16_t timingTicks = 0;
     std::uint16_t rawTick = 0;
     bool freeTiming = false;
+};
+
+// Tick-resolution note events are used by the printed FM arpeggiator. They are
+// intentionally separate from the 64 visible step cells: an arp can generate
+// 1/32 notes while the FM lane is displayed/edited on a coarser grid.
+struct TickNoteEvent {
+    bool active = false;
+    std::uint16_t tick = 0;
+    std::uint16_t unitTicks = 24; // rhythmic unit used for gate percentage
+    std::uint16_t gatePercent = 75;
+    std::uint8_t velocity = 127;
+    std::array<std::uint8_t, StepEvent::kMaxPolyNotes> notes{};
+    std::uint8_t noteCount = 0;
+};
+
+class TickNoteLane {
+public:
+    // Worst case for the current UI: 64 x 1/8 steps = 3072 ticks; at 1/32
+    // that is exactly 256 generated notes.
+    static constexpr std::size_t kMaxEvents = 256;
+
+    void clearAll() noexcept;
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+    [[nodiscard]] const TickNoteEvent& event(std::size_t index) const noexcept;
+    [[nodiscard]] TickNoteEvent& eventMutable(std::size_t index) noexcept;
+
+    // Insert/replace at an exact pattern tick. Events stay sorted by tick so
+    // playback and note-edit navigation are deterministic without allocation.
+    bool upsert(std::uint16_t tick, std::uint16_t unitTicks,
+                const std::array<std::uint8_t, StepEvent::kMaxPolyNotes>& notes,
+                std::size_t noteCount, std::uint8_t velocity,
+                std::uint16_t gatePercent) noexcept;
+    bool upsertSingle(std::uint16_t tick, std::uint16_t unitTicks,
+                      std::uint8_t midiNote, std::uint8_t velocity,
+                      std::uint16_t gatePercent) noexcept;
+    void erase(std::size_t index) noexcept;
+    void eraseRange(std::uint16_t beginTick, std::uint16_t endTick) noexcept;
+
+private:
+    std::array<TickNoteEvent, kMaxEvents> events_{};
+    std::size_t size_ = 0;
 };
 
 struct QuantizeResult {
@@ -55,8 +98,10 @@ public:
     void setPolyEvent(std::size_t step,
                       const std::array<std::uint8_t, StepEvent::kMaxPolyNotes>& notes,
                       std::size_t noteCount, std::uint8_t velocity = 127,
-                      std::uint8_t gatePercent = 75, std::int16_t timingTicks = 0,
+                      std::uint16_t gatePercent = 75, std::int16_t timingTicks = 0,
                       bool freeTiming = false, std::uint16_t rawTick = 0) noexcept;
+    void setEventGatePercent(std::size_t step, int percent) noexcept;
+    void setEventVelocity(std::size_t step, int velocity) noexcept;
     void clearEvent(std::size_t step) noexcept;
     void clearAll() noexcept;
     [[nodiscard]] const StepEvent& event(std::size_t step) const noexcept;
@@ -85,6 +130,7 @@ private:
 class Sequencer {
 public:
     static constexpr std::size_t kTrackCount = 4;
+    static constexpr std::size_t kSynthTrack = 3;
     static constexpr float kMinBpm = 40.0f;
     static constexpr float kMaxBpm = 240.0f;
     static constexpr std::uint32_t kPpqn = 96;
@@ -106,9 +152,11 @@ public:
 
     [[nodiscard]] SequenceTrack& track(std::size_t index) noexcept;
     [[nodiscard]] const SequenceTrack& track(std::size_t index) const noexcept;
+    [[nodiscard]] TickNoteLane& synthTickLane() noexcept { return synthTickLane_; }
+    [[nodiscard]] const TickNoteLane& synthTickLane() const noexcept { return synthTickLane_; }
 
-    [[nodiscard]] double framesPerTick(std::uint32_t sampleRate) const noexcept;
-    [[nodiscard]] double framesPerStep(std::uint32_t sampleRate, std::size_t trackIndex) const noexcept;
+    double framesPerTick(std::uint32_t sampleRate) const noexcept;
+    double framesPerStep(std::uint32_t sampleRate, std::size_t trackIndex) const noexcept;
     [[nodiscard]] std::uint64_t patternTicks(std::size_t trackIndex) const noexcept;
     [[nodiscard]] std::uint64_t gridStepTick(std::size_t trackIndex, std::size_t step) const noexcept;
     [[nodiscard]] std::uint64_t eventTick(std::size_t trackIndex, std::size_t step,
@@ -125,6 +173,7 @@ private:
     [[nodiscard]] static double signedCircularDelta(double value, double reference, double period) noexcept;
 
     std::array<SequenceTrack, kTrackCount> tracks_{};
+    TickNoteLane synthTickLane_{};
     float bpm_ = 90.0f;
 };
 

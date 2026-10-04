@@ -73,7 +73,8 @@
 - [ ] DX7 SysEx bank import/export
 - [ ] pitch bend / mod wheel / sustain integration
 - [x] basic sequencer note gate length (shared per FM chord event)
-- [ ] per-event gate editing from SEQ
+- [x] live ARP print to tick-resolution FM events
+- [x] per-event gate editing from FM SEQ (10–200%)
 
 ## Phase 3 — resampling and character
 

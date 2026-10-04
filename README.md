@@ -20,22 +20,19 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.5.2 — Record Workflow
+## Current milestone: v0.5.3 — Arp Print + Note Length
 
-The sequencer now has a shared MPC-like capture workflow across Sample A / B / C and FM, layered on top of the v0.5.1 polyphonic FM sequencer:
+The FM sequencer can now capture the **actual generated arpeggiator stream**, rather than only the held/root gesture that feeds it:
 
-- **POLY / MONO / CHORD / ARP** synth performance modes
-- MONO uses last-note priority, making bass/lead playing natural without forcing recorded FM chords to become monophonic
-- REC cycles **OFF → REC → OVR → WAIT → OFF** on **A / B / C / FM** while stopped
-- **REC** clears only the armed lane when the take actually starts; after that lane's first complete loop it automatically becomes **OVR**
-- **OVR** preserves the existing lane; FM merges chord tones, while sampler lanes replace only the touched one-chop destination step
-- **WAIT** ignores count-in: the first key/chop clears only the armed lane, becomes step 01 and starts the shared transport immediately
-- optional **OFF / 1 BAR / 2 BAR** count-in for REC and OVR on every sequence lane; destructive clearing is deferred until the count-in finishes
-- global procedural click subdivision is selectable: **1/4 / 1/8 / 1/16 / 1/8T / 1/16T** (default 1/8)
-- click accents are tiered: strong bar downbeat, medium quarter-note beats, lighter subdivisions
-- count-in clicks are audible even if the normal transport click is disabled
-- live QNTZ / FREE / CURR timing remains independent from REC / OVR / WAIT, so record action and timing are separate decisions
-- v0.5.1 polyphonic chord events, USER chord capture, ARP and A/B/C sampler sequencing remain intact
+- live ARP output prints into the FM lane as actual MIDI note events while REC / OVR / WAIT is active
+- printed notes use a dedicated **96-PPQN tick-resolution lane**, so `1/32`, `1/8T` and `1/16T` arp timing is preserved even if the visible FM step grid is different
+- the ARP gate setting becomes each printed note's initial length
+- **EDIT on FM SEQ** toggles NOTE EDIT; **K2** then selects recorded FM events chronologically and **K4** edits that event's gate/length
+- event gate range is **10–200%**, allowing short staccato notes or overlap/legato beyond the nominal rhythmic unit
+- repeated pitches replace their stale scheduled note-off, preventing an older long-note release from cutting a newly retriggered note short
+- WAIT + ARP prints the first generated arp note at tick zero when the first source key/chord starts the take
+- destructive REC still clears only the FM lane at take start, including its printed-arp events, then automatically becomes OVR after the first loop
+- all v0.5.2 global REC / OVR / WAIT, count-in and click-subdivision behaviour remains intact across A / B / C / FM
 
 **Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
 
@@ -66,7 +63,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 3. **K2** chooses the chord shape. `SINGLE` gives a normal held-note arp; choosing a chord gives one-finger chord/arp behaviour.
 4. In `POLY`, hold 2–6 notes and press **SEL** to capture a USER chord shape.
 5. **SELECT** chooses arp pattern (`UP`, `DOWN`, `UPDN`, `RND`), **K3** chooses arp rate and **K4** controls gate.
-6. Press **SEQ** from SYNTH to edit the FM lane. In POLY, repeated keys on the selected step build/toggle a chord; MONO writes/replaces a single note; CHORD writes the expanded chord as actual MIDI notes.
+6. Press **SEQ** from SYNTH to edit the FM lane. In POLY, repeated keys on the selected step build/toggle a chord; MONO writes/replaces a single note; CHORD writes the expanded chord as actual MIDI notes. In ARP, live recording prints the generated arp notes themselves at the arp's own timing division.
 
 ## Sequencer quick start
 
@@ -77,22 +74,23 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 5. Use **K1** for sequence length and **K2** to choose a step. Press a chop key to place it precisely.
 6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then press **REC** on any sequence lane to cycle `REC / OVR / WAIT`.
 7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
-8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Press **GLO** on any SEQ lane to cycle count-in OFF / 1 BAR / 2 BAR. **SEL** clears the currently selected step.
+8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Press **GLO** on any SEQ lane to cycle count-in OFF / 1 BAR / 2 BAR. **SEL** clears the currently selected step. On the FM lane, press **EDIT** for NOTE EDIT; K2 selects events and K4 changes their length from 10–200%.
 
 Sequencer controls:
 
 - **PRESETS** — active track grid resolution: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T
 - **ALGORITHM** — active track swing, 50–75% (straight grids)
 - **K1** — length (1–64 steps)
-- **K2** — edit step
+- **K2** — edit step; in FM NOTE EDIT, select recorded FM event
 - **K3** — BPM
-- **K4** — velocity
+- **K4** — velocity; in FM NOTE EDIT, selected-event gate/length 10–200%
 - **OCT-** — cycle `QNTZ` / `FREE` / `CURR` live-record timing
 - **OCT+** — mute active sequence track
 - **FX** — APPLY Q to the active sequence track
 - **ARP** — click on/off while on SEQ
 - **SELECT (SEQ)** — click subdivision: 1/4 / 1/8 / 1/16 / 1/8T / 1/16T
 - **GLO (SEQ)** — count-in: OFF / 1 BAR / 2 BAR
+- **EDIT (FM SEQ)** — toggle normal step edit / NOTE EDIT
 - **SEL** — clear selected step
 - **PLAY/STOP** — global transport from every page; STOP also silences active audition/sample voices
 - **REC (ANY SEQ)** — OFF → REC → OVR → WAIT; REC auto-switches to OVR after the armed lane's first loop
@@ -111,6 +109,12 @@ A/B/C/FM lengths, grids and swing settings are independent while BPM, PLAY/STOP 
 - `WAIT` — first key/chop becomes step 01 and starts the shared transport immediately; count-in is intentionally bypassed.
 - `COUNT-IN` — OFF / 1 BAR / 2 BAR for REC and OVR, selected with GLO on any SEQ page.
 - `CLICK DIV` — turn SELECT on any SEQ page for 1/4 / 1/8 / 1/16 / 1/8T / 1/16T. This is independent of the active track quantize grid.
+
+### v0.5.3 arp print + note length
+
+When SYNTH PERFORMANCE is in `ARP`, live FM recording no longer writes the source root/chord as the sequence event. Each generated arp note is printed at its exact 96-PPQN tick, using the arp rate as its rhythmic unit and the live arp gate as its starting note length. The printed stream is stored independently of the visible FM step grid, so a 1/32 arp does not collapse merely because the lane is currently displayed at 1/16.
+
+On **FM SEQ**, press **EDIT** to enter NOTE EDIT. K2 walks through all active FM events in chronological order (normal step events plus printed arp events) and K4 edits the selected event's gate from 10–200%. Above 100% intentionally overlaps the next rhythmic unit for legato/groove. Press EDIT again to return to normal K2=STEP / K4=VEL operation.
 
 
 ## Manual chop quick start
@@ -160,7 +164,7 @@ Desktop QWERTY mapping follows the displayed F-based bed:
 - **PLAY/STOP** — same global transport as the sampler
 
 
-### v0.5.2 synth performance controls
+### v0.5.3 synth performance / sequence controls
 
 - **ARP** — opens SYNTH PERFORMANCE outside SEQ; remains CLICK on/off inside SEQ
 - **K1** — POLY / MONO / CHORD / ARP
@@ -170,6 +174,8 @@ Desktop QWERTY mapping follows the displayed F-based bed:
 - **SELECT** — arp pattern
 - **SEL** — capture USER chord from 2–6 currently held notes
 - FM sequence steps can hold up to **6 notes**; quantize treats the chord as one timed event
+- in ARP + live record, generated notes print at exact arp ticks rather than storing the source root/chord
+- on FM SEQ, **EDIT** toggles NOTE EDIT; K2 selects events and K4 edits 10–200% gate/length
 
 ## macOS quick start
 

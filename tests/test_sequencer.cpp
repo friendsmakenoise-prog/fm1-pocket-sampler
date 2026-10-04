@@ -76,6 +76,37 @@ int main() {
     }
     assert(foundChord);
 
+    // v0.5.3: printed arpeggios live on an independent tick-resolution lane,
+    // so a 1/32 arp is not forced onto the FM track's visible step grid.
+    auto& arpLane = seq.synthTickLane();
+    assert(arpLane.size() == 0);
+    assert(arpLane.upsertSingle(0, 12, 60, 100, 40));
+    assert(arpLane.upsertSingle(12, 12, 63, 101, 55));
+    assert(arpLane.upsertSingle(24, 12, 67, 102, 75));
+    assert(arpLane.size() == 3);
+    assert(arpLane.event(1).tick == 12);
+    assert(arpLane.event(1).notes[0] == 63);
+    assert(arpLane.event(1).unitTicks == 12);
+    // Exact-tick overdub replaces that generated note but keeps its neighbours.
+    assert(arpLane.upsertSingle(12, 12, 65, 120, 130));
+    assert(arpLane.size() == 3);
+    assert(arpLane.event(1).notes[0] == 65);
+    assert(arpLane.event(1).gatePercent == 130);
+    // Individual note length can exceed one rhythmic unit for legato overlap.
+    arpLane.eventMutable(1).gatePercent = 180;
+    assert(arpLane.event(1).gatePercent == 180);
+    arpLane.eraseRange(10, 20);
+    assert(arpLane.size() == 2);
+    assert(arpLane.event(0).tick == 0 && arpLane.event(1).tick == 24);
+    arpLane.clearAll();
+    assert(arpLane.size() == 0);
+
+    // Step events share the same 10-200% note-length range.
+    seq.track(3).setPolyEvent(6, chord, 4, 100, 175);
+    assert(seq.track(3).event(6).gatePercent == 175);
+    seq.track(3).setEventGatePercent(6, 999);
+    assert(seq.track(3).event(6).gatePercent == 200);
+
     // v0.4.2: grid is track-local. Changing C for hi-hats must not touch A/B.
     seq.setGrid(0, fm1::GridResolution::Eighth);
     seq.setGrid(1, fm1::GridResolution::EighthTriplet);

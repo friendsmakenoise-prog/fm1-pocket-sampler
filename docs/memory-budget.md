@@ -118,3 +118,10 @@ The main constraints remain sample-bank flash, the real measured dynamic RAM hea
 The 96-PPQN transport does **not** store 96 events per quarter note. It is only the scheduler resolution. Each sampler track still owns at most 64 event slots. v0.4 adds a small timing offset and FREE/quantized flag to each event. v0.4.2 also retains one raw 96-PPQN capture tick for FREE events and moves grid/swing into per-track state. Even at 64 events × 3 tracks this remains low-kilobyte metadata on desktop and can be packed more tightly on hardware; the extra timing fidelity is tiny compared with sample payloads.
 
 The click is procedural and therefore uses no sample flash. The more relevant hardware cost is the increased scheduler wake-up rate (96 ticks per quarter note), which is tiny compared with audio-rate DSP but should still be benchmarked alongside FM synthesis and sample voice decoding on the real unit.
+
+
+## v0.5.3 printed-ARP metadata cost
+
+Printed arp notes are still metadata, not audio. The portable core uses one fixed-capacity FM tick lane of **256 events**. In the current C++17 desktop/core layout, `TickNoteEvent` is 16 bytes and the complete `TickNoteLane` is **4,104 bytes (~4.0 KiB)**. That capacity covers the densest currently supported case: a 64-step FM pattern at 1/8 resolution (3072 ticks) filled with 1/32 arp events (256 notes). A firmware build can pack the same fields more tightly if needed.
+
+This does not change the sample-audio flash budget. It is a modest metadata trade-off for preserving arp timing independently of the visible step grid.
