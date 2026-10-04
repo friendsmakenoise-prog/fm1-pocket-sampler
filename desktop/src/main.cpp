@@ -90,6 +90,11 @@ struct UiState {
     InstrumentMode mode = InstrumentMode::Sampler;
     InstrumentMode homeSelection = InstrumentMode::Sampler;
     ScreenPage page = ScreenPage::Home;
+    // SEQ behaves like a temporary performance view: pressing it again returns
+    // to the last working page for the current instrument. This keeps HOME as
+    // the deliberate top-level instrument switch rather than routine navigation.
+    ScreenPage samplerSeqReturnPage = ScreenPage::Edit;
+    ScreenPage synthSeqReturnPage = ScreenPage::Synth;
     EditStage editStage = EditStage::Trim;
     bool punchArmed = false;
     bool autoAudition = true;
@@ -318,6 +323,18 @@ void printArpNoteToSequencer(int midiNote, std::uint64_t tick, std::uint64_t rat
         static_cast<std::uint16_t>(gSynthPerf.config.gatePercent()));
 }
 
+bool liveArpPrintOwnsTick(std::uint64_t tick) {
+    // Once a printed ARP reaches its second pass, the stored tick-lane event
+    // and the still-live arpeggiator would otherwise sound on the same clock
+    // edge. Let the live performance own that destination while a held ARP is
+    // actively recording/overdubbing; when the keys are released, normal
+    // printed-sequence playback resumes immediately.
+    if (!gSeq.running || !gSeq.recordingActive || gSeq.recordingTrack != kSynthSeqTrack) return false;
+    if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Arp || !anyHeldSynthRoots()) return false;
+    const auto rateTicks = gSynthPerf.config.arpTicks();
+    return rateTicks > 0 && (tick % rateTicks) == 0;
+}
+
 void processSynthArpTick(std::uint64_t tick) {
     if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Arp) return;
 
@@ -435,9 +452,11 @@ void enterInstrumentMode(InstrumentMode mode) {
     gUi.punchArmed = false;
     if (mode == InstrumentMode::Synth) {
         gUi.page = ScreenPage::Synth;
+        gUi.synthSeqReturnPage = ScreenPage::Synth;
         gUi.status = std::string("SYNTH: ") + gSynth.patchName() + " - keybed is live.";
     } else {
         gUi.page = ScreenPage::Edit;
+        gUi.samplerSeqReturnPage = ScreenPage::Edit;
         gUi.status = std::string("SAMPLER: SAMPLE ") + trackLetter(gUi.activeTrack) + ".";
     }
 }
@@ -864,6 +883,11 @@ void triggerSequencerTick(std::uint64_t globalTick) {
             for (std::size_t i = 0; i < tickLane.size(); ++i) {
                 const auto& event = tickLane.event(i);
                 if (!event.active || event.tick >= period || event.tick != patternTick) continue;
+                // While live ARP print is actively driving this same clock edge,
+                // do not double-monitor the already stored event underneath it.
+                // This removes the loop-boundary/second-pass doubling without
+                // changing intentional >100% NOTE EDIT overlaps on playback.
+                if (liveArpPrintOwnsTick(globalTick)) continue;
                 const auto gate = std::max<std::uint64_t>(1,
                     static_cast<std::uint64_t>(event.unitTicks) *
                     static_cast<std::uint64_t>(std::clamp<int>(event.gatePercent, 10, 200)) / 100ULL);
@@ -2988,7 +3012,34 @@ void drawSequencerScreen(Rectangle screen) {
              static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
 }
 
+const char* screenPageLabel(ScreenPage page) {
+    switch (page) {
+        case ScreenPage::Edit: return "EDIT";
+        case ScreenPage::Synth: return "SYNTH";
+        case ScreenPage::Fx: return "FX";
+        case ScreenPage::Env: return "ENV";
+        case ScreenPage::Lfo: return "LFO";
+        case ScreenPage::Arp: return "ARP";
+        case ScreenPage::Global: return "GLO";
+        case ScreenPage::Seq: return "SEQ";
+        case ScreenPage::Home: return "HOME";
+    }
+    return "PAGE";
+}
+
+ScreenPage seqReturnPageForCurrentMode() {
+    return gUi.mode == InstrumentMode::Synth ? gUi.synthSeqReturnPage : gUi.samplerSeqReturnPage;
+}
+
 void setPage(ScreenPage page, const char* status) {
+    // Remember the page we were actually working on before entering SEQ.
+    if (page == ScreenPage::Seq && gUi.page != ScreenPage::Seq && gUi.page != ScreenPage::Home) {
+        if (gUi.mode == InstrumentMode::Synth) gUi.synthSeqReturnPage = gUi.page;
+        else gUi.samplerSeqReturnPage = gUi.page;
+    } else if (page != ScreenPage::Seq && page != ScreenPage::Home) {
+        if (gUi.mode == InstrumentMode::Synth) gUi.synthSeqReturnPage = page;
+        else gUi.samplerSeqReturnPage = page;
+    }
     gUi.page = page;
     gUi.status = status;
 }
@@ -2997,7 +3048,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.3");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.4");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -3404,7 +3455,12 @@ int main(int argc, char** argv) {
                 : "Sampler note repeat / stutter reserved.");
         }
         if (buttonPressed(bottomButtons[3])) {
-            setPage(ScreenPage::Seq, TextFormat("SEQ %s: shared transport, local grid/swing.", sequencerTrackLabel(activeSequencerTrackIndex())));
+            if (gUi.page == ScreenPage::Seq) {
+                const auto returnPage = seqReturnPageForCurrentMode();
+                setPage(returnPage, TextFormat("BACK TO %s %s.", modeLabel(gUi.mode), screenPageLabel(returnPage)));
+            } else {
+                setPage(ScreenPage::Seq, TextFormat("SEQ %s: shared transport, local grid/swing.", sequencerTrackLabel(activeSequencerTrackIndex())));
+            }
         }
         if (buttonPressed(bottomButtons[4])) toggleGlobalTransport();
         if (buttonPressed(bottomButtons[5])) {

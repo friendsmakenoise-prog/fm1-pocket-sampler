@@ -75,6 +75,17 @@
 - [x] basic sequencer note gate length (shared per FM chord event)
 - [x] live ARP print to tick-resolution FM events
 - [x] per-event gate editing from FM SEQ (10–200%)
+- [x] SEQ round-trip navigation to last SAMPLER/SYNTH working page
+- [x] live ARP print monitor de-duplication on later passes
+
+**v0.5.x locked at v0.5.4.** New structural pages/engines move to the 0.6.x series.
+
+## Phase 2.6 — 0.6.x groovebox structure
+
+- [ ] Mixer page with immediate multi-channel level control
+- [ ] Drum page / compact 16-one-shot kit concept
+- [ ] decide fifth drum sequencer lane and mixer banking before implementation
+- [ ] project save/load once the expanded session structure is settled
 
 ## Phase 3 — resampling and character
 

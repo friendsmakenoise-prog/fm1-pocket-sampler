@@ -20,19 +20,18 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.5.3 — Arp Print + Note Length
+## Current milestone: v0.5.4 — Workflow Lock (v0.5.x complete)
 
-The FM sequencer can now capture the **actual generated arpeggiator stream**, rather than only the held/root gesture that feeds it:
+The v0.5.x desktop workflow is now treated as a completed baseline before the project moves into 0.6.x:
 
-- live ARP output prints into the FM lane as actual MIDI note events while REC / OVR / WAIT is active
-- printed notes use a dedicated **96-PPQN tick-resolution lane**, so `1/32`, `1/8T` and `1/16T` arp timing is preserved even if the visible FM step grid is different
-- the ARP gate setting becomes each printed note's initial length
-- **EDIT on FM SEQ** toggles NOTE EDIT; **K2** then selects recorded FM events chronologically and **K4** edits that event's gate/length
-- event gate range is **10–200%**, allowing short staccato notes or overlap/legato beyond the nominal rhythmic unit
-- repeated pitches replace their stale scheduled note-off, preventing an older long-note release from cutting a newly retriggered note short
-- WAIT + ARP prints the first generated arp note at tick zero when the first source key/chord starts the take
-- destructive REC still clears only the FM lane at take start, including its printed-arp events, then automatically becomes OVR after the first loop
-- all v0.5.2 global REC / OVR / WAIT, count-in and click-subdivision behaviour remains intact across A / B / C / FM
+- **SEQ is now a two-way shortcut**: enter the current instrument's sequencer, then press SEQ again to return to the exact working page you came from (ARP, SYNTH, ENV, EDIT, etc.)
+- live ARP printing no longer double-monitors an already printed event on the same clock edge during second-pass/OVR recording, removing the accidental loop-boundary doubling while preserving intentional >100% NOTE EDIT overlaps
+- live ARP output still prints into the FM lane as actual MIDI note events while REC / OVR / WAIT is active
+- printed notes retain their dedicated **96-PPQN tick-resolution lane**, so `1/32`, `1/8T` and `1/16T` timing remains independent of the visible FM step grid
+- FM NOTE EDIT still provides chronological event selection and **10–200%** gate/length editing
+- the global A / B / C / FM REC / OVR / WAIT, count-in and click-subdivision workflow remains unchanged
+
+**v0.5.x workflow lock:** this is the final 0.5-series polish build. Larger structural additions such as Mixer/Drum pages belong to 0.6.x rather than expanding the current milestone further.
 
 **Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
 
@@ -54,7 +53,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 5. Use **SELECT** (or SEL) to choose OP1–OP6. K1–K4 edit operator level / coarse / fine / detune.
 6. Press **ENV** for four-stage operator envelope editing; press **LFO** for LFO / feedback / synth level.
 7. **OCT- / OCT+** shift the synth keybed by octave outside SEQ.
-8. Press **SEQ** while in SYNTH to edit/record the dedicated FM lane. The same grid, swing, FREE/QNTZ/CURR and APPLY-Q workflow is used.
+8. Press **SEQ** while in SYNTH to edit/record the dedicated FM lane. Press **SEQ again** to return directly to the synth page you came from. The same grid, swing, FREE/QNTZ/CURR and APPLY-Q workflow is used.
 
 ## Synth performance quick start
 
@@ -63,7 +62,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 3. **K2** chooses the chord shape. `SINGLE` gives a normal held-note arp; choosing a chord gives one-finger chord/arp behaviour.
 4. In `POLY`, hold 2–6 notes and press **SEL** to capture a USER chord shape.
 5. **SELECT** chooses arp pattern (`UP`, `DOWN`, `UPDN`, `RND`), **K3** chooses arp rate and **K4** controls gate.
-6. Press **SEQ** from SYNTH to edit the FM lane. In POLY, repeated keys on the selected step build/toggle a chord; MONO writes/replaces a single note; CHORD writes the expanded chord as actual MIDI notes. In ARP, live recording prints the generated arp notes themselves at the arp's own timing division.
+6. Press **SEQ** from SYNTH to edit the FM lane; press **SEQ again** to jump straight back to PERFORMANCE/ARP. In POLY, repeated keys on the selected step build/toggle a chord; MONO writes/replaces a single note; CHORD writes the expanded chord as actual MIDI notes. In ARP, live recording prints the generated arp notes themselves at the arp's own timing division.
 
 ## Sequencer quick start
 
@@ -93,6 +92,7 @@ Sequencer controls:
 - **EDIT (FM SEQ)** — toggle normal step edit / NOTE EDIT
 - **SEL** — clear selected step
 - **PLAY/STOP** — global transport from every page; STOP also silences active audition/sample voices
+- **SEQ** — enter the current instrument's sequencer; press again to return to the last non-SEQ working page
 - **REC (ANY SEQ)** — OFF → REC → OVR → WAIT; REC auto-switches to OVR after the armed lane's first loop
 
 A/B/C/FM lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
@@ -115,6 +115,11 @@ A/B/C/FM lengths, grids and swing settings are independent while BPM, PLAY/STOP 
 When SYNTH PERFORMANCE is in `ARP`, live FM recording no longer writes the source root/chord as the sequence event. Each generated arp note is printed at its exact 96-PPQN tick, using the arp rate as its rhythmic unit and the live arp gate as its starting note length. The printed stream is stored independently of the visible FM step grid, so a 1/32 arp does not collapse merely because the lane is currently displayed at 1/16.
 
 On **FM SEQ**, press **EDIT** to enter NOTE EDIT. K2 walks through all active FM events in chronological order (normal step events plus printed arp events) and K4 edits the selected event's gate from 10–200%. Above 100% intentionally overlaps the next rhythmic unit for legato/groove. Press EDIT again to return to normal K2=STEP / K4=VEL operation.
+
+
+### v0.5.4 workflow lock
+
+SEQ now remembers the last non-sequencer page independently for SAMPLER and SYNTH. From SYNTH PERFORMANCE/ARP, for example, `SEQ → SEQ` is now a direct round trip rather than requiring HOME navigation. During active FM ARP printing, a stored printed event on the same arp clock edge is suppressed from monitor playback while the held live arp generates/replaces it; releasing the source keys restores normal printed-sequence playback. Intentional note overlaps created with NOTE EDIT above 100% remain untouched.
 
 
 ## Manual chop quick start

@@ -62,3 +62,8 @@ Adds last-note-priority MONO performance plus a global sequencer recording workf
 ## v0.5.3 — Arp Print + Note Length
 
 Completes the first-pass FM performance-to-sequencer workflow. Live ARP recording now captures the generated note stream itself at exact 96-PPQN arp ticks rather than storing only the held source chord/root. A dedicated fixed-capacity tick lane preserves fast and triplet arp divisions independently of the FM step grid. FM NOTE EDIT adds chronological event selection plus per-event 10–200% gate editing, allowing staccato, overlap and legato phrasing without moving note starts. WAIT+ARP starts with a printed tick-zero note, while REC/OVR/count-in behaviour from v0.5.2 remains unchanged.
+
+
+## v0.5.4 — Workflow Lock ⭐
+
+Final v0.5-series polish checkpoint before 0.6.x. SEQ becomes a reversible navigation shortcut: entering it remembers the current working page independently for SAMPLER/SYNTH, and pressing SEQ again returns directly to that page. Live FM ARP printing also gains monitor de-duplication on arp clock edges, preventing the stored second-pass event and live generated note from sounding together while recording/overdubbing. Deliberate >100% gate overlaps remain valid sequence behaviour. The v0.5.x feature set is considered complete here; larger HOME/Mixer/Drum structure belongs to 0.6.x.
