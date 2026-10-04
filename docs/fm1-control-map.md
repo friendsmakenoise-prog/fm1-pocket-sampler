@@ -37,7 +37,7 @@ The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition funct
 
 With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbouring chops.
 
-## HOME + performance areas — v0.6.0
+## HOME + performance areas — v0.6.x
 
 ### HOME
 
@@ -88,7 +88,7 @@ ARP uses global BPM and the same 96-PPQN timing base. With transport running it 
 
 Normal FM step events can contain up to **6 absolute MIDI notes** with shared velocity, gate and timing. Printed ARP notes use a separate fixed-capacity tick-resolution lane so their rhythmic division is independent of the visible step grid. In POLY step-entry, repeated key presses on one selected step add/toggle notes. In CHORD mode, pressing one root writes the expanded chord pitches into the event. Live FM OVR merges notes that land on the same destination step. REC begins from a cleared FM lane and automatically switches to OVR after its first complete FM-pattern loop. WAIT clears at the moment the first key/chord is played and starts the shared transport. In POLY/MONO/CHORD that first gesture becomes the opening step event; in ARP the first generated arp note is printed at tick zero. APPLY Q moves the whole poly event together rather than quantizing chord tones independently. Sampler A/B/C remain one-chop-per-step, so OVR replaces only the touched sampler step.
 
-### DRUM page — v0.6.0
+### DRUM page — v0.6.x
 
 | FM-1 control | Drum function |
 |---|---|
@@ -103,7 +103,7 @@ Normal FM step events can contain up to **6 absolute MIDI notes** with shared ve
 
 Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. The local `BB-01 PROTOTYPE` WAVs are development-only and are ignored by Git.
 
-### MIXER page — v0.6.0
+### MIXER page — v0.6.x
 
 | FM-1 control | Mixer function |
 |---|---|
@@ -117,17 +117,17 @@ Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. The local `BB-0
 
 MIXER has no sequence lane. Each of the five channel states reserves two future FX-send values so shared send effects can be added later without changing the basic mixer/session model.
 
-## SEQ page — v0.6.0
+## SEQ page — v0.6.1
 
 | FM-1 control | Sequencer function |
 |---|---|
 | PLAY/STOP | Global transport; starts/stops all sequence tracks from any page |
 | SEQ | Toggle between SEQ and the last non-SEQ page for the current instrument |
 | REC | Any sequence lane: cycle OFF / REC / OVR / WAIT while stopped; while playing, punch OVR on/off on the selected lane |
-| PRESETS | Active track grid: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
-| ALGORITHM | Active track swing 50–75% on straight grids |
-| K1 | Active track length, 1–64 steps |
-| K2 | Step edit cursor; in FM NOTE EDIT, chronological FM event cursor |
+| PRESETS | A/B/C/FM active-track grid; on DR, grid for the currently selected drum pad: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
+| ALGORITHM | A/B/C/FM active-track swing; on DR, selected-pad swing 50–75% on straight grids |
+| K1 | A/B/C/FM: active track length, 1–64 steps. DR: shared drum-pattern length, 1–4 bars |
+| K2 | Step edit cursor; on DR, step cursor for the selected pad lane; in FM NOTE EDIT, chronological FM event cursor |
 | K3 | Global tempo, 40–240 BPM |
 | K4 | Event velocity; in FM NOTE EDIT, selected-event gate/length 10–200% |
 | OCT- | Cycle QNTZ / FREE / CURR live-record timing |
@@ -141,12 +141,12 @@ MIXER has no sequence lane. Each of the five channel states reserves two future 
 | final 3 keys | SAMPLER mode: select A/B/C; SYNTH uses FM automatically; DRUM uses DR automatically |
 | first 24 keys | Place/audition chop or FM note; DRUM uses the first 16 keys as pads; during REC+PLAY, record the active lane |
 
-A/B/C/FM/DR share one **96 PPQN** clock, BPM, global PLAY/STOP and click, but each track keeps its own 1–64-step length, grid resolution and swing. Quantized events follow that track's current swing grid dynamically. FREE events retain both their signed display offset and their raw captured 96-PPQN tick until APPLY Q is used; changing the track grid first does not move the raw performance. APPLY Q then moves them to the nearest grid point for that track and clears the old unquantized timing.
+A/B/C/FM/DR share one **96 PPQN** clock, BPM, global PLAY/STOP and click. A/B/C/FM retain independent 1–64-step track length/grid/swing. DR is internally sixteen pad lanes: all pads share a 1–4-bar DR pattern duration, while each pad owns its own grid and swing. This allows multiple pads to fire on the same tick and allows, for example, an 1/8 kick lane under an 1/16 or 1/32 hi-hat lane. APPLY Q on DR affects only the currently selected pad lane. FREE drum hits retain their exact master-clock tick until that pad is quantized.
 
 
 FM ARP recording is intentionally **arp-clocked**: generated notes are stored at their actual 96-PPQN arp ticks rather than being forced onto the currently displayed FM grid. While a held live ARP is actively printing/overdubbing, an already stored printed event on that exact arp clock edge is not double-monitored underneath the live note; this prevents loop-boundary doubling on later passes without changing deliberate >100% gate overlaps during normal playback. The live ARP gate becomes the printed note's initial gate. NOTE EDIT can then extend or shorten individual events from 10–200%; values above 100% overlap the following rhythmic unit.
 
-REC/OVR/WAIT is available on A/B/C/FM/DR and is independent from QNTZ/FREE/CURR. REC controls whether the armed lane is replaced for the first pass, OVR preserves the lane while updating touched destinations, and WAIT controls key-start. QNTZ/FREE/CURR still determines where directly performed sampler/FM step events land. **Printed ARP events are the deliberate exception:** because the arp is already clock-generated, its exact arp ticks are stored regardless of the visible FM grid or live-input timing mode. FM OVR merges chord tones for direct note/chord input; sampler and DRUM OVR replace only the touched one-hit step.
+REC/OVR/WAIT is available on A/B/C/FM/DR and is independent from QNTZ/FREE/CURR. REC controls whether the armed top-level instrument lane is replaced for the first pass, OVR preserves existing material, and WAIT controls key-start. On DR, a fresh REC clears the whole drum pattern when the take begins, while OVR writes only into the pad lanes actually played; simultaneous pads therefore stack instead of replacing one another. QNTZ/FREE/CURR determines where directly performed sampler/FM/drum events land. **Printed ARP events are the deliberate exception:** because the arp is already clock-generated, its exact arp ticks are stored regardless of the visible FM grid or live-input timing mode. FM OVR merges chord tones for direct note/chord input.
 
 The click is synthesized procedurally with a selectable subdivision (1/4, 1/8, 1/16, 1/8T or 1/16T). Beat 1 of each 4/4 bar is strongest, quarter-note beats receive a medium accent and intermediate subdivisions are lighter. Count-in uses the selected click subdivision even when the normal transport click is switched off.
 

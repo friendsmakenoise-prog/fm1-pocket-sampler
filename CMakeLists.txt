@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(fm1_pocket_sampler VERSION 0.6.0 LANGUAGES CXX)
+project(fm1_pocket_sampler VERSION 0.6.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,6 +14,7 @@ add_library(fm1_core
     core/src/FmSynth.cpp
     core/src/SynthPerformance.cpp
     core/src/RecordWorkflow.cpp
+    core/src/DrumSequencer.cpp
 )
 
 target_include_directories(fm1_core PUBLIC core/include)
@@ -42,6 +43,10 @@ add_executable(fm1_record_workflow_tests tests/test_record_workflow.cpp)
 target_link_libraries(fm1_record_workflow_tests PRIVATE fm1_core)
 add_test(NAME fm1_record_workflow_tests COMMAND fm1_record_workflow_tests)
 
+add_executable(fm1_drum_sequencer_tests tests/test_drum_sequencer.cpp)
+target_link_libraries(fm1_drum_sequencer_tests PRIVATE fm1_core)
+add_test(NAME fm1_drum_sequencer_tests COMMAND fm1_drum_sequencer_tests)
+
 option(FM1_BUILD_DESKTOP "Build the graphical desktop sampler" ON)
 
 if(FM1_BUILD_DESKTOP)
@@ -62,8 +67,8 @@ if(FM1_BUILD_DESKTOP)
         set_target_properties(fm1_desktop PROPERTIES
             MACOSX_BUNDLE_BUNDLE_NAME "FM-1 B-Boy Edition"
             MACOSX_BUNDLE_GUI_IDENTIFIER "com.friendsmakenoise.fm1bboyedition"
-            MACOSX_BUNDLE_SHORT_VERSION_STRING "0.6.0"
-            MACOSX_BUNDLE_BUNDLE_VERSION "0.6.0"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "0.6.1"
+            MACOSX_BUNDLE_BUNDLE_VERSION "0.6.1"
         )
     else()
         add_executable(fm1_desktop desktop/src/main.cpp)
@@ -71,7 +76,7 @@ if(FM1_BUILD_DESKTOP)
 
     target_link_libraries(fm1_desktop PRIVATE fm1_core raylib)
     target_compile_definitions(fm1_desktop PRIVATE
-        FM1_VERSION="0.6.0"
+        FM1_VERSION="0.6.1"
         FM1_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
     )
 

@@ -72,3 +72,7 @@ Final v0.5-series polish checkpoint before 0.6.x. SEQ becomes a reversible navig
 ## v0.6.0 — Drum + Mixer ⭐
 
 Expands the locked v0.5.4 workflow into a five-lane groovebox. HOME becomes a four-way SAMPLER / SYNTH / DRUM / MIXER launcher. DRUM is a dedicated 16-one-shot instrument with its own independent fifth sequence lane, shared REC/OVR/WAIT/count-in/groove workflow, per-pad level/tune/start/end controls and hi-hat choke groups. MIXER provides immediate one-screen A/B/C/FM/DR level control while reserving lightweight per-channel send state for future shared effects. The prototype drum WAVs are deliberately local-only and Git-ignored until distributable factory sounds are chosen.
+
+## v0.6.1 — Poly Drum Sequencer ⭐
+
+Corrects the v0.6.0 DR lane from one-hit-per-step sequencing to a proper drum-machine model. DR remains one top-level instrument, but internally each of its 16 pads owns an independent fixed-capacity trigger lane. Pad lanes share the same 1–4-bar pattern duration and global 96-PPQN transport while keeping their own grid and swing, so kick, hat, shaker and snare can stack on the same tick or run at different subdivisions. REC/OVR/WAIT, count-in and QNTZ/FREE/CURR stay global workflow concepts; APPLY Q on DR operates on the selected pad lane.

@@ -14,7 +14,7 @@ Treat the FM-1 like a tiny late-1990s sampler that happens to contain an FM synt
 - per-track mono/poly playback
 - three simultaneous sampler sequence tracks with independent pattern lengths
 - a fourth **FM synth sequencer lane** sharing the same clock/transport
-- a dedicated **16-pad DRUM track** with its own fifth sequencer lane
+- a dedicated **16-pad DRUM track** whose fifth instrument lane contains 16 independent trigger sequencers
 - a top-level **MIXER** for immediate A/B/C/FM/DR level control
 - resampling/destructive workflows planned to make the tight hardware budget part of the instrument
 
@@ -22,17 +22,18 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.6.0 — Drum + Mixer
+## Current milestone: v0.6.1 — Poly Drum Sequencer
 
-v0.6.0 expands the locked v0.5.4 workflow into a five-lane groovebox without changing the protected sampler/synth recording model:
+v0.6.1 keeps the v0.6.0 Drum + Mixer structure but fixes DR sequencing at the architectural level:
 
-- HOME now offers **SAMPLER / SYNTH / DRUM / MIXER** as four top-level areas
-- **DRUM** is a real fifth sequence lane with 16 one-shot pads and the same grid, swing, REC / OVR / WAIT, count-in and global transport behaviour as the other musical lanes
-- the local prototype kit is `BB-01 PROTOTYPE`; pads 06/07/08 share a hi-hat choke group
-- DRUM edit controls are intentionally immediate: **K1 level / K2 tune / K3 start / K4 end** for the selected pad
-- **MIXER** gives one-screen level control for all five sound sources: **K1=A / K2=B / K3=C / K4=FM / SELECT=DRUM**
-- Mixer channel state already reserves two future shared **FX send** values per channel, but v0.6.0 deliberately adds no effect DSP or routing UI yet
-- SEQ remains a two-way shortcut for SAMPLER, SYNTH and DRUM; MIXER has no sequence lane
+- **DR is polyphonic in time:** all 16 pads have independent trigger-event lanes, so kick + hat + shaker can occupy the same clock tick
+- every drum pad has its own **grid** (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and its own 50–75% swing setting
+- all 16 pad lanes still share the DR pattern length, BPM, transport, REC / OVR / WAIT, count-in, mute and click
+- DR pattern length is expressed as **1–4 bars**; changing a pad's subdivision changes how many editable steps that pad has inside those bars
+- QNTZ/FREE/CURR recording writes into the pad actually played, so simultaneous live hits never replace one another
+- APPLY Q on DR quantizes only the currently selected pad lane to that pad's own grid/swing
+- the DR sequencer screen follows the selected pad and pages through its steps 16 cells at a time
+- HOME/MIXER, the prototype kit, choke groups and the locked v0.5 sampler/FM workflows are otherwise unchanged
 
 The supplied prototype drum WAVs are for **local development only**. They are included in local test packages but ignored by Git so they cannot be accidentally committed to the public repository. Replace them with cleared/licence-free factory hits before any public firmware distribution.
 
@@ -74,7 +75,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 3. **SELECT** chooses a pad without triggering it.
 4. **K1** edits pad level, **K2** tune, **K3** start and **K4** end.
 5. Pads 06/07/08 are one hi-hat choke group, so a new hat closes the previous one.
-6. Press **SEQ** for the dedicated DR lane; press **SEQ again** to return to DRUM. The same REC / OVR / WAIT, count-in, grid, swing, mute and click workflow applies.
+6. Press **SEQ** for DR. Each pad is its own trigger lane: hit a drum key to focus/play that pad, **PRESETS** changes that pad's grid, **ALGORITHM** changes that pad's swing, **K1** sets the shared DR pattern length in bars, and **K2** moves through that pad's steps. Kick, hat, snare, shaker etc. can all fire on the same clock tick. Press **SEQ again** to return to DRUM.
 
 ## Mixer quick start
 
@@ -89,8 +90,8 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 1. Load/chop samples on A, B and/or C as normal.
 2. Press **SEQ**.
 3. In SAMPLER, select A/B/C with the final three keys. SYNTH automatically edits FM; DRUM automatically edits DR.
-4. Use **PRESETS** to choose the active lane's grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for that track's swing.
-5. Use **K1** for sequence length and **K2** to choose a step. Press a chop key to place it precisely.
+4. Use **PRESETS** to choose the active lane's grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for swing. On DR, these settings belong to the currently selected drum pad.
+5. On A/B/C/FM, **K1** sets sequence length; on DR, **K1** sets the shared pattern length from 1–4 bars. **K2** chooses a step/event position. Drum pad lanes can therefore use different subdivisions inside the same bar structure.
 6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then press **REC** on any sequence lane to cycle `REC / OVR / WAIT`.
 7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
 8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Press **GLO** on any SEQ lane to cycle count-in OFF / 1 BAR / 2 BAR. **SEL** clears the currently selected step. On the FM lane, press **EDIT** for NOTE EDIT; K2 selects events and K4 changes their length from 10–200%.
@@ -99,7 +100,7 @@ Sequencer controls:
 
 - **PRESETS** — active track grid resolution: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T
 - **ALGORITHM** — active track swing, 50–75% (straight grids)
-- **K1** — length (1–64 steps)
+- **K1** — A/B/C/FM length (1–64 steps); DR shared pattern length (1–4 bars)
 - **K2** — edit step; in FM NOTE EDIT, select recorded FM event
 - **K3** — BPM
 - **K4** — velocity; in FM NOTE EDIT, selected-event gate/length 10–200%
@@ -115,7 +116,7 @@ Sequencer controls:
 - **SEQ** — enter the current instrument's sequencer; press again to return to the last non-SEQ working page
 - **REC (ANY SEQ)** — OFF → REC → OVR → WAIT; REC auto-switches to OVR after the armed lane's first loop
 
-A/B/C/FM/DR lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
+A/B/C/FM keep independent track lengths/grids/swing while BPM, PLAY/STOP and click remain global. DR is intentionally different: its 16 pad lanes share one 1–4-bar pattern duration, but **each pad has its own grid and swing**. A kick can therefore run at 1/8 while a closed hat runs at 1/16 or 1/32, with both landing together wherever their trigger ticks coincide.
 
 **v0.4.1 transport rule:** PLAY/STOP means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
 

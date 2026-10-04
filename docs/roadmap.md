@@ -84,7 +84,9 @@
 
 - [x] Mixer page with immediate A/B/C/FM/DR level control
 - [x] Drum page with compact 16-one-shot prototype kit
-- [x] fifth independent DR sequencer lane
+- [x] fifth DR instrument lane with 16 independent polyphonic pad-trigger sequencers
+- [x] per-pad DR grid/swing with simultaneous trigger stacking
+- [x] shared 1–4-bar DR pattern duration + per-pad APPLY Q
 - [x] hi-hat choke-group support in portable sampler slices
 - [x] reserve per-channel FX send state for future shared effects
 - [ ] mixer FX-send control surface + shared effect DSP

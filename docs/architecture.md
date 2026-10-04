@@ -90,6 +90,6 @@ The v0.5 desktop `FmSynth` is deliberately an integration core rather than a cla
 
 ### v0.6 groovebox structure
 
-HOME now exposes four UI areas: **SAMPLER**, **SYNTH**, **DRUM** and **MIXER**. The musical timeline has five lanes (A/B/C/FM/DR) on the same shared 96-PPQN clock. DRUM currently reuses the portable `Sampler` engine with 16 slices over one concatenated desktop sample bank; this keeps one-shot playback, tune, gain and choke behaviour portable while leaving the eventual compressed hardware bank format open.
+HOME exposes four UI areas: **SAMPLER**, **SYNTH**, **DRUM** and **MIXER**. The musical timeline has five top-level instruments (A/B/C/FM/DR) on the same shared 96-PPQN clock. DR is internally poly-sequenced: one shared 1–4-bar `DrumPattern` owns 16 fixed-capacity `DrumLane`s, one per pad, and each lane stores compact tick/velocity events with its own grid and swing. This allows coincident kick/hat/percussion triggers without turning them into audio tracks. DRUM playback still reuses the portable `Sampler` engine with 16 slices over one concatenated desktop sample bank; one-shot playback, tune, gain and choke behaviour therefore remain portable while the eventual compressed hardware bank format stays open.
 
-MIXER is intentionally a view/controller over the existing source gains rather than an audio engine of its own. Its desktop state reserves two send values per source for future shared effect buses. No v0.6.0 effect DSP is implied by those placeholders.
+MIXER is intentionally a view/controller over the existing source gains rather than an audio engine of its own. Its desktop state reserves two send values per source for future shared effect buses. No v0.6.x effect DSP is implied by those placeholders.

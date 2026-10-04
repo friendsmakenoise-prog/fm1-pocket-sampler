@@ -1,3 +1,4 @@
+#include "fm1/DrumSequencer.h"
 #include "fm1/FmSynth.h"
 #include "fm1/RecordWorkflow.h"
 #include "fm1/Sampler.h"
@@ -149,8 +150,10 @@ enum class RecordTimingMode : int { Quantized = 0, Free, CurrentStep };
 
 struct SequencerState {
     fm1::Sequencer engine;
+    fm1::DrumPattern drums;
     fm1::RecordWorkflow workflow;
     std::array<std::size_t, fm1::Sequencer::kTrackCount> editStep{};
+    std::array<std::size_t, kDrumPadCount> drumEditStep{};
     bool running = false;
     // REC / OVR / WAIT is shared by all five sequencer lanes. recordingTrack
     // is latched when a take begins so changing the visible lane cannot
@@ -870,7 +873,17 @@ const char* recordModeLabel(RecordTimingMode mode) {
     return "QNTZ";
 }
 
+std::uint64_t sequencerPatternTicks(std::size_t trackIndex) {
+    return trackIndex == kDrumSeqTrack ? gSeq.drums.patternTicks() : gSeq.engine.patternTicks(trackIndex);
+}
+
 std::size_t sequencerTrackStep(std::size_t trackIndex, std::uint64_t globalTick) {
+    if (trackIndex == kDrumSeqTrack) {
+        const auto period = gSeq.drums.patternTicks();
+        if (period == 0) return 0;
+        const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+        return gSeq.drums.lane(pad).currentStep(globalTick % period, period);
+    }
     const auto& track = gSeq.engine.track(trackIndex);
     if (track.length() == 0) return 0;
     const auto period = gSeq.engine.patternTicks(trackIndex);
@@ -894,7 +907,7 @@ double transportTickPosition() {
 }
 
 double currentPatternTick(std::size_t trackIndex) {
-    const double period = static_cast<double>(gSeq.engine.patternTicks(trackIndex));
+    const double period = static_cast<double>(sequencerPatternTicks(trackIndex));
     if (period <= 0.0) return 0.0;
     double tick = std::fmod(transportTickPosition(), period);
     if (tick < 0.0) tick += period;
@@ -976,23 +989,27 @@ void triggerSequencerTick(std::uint64_t globalTick) {
         }
     }
 
-    auto& drumSequence = gSeq.engine.track(kDrumSeqTrack);
-    if (!drumSequence.muted() && gDrums.loaded) {
-        const auto period = gSeq.engine.patternTicks(kDrumSeqTrack);
+    auto& drumContainer = gSeq.engine.track(kDrumSeqTrack);
+    if (!drumContainer.muted() && gDrums.loaded) {
+        const auto period = gSeq.drums.patternTicks();
         if (period > 0) {
-            const auto patternTick = globalTick % period;
-            for (std::size_t step = 0; step < drumSequence.length(); ++step) {
-                const auto& event = drumSequence.event(step);
-                if (!event.active || event.sliceIndex >= kDrumPadCount) continue;
-                if (gSeq.engine.eventTick(kDrumSeqTrack, step, event) != patternTick) continue;
-                gDrums.sampler.noteOn(event.sliceIndex, static_cast<float>(event.velocity) / 127.0f);
+            const auto patternTick = static_cast<std::uint16_t>(globalTick % period);
+            // DR is one instrument but sixteen independent trigger lanes. Every
+            // pad can therefore fire on the same master-clock tick.
+            for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) {
+                const auto& lane = gSeq.drums.lane(pad);
+                for (std::size_t i = 0; i < lane.size(); ++i) {
+                    const auto& event = lane.event(i);
+                    if (!event.active || event.tick != patternTick) continue;
+                    gDrums.sampler.noteOn(pad, static_cast<float>(event.velocity) / 127.0f);
+                }
             }
         }
     }
 
     if (gSeq.recordingActive && gSeq.recordingTrack < fm1::Sequencer::kTrackCount &&
         fm1::RecordWorkflow::shouldAutoOverdub(
-            gSeq.workflow.recordMode(), globalTick, gSeq.engine.patternTicks(gSeq.recordingTrack))) {
+            gSeq.workflow.recordMode(), globalTick, sequencerPatternTicks(gSeq.recordingTrack))) {
         gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Overdub);
         gUi.status = TextFormat("%s first pass complete - OVR active.",
                                 sequencerTrackLabel(gSeq.recordingTrack));
@@ -1086,10 +1103,15 @@ void startGlobalTransportNow(bool recording = false, std::size_t recordTrack = k
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     silenceForTransportStart(clearHeld);
     if (clearRecordTrack && recordTrack < fm1::Sequencer::kTrackCount) {
-        gSeq.engine.track(recordTrack).clearAll();
-        if (recordTrack == kSynthSeqTrack) gSeq.engine.synthTickLane().clearAll();
-        gSeq.editStep[recordTrack] = 0;
-        if (recordTrack == kSynthSeqTrack) gUi.synthSeqEventCursor = 0;
+        if (recordTrack == kDrumSeqTrack) {
+            gSeq.drums.clearAll();
+            gSeq.drumEditStep.fill(0);
+        } else {
+            gSeq.engine.track(recordTrack).clearAll();
+            if (recordTrack == kSynthSeqTrack) gSeq.engine.synthTickLane().clearAll();
+            gSeq.editStep[recordTrack] = 0;
+            if (recordTrack == kSynthSeqTrack) gUi.synthSeqEventCursor = 0;
+        }
     }
     gSeq.countInActive = false;
     gSeq.countInTick = 0;
@@ -1198,6 +1220,18 @@ void toggleGlobalTransport() {
 void setSequencerLength(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
+    if (seqIndex == kDrumSeqTrack) {
+        const int bars = std::clamp(static_cast<int>(gSeq.drums.bars()) + delta,
+                                    static_cast<int>(fm1::DrumPattern::kMinBars),
+                                    static_cast<int>(fm1::DrumPattern::kMaxBars));
+        gSeq.drums.setBars(static_cast<std::size_t>(bars));
+        for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) {
+            const auto steps = gSeq.drums.lane(pad).stepsForPattern(gSeq.drums.patternTicks());
+            gSeq.drumEditStep[pad] = std::min(gSeq.drumEditStep[pad], steps - 1);
+        }
+        gUi.status = TextFormat("SEQ DR length %i BAR%s.", bars, bars == 1 ? "" : "S");
+        return;
+    }
     auto& sequence = gSeq.engine.track(seqIndex);
     const int current = static_cast<int>(sequence.length());
     sequence.setLength(static_cast<std::size_t>(std::clamp(current + delta, 1, static_cast<int>(fm1::SequenceTrack::kMaxSteps))));
@@ -1210,6 +1244,17 @@ void setSequencerLength(int delta) {
 void nudgeSequencerEditStep(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
+    if (seqIndex == kDrumSeqTrack) {
+        const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+        const auto length = gSeq.drums.lane(pad).stepsForPattern(gSeq.drums.patternTicks());
+        int next = static_cast<int>(gSeq.drumEditStep[pad]) + delta;
+        while (next < 0) next += static_cast<int>(length);
+        next %= static_cast<int>(length);
+        gSeq.drumEditStep[pad] = static_cast<std::size_t>(next);
+        gUi.status = TextFormat("DR P%02i %s step %02i/%02i.", static_cast<int>(pad + 1),
+                                kDrumPadLabels[pad], next + 1, static_cast<int>(length));
+        return;
+    }
     const auto length = gSeq.engine.track(seqIndex).length();
     if (length == 0) return;
     int next = static_cast<int>(gSeq.editStep[seqIndex]) + delta;
@@ -1339,6 +1384,19 @@ void cycleSequencerGrid(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
     const int count = static_cast<int>(fm1::GridResolution::Count);
+    if (seqIndex == kDrumSeqTrack) {
+        const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+        auto& lane = gSeq.drums.lane(pad);
+        int grid = static_cast<int>(lane.grid());
+        grid = (grid + delta) % count;
+        if (grid < 0) grid += count;
+        lane.setGrid(static_cast<fm1::GridResolution>(grid));
+        const auto steps = lane.stepsForPattern(gSeq.drums.patternTicks());
+        gSeq.drumEditStep[pad] = std::min(gSeq.drumEditStep[pad], steps - 1);
+        gUi.status = TextFormat("DR P%02i %s GRID %s (%u ticks/step).", static_cast<int>(pad + 1),
+                                kDrumPadLabels[pad], lane.gridLabel(), lane.ticksPerStep());
+        return;
+    }
     auto& sequence = gSeq.engine.track(seqIndex);
     int grid = static_cast<int>(sequence.grid());
     grid = (grid + delta) % count;
@@ -1352,6 +1410,17 @@ void cycleSequencerGrid(int delta) {
 void nudgeSequencerSwing(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
+    if (seqIndex == kDrumSeqTrack) {
+        const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+        auto& lane = gSeq.drums.lane(pad);
+        lane.setSwing(lane.swing() + static_cast<float>(delta));
+        if (lane.swingApplies())
+            gUi.status = TextFormat("DR P%02i %s SWING %.0f%%.", static_cast<int>(pad + 1), kDrumPadLabels[pad], lane.swing());
+        else
+            gUi.status = TextFormat("DR P%02i %s SWING %.0f%% stored; triplet grid supplies triplet feel.",
+                                    static_cast<int>(pad + 1), kDrumPadLabels[pad], lane.swing());
+        return;
+    }
     auto& sequence = gSeq.engine.track(seqIndex);
     sequence.setSwing(sequence.swing() + static_cast<float>(delta));
     if (sequence.swingApplies())
@@ -1452,6 +1521,16 @@ void toggleClickTrack() {
 void quantizeActiveSequencerTrack() {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
+    if (seqIndex == kDrumSeqTrack) {
+        const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+        auto& lane = gSeq.drums.lane(pad);
+        const auto result = lane.quantize(gSeq.drums.patternTicks());
+        gUi.status = TextFormat("APPLY Q DR P%02i: %i snapped, %i collision%s -> %s SW%.0f.",
+                                static_cast<int>(pad + 1), static_cast<int>(result.moved),
+                                static_cast<int>(result.collisions), result.collisions == 1 ? "" : "s",
+                                lane.gridLabel(), lane.swing());
+        return;
+    }
     const auto result = gSeq.engine.quantizeTrack(seqIndex);
     gUi.status = TextFormat("APPLY Q %s: %i snapped, %i collision%s -> %s SW%.0f.",
                             sequencerTrackLabel(seqIndex), static_cast<int>(result.moved),
@@ -1462,6 +1541,16 @@ void quantizeActiveSequencerTrack() {
 void clearCurrentSequencerStep() {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
+    if (seqIndex == kDrumSeqTrack) {
+        const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+        auto& lane = gSeq.drums.lane(pad);
+        const auto steps = lane.stepsForPattern(gSeq.drums.patternTicks());
+        const auto step = std::min(gSeq.drumEditStep[pad], steps - 1);
+        const auto removed = lane.eraseStep(step, gSeq.drums.patternTicks());
+        gUi.status = TextFormat("DR P%02i step %02i cleared (%i hit%s).", static_cast<int>(pad + 1),
+                                static_cast<int>(step + 1), static_cast<int>(removed), removed == 1 ? "" : "s");
+        return;
+    }
     auto& sequence = gSeq.engine.track(seqIndex);
     const std::size_t step = std::min(gSeq.editStep[seqIndex], sequence.length() - 1);
     sequence.clearEvent(step);
@@ -1479,7 +1568,14 @@ void sequencerKeyHit(std::size_t keyIndex) {
     if (keyIndex >= kMaxSlices) return;
     const auto seqIndex = activeSequencerTrackIndex();
     auto& sequence = gSeq.engine.track(seqIndex);
-    std::size_t step = std::min(gSeq.editStep[seqIndex], sequence.length() - 1);
+    std::size_t step = 0;
+    if (seqIndex == kDrumSeqTrack) {
+        const auto pad = std::min<std::size_t>(keyIndex, kDrumPadCount - 1);
+        const auto steps = gSeq.drums.lane(pad).stepsForPattern(gSeq.drums.patternTicks());
+        step = std::min(gSeq.drumEditStep[pad], steps - 1);
+    } else {
+        step = std::min(gSeq.editStep[seqIndex], sequence.length() - 1);
+    }
 
     fm1::NoteSet synthNotes{};
     int synthRoot = -1;
@@ -1546,6 +1642,29 @@ void sequencerKeyHit(std::size_t keyIndex) {
         return;
     }
     if (gSeq.running && liveRecordActive) {
+        if (seqIndex == kDrumSeqTrack) {
+            const auto pad = std::min<std::size_t>(keyIndex, kDrumPadCount - 1);
+            auto& lane = gSeq.drums.lane(pad);
+            const auto period = gSeq.drums.patternTicks();
+            const double patternTick = currentPatternTick(seqIndex);
+            std::uint16_t writeTick = 0;
+            if (gSeq.recordMode == RecordTimingMode::Quantized) {
+                step = lane.nearestGridStep(patternTick, period);
+                writeTick = static_cast<std::uint16_t>(lane.gridStepTick(step, period));
+            } else if (gSeq.recordMode == RecordTimingMode::Free) {
+                step = lane.nearestStraightStep(patternTick, period);
+                writeTick = static_cast<std::uint16_t>(std::llround(patternTick)) % static_cast<std::uint16_t>(period);
+            } else {
+                step = lane.currentStep(gSeq.globalTick % period, period);
+                writeTick = static_cast<std::uint16_t>(lane.gridStepTick(step, period));
+            }
+            gSeq.drumEditStep[pad] = step;
+            lane.upsertTick(writeTick, gSeq.velocity, period);
+            gUi.status = TextFormat("%s %s DR P%02i %s -> %s step %02i.", gSeq.workflow.recordModeLabel(),
+                                    recordModeLabel(gSeq.recordMode), static_cast<int>(pad + 1),
+                                    kDrumPadLabels[pad], lane.gridLabel(), static_cast<int>(step + 1));
+            return;
+        }
         const double patternTick = currentPatternTick(seqIndex);
         std::int16_t timingTicks = 0;
         bool freeTiming = false;
@@ -1601,8 +1720,9 @@ void sequencerKeyHit(std::size_t keyIndex) {
                                     recordModeLabel(gSeq.recordMode), sequencerTrackLabel(seqIndex),
                                     static_cast<int>(count), count == 1 ? "" : "s", static_cast<int>(step + 1));
         } else {
-            // A/B/C and DR store one hit per step, so OVR replaces only the
-            // touched destination step while every other event is kept.
+            // A/B/C store one chop per step, so OVR replaces only the touched
+            // destination step while every other event is kept. DR is handled
+            // above by its independent per-pad trigger lanes.
             sequence.setEvent(step, keyIndex, gSeq.velocity, timingTicks, freeTiming, rawTick);
             const char* eventPrefix = seqIndex == kDrumSeqTrack ? "P" : "S";
             if (freeTiming)
@@ -1616,7 +1736,19 @@ void sequencerKeyHit(std::size_t keyIndex) {
                                         eventPrefix, static_cast<int>(keyIndex + 1), static_cast<int>(step + 1));
         }
     } else if (!gSeq.running) {
-        if (seqIndex == kSynthSeqTrack) {
+        if (seqIndex == kDrumSeqTrack) {
+            const auto pad = std::min<std::size_t>(keyIndex, kDrumPadCount - 1);
+            auto& lane = gSeq.drums.lane(pad);
+            const auto period = gSeq.drums.patternTicks();
+            const auto steps = lane.stepsForPattern(period);
+            step = std::min(gSeq.drumEditStep[pad], steps - 1);
+            // Step-entry edits one cell on this pad lane; other drum pads at the
+            // same musical moment are completely independent and remain intact.
+            lane.eraseStep(step, period);
+            lane.upsertTick(static_cast<std::uint16_t>(lane.gridStepTick(step, period)), gSeq.velocity, period);
+            gUi.status = TextFormat("SEQ DR P%02i %s step %02i = HIT (%s).", static_cast<int>(pad + 1),
+                                    kDrumPadLabels[pad], static_cast<int>(step + 1), lane.gridLabel());
+        } else if (seqIndex == kSynthSeqTrack) {
             std::array<std::uint8_t, fm1::StepEvent::kMaxPolyNotes> notes{};
             std::size_t count = 0;
             const auto existing = sequence.event(step);
@@ -1648,9 +1780,8 @@ void sequencerKeyHit(std::size_t keyIndex) {
             }
         } else {
             sequence.setEvent(step, keyIndex, gSeq.velocity, 0, false);
-            gUi.status = TextFormat("SEQ %s step %02i = %s%02i.", sequencerTrackLabel(seqIndex),
-                                    static_cast<int>(step + 1), seqIndex == kDrumSeqTrack ? "P" : "S",
-                                    static_cast<int>(keyIndex + 1));
+            gUi.status = TextFormat("SEQ %s step %02i = S%02i.", sequencerTrackLabel(seqIndex),
+                                    static_cast<int>(step + 1), static_cast<int>(keyIndex + 1));
         }
     }
 }
@@ -1670,7 +1801,13 @@ void selectDrumPad(int delta) {
     pad = (pad + (delta > 0 ? 1 : -1)) % count;
     if (pad < 0) pad += count;
     gDrums.selectedPad = static_cast<std::size_t>(pad);
-    gUi.status = TextFormat("DRUM P%02i %s selected.", pad + 1, kDrumPadLabels[gDrums.selectedPad]);
+    if (gUi.page == ScreenPage::Seq) {
+        const auto& lane = gSeq.drums.lane(gDrums.selectedPad);
+        gUi.status = TextFormat("DR P%02i %s lane: %s SW%.0f.", pad + 1, kDrumPadLabels[gDrums.selectedPad],
+                                lane.gridLabel(), lane.swing());
+    } else {
+        gUi.status = TextFormat("DRUM P%02i %s selected.", pad + 1, kDrumPadLabels[gDrums.selectedPad]);
+    }
 }
 
 void nudgeDrumLevel(int delta) {
@@ -2944,18 +3081,12 @@ void drawPiano(const std::vector<PianoKeyVisual>& keys, const TrackState& t) {
     }
 
     if (gUi.mode == InstrumentMode::Drum) {
-        int seqAssignedPad = -1;
-        if (gUi.page == ScreenPage::Seq) {
-            std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
-            const auto& sequence = gSeq.engine.track(kDrumSeqTrack);
-            const std::size_t step = std::min(gSeq.editStep[kDrumSeqTrack], sequence.length() - 1);
-            const auto& event = sequence.event(step);
-            if (event.active) seqAssignedPad = static_cast<int>(event.sliceIndex);
-        }
         for (const auto& key : keys) {
             const bool assigned = key.index < kDrumPadCount;
-            const bool selected = assigned && (gUi.page == ScreenPage::Seq
-                ? static_cast<int>(key.index) == seqAssignedPad : key.index == gDrums.selectedPad);
+            // In DR SEQ the keybed selects/plays one of sixteen independent
+            // trigger lanes, so highlight the currently focused pad rather than
+            // whichever hit happened to occupy the edit cell.
+            const bool selected = assigned && key.index == gDrums.selectedPad;
             Color fill = assigned ? (key.upper ? Color{113, 62, 34, 255} : Color{142, 76, 37, 255})
                                   : (key.upper ? Color{76, 49, 38, 255} : Color{91, 55, 43, 255});
             if (selected) fill = Color{85, 57, 24, 255};
@@ -2969,7 +3100,7 @@ void drawPiano(const std::vector<PianoKeyVisual>& keys, const TrackState& t) {
                          selected ? kDrumGold : kCream);
             }
         }
-        DrawText(gUi.page == ScreenPage::Seq ? "SEQ TRACK DR" : "DRUM PADS 01-16",
+        DrawText(gUi.page == ScreenPage::Seq ? "SEQ DR - KEY = PAD LANE" : "DRUM PADS 01-16",
                  static_cast<int>(keys.back().rect.x - 124.0f),
                  static_cast<int>(keys.back().rect.y + keys.back().rect.height + 18.0f), 10, kCream);
         return;
@@ -3252,9 +3383,100 @@ void drawSamplerScreen(Rectangle screen, const TrackState& t,
     }
 }
 
-void drawSequencerScreen(Rectangle screen) {
+void drawDrumSequencerScreen(Rectangle screen) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+    const auto& lane = gSeq.drums.lane(pad);
+    const auto period = gSeq.drums.patternTicks();
+    const auto length = lane.stepsForPattern(period);
+    const auto editStep = std::min(gSeq.drumEditStep[pad], length - 1);
+    const auto playStep = lane.currentStep(gSeq.globalTick % period, period);
+    const auto pageStart = (editStep / 16) * 16;
+
+    DrawRectangleRec(screen, Color{20, 18, 13, 255});
+    DrawRectangleLinesEx(screen, 2.0f, Color{119, 83, 33, 255});
+    DrawText(TextFormat("SEQ DR // P%02i %s", static_cast<int>(pad + 1), kDrumPadLabels[pad]),
+             static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 7), 12, kDrumGold);
+    DrawText(TextFormat("%.0f BPM", gSeq.engine.bpm()), static_cast<int>(screen.x + screen.width - 66),
+             static_cast<int>(screen.y + 7), 11, kMarker);
+
+    const char* groove = lane.swingApplies()
+        ? TextFormat("%s SW%.0f  CLK %s %s", lane.gridLabel(), lane.swing(),
+                     gSeq.workflow.clickDivisionLabel(), gSeq.clickEnabled ? "ON" : "OFF")
+        : TextFormat("%s SW--  CLK %s %s", lane.gridLabel(),
+                     gSeq.workflow.clickDivisionLabel(), gSeq.clickEnabled ? "ON" : "OFF");
+    DrawText(groove, static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 25), 9,
+             gSeq.clickEnabled ? kMarker : kDrumGold);
+    DrawText(TextFormat("%i BAR%s  %03i STEPS  EDIT %03i", static_cast<int>(gSeq.drums.bars()),
+                        gSeq.drums.bars() == 1 ? "" : "S", static_cast<int>(length),
+                        static_cast<int>(editStep + 1)),
+             static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 38), 8, kScreenDim);
+
+    const float gridX = screen.x + 8.0f;
+    const float gridY = screen.y + 55.0f;
+    const float gap = 4.0f;
+    const float cellW = (screen.width - 16.0f - gap * 3.0f) / 4.0f;
+    const float cellH = 34.0f;
+    for (std::size_t local = 0; local < 16; ++local) {
+        const auto step = pageStart + local;
+        const int col = static_cast<int>(local % 4);
+        const int row = static_cast<int>(local / 4);
+        const Rectangle cell{gridX + col * (cellW + gap), gridY + row * (cellH + gap), cellW, cellH};
+        const bool inRange = step < length;
+        const bool isEdit = inRange && step == editStep;
+        const bool isPlay = gSeq.running && inRange && step == playStep;
+        const auto hitCount = inRange ? lane.eventCountInStep(step, period) : 0;
+        const auto* first = inRange ? lane.firstEventInStep(step, period) : nullptr;
+        Color fill = inRange ? Color{39, 31, 22, 255} : Color{18, 20, 18, 255};
+        if (hitCount > 0) fill = Color{76, 47, 20, 255};
+        DrawRectangleRounded(cell, 0.16f, 4, fill);
+        DrawRectangleRoundedLinesEx(cell, 0.16f, 4, isEdit ? 2.0f : 1.0f,
+                                    isEdit ? kMarker : (isPlay ? kCream : Color{128, 88, 43, 255}));
+        if (isPlay) DrawCircleV(Vector2{cell.x + cell.width - 7.0f, cell.y + 7.0f}, 2.5f, kMarker);
+        DrawText(TextFormat("%02i", static_cast<int>(step + 1)), static_cast<int>(cell.x + 4),
+                 static_cast<int>(cell.y + 4), 8, inRange ? kScreenDim : Color{48, 53, 45, 255});
+        if (hitCount > 0 && first) {
+            DrawText(hitCount > 1 ? TextFormat("HIT x%i", static_cast<int>(hitCount)) : "HIT",
+                     static_cast<int>(cell.x + 5), static_cast<int>(cell.y + 16), 8, kDrumGold);
+            DrawText(TextFormat("%03i", static_cast<int>(first->velocity)),
+                     static_cast<int>(cell.x + cell.width - 25), static_cast<int>(cell.y + 18), 7, kDrumRed);
+        }
+    }
+
+    const int bottomY = static_cast<int>(screen.y + screen.height - 61);
+    DrawText(TextFormat("PAD P%02i  %s  %i HIT%s", static_cast<int>(pad + 1), lane.gridLabel(),
+                        static_cast<int>(lane.size()), lane.size() == 1 ? "" : "S"),
+             static_cast<int>(screen.x + 8), bottomY, 8, kDrumGold);
+    const bool laneRecordSelected = (gSeq.armedRecordTrack == kDrumSeqTrack || gSeq.recordingTrack == kDrumSeqTrack) &&
+                                    gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off;
+    const char* laneRecordLabel = laneRecordSelected ? gSeq.workflow.recordModeLabel() : "OFF";
+    DrawText(TextFormat("VEL %03i %s  %s  CI %s", static_cast<int>(gSeq.velocity), recordModeLabel(gSeq.recordMode),
+                        laneRecordLabel, gSeq.workflow.countInLabel()),
+             static_cast<int>(screen.x + 8), bottomY + 14, 8,
+             gSeq.recordMode == RecordTimingMode::Free ? kMarker : kDrumRed);
+
+    const bool muted = gSeq.engine.track(kDrumSeqTrack).muted();
+    DrawText(muted ? "MUTE" : "LIVE", static_cast<int>(screen.x + screen.width - 36), bottomY, 9,
+             muted ? Color{233, 84, 72, 255} : kDrumGold);
+    const char* transport = gSeq.countInActive ? "COUNT" :
+        ((gSeq.recordingActive && gSeq.recordingTrack == kDrumSeqTrack) ? gSeq.workflow.recordModeLabel() :
+         (gSeq.running ? "PLAY" : ((gSeq.armedRecordTrack == kDrumSeqTrack &&
+          gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off) ? gSeq.workflow.recordModeLabel() : "STOP")));
+    DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 9) - 8), bottomY + 14, 9,
+             (gSeq.recordingActive || gSeq.countInActive || (!gSeq.running && gSeq.armedRecordTrack == kDrumSeqTrack))
+                 ? kDrumRed : (gSeq.running ? kMarker : kDrumGold));
+
+    DrawText("KEY=PAD  PRESETS=GRID  ALG=SWING  K1=BARS  K2=STEP", static_cast<int>(screen.x + 8),
+             static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
+}
+
+void drawSequencerScreen(Rectangle screen) {
     const auto seqIndex = activeSequencerTrackIndex();
+    if (seqIndex == kDrumSeqTrack) {
+        drawDrumSequencerScreen(screen);
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto& sequence = gSeq.engine.track(seqIndex);
     const std::size_t length = sequence.length();
     const bool synthLane = seqIndex == kSynthSeqTrack;
@@ -3385,9 +3607,9 @@ void drawSequencerScreen(Rectangle screen) {
     }
 
     const int bottomY = static_cast<int>(screen.y + screen.height - 61);
-    DrawText(TextFormat("A%02i B%02i C%02i FM%02i DR%02i", static_cast<int>(gSeq.engine.track(0).length()),
+    DrawText(TextFormat("A%02i B%02i C%02i FM%02i DR%iB", static_cast<int>(gSeq.engine.track(0).length()),
                         static_cast<int>(gSeq.engine.track(1).length()), static_cast<int>(gSeq.engine.track(2).length()),
-                        static_cast<int>(gSeq.engine.track(3).length()), static_cast<int>(gSeq.engine.track(4).length())),
+                        static_cast<int>(gSeq.engine.track(3).length()), static_cast<int>(gSeq.drums.bars())),
              static_cast<int>(screen.x + 8), bottomY, 7,
              synthLane ? kSynthCyan : (drumLane ? kDrumGold : kScreenGreen));
     const bool laneRecordSelected = (gSeq.armedRecordTrack == seqIndex || gSeq.recordingTrack == seqIndex) &&
@@ -3474,7 +3696,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.6.0");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.6.1");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -4003,10 +4225,19 @@ int main(int argc, char** argv) {
                                   gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off) ||
                                  (gSeq.recordingActive && gSeq.recordingTrack == seqIndex);
                 seqMuted = sequence.muted();
-                seqSwing = sequence.swing();
-                seqGridIndex = static_cast<int>(sequence.grid());
-                seqLength = sequence.length();
-                seqEdit = std::min(gSeq.editStep[seqIndex], seqLength - 1);
+                if (seqIndex == kDrumSeqTrack) {
+                    const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
+                    const auto& lane = gSeq.drums.lane(pad);
+                    seqSwing = lane.swing();
+                    seqGridIndex = static_cast<int>(lane.grid());
+                    seqLength = lane.stepsForPattern(gSeq.drums.patternTicks());
+                    seqEdit = std::min(gSeq.drumEditStep[pad], seqLength - 1);
+                } else {
+                    seqSwing = sequence.swing();
+                    seqGridIndex = static_cast<int>(sequence.grid());
+                    seqLength = sequence.length();
+                    seqEdit = std::min(gSeq.editStep[seqIndex], seqLength - 1);
+                }
             }
         }
 
@@ -4117,7 +4348,10 @@ int main(int argc, char** argv) {
         bool k4Highlighted = false;
 
         if (gUi.page == ScreenPage::Seq) {
-            n1 = static_cast<float>(seqLength - 1) / 63.0f;
+            const bool drumSeq = activeSequencerTrackIndex() == kDrumSeqTrack;
+            n1 = drumSeq ? static_cast<float>(gSeq.drums.bars() - fm1::DrumPattern::kMinBars) /
+                               static_cast<float>(fm1::DrumPattern::kMaxBars - fm1::DrumPattern::kMinBars)
+                         : static_cast<float>(seqLength - 1) / 63.0f;
             n2 = seqLength > 1 ? static_cast<float>(seqEdit) / static_cast<float>(seqLength - 1) : 0.0f;
             n3 = (seqBpm - fm1::Sequencer::kMinBpm) / (fm1::Sequencer::kMaxBpm - fm1::Sequencer::kMinBpm);
             const bool fmNoteEdit = activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit;
@@ -4131,7 +4365,7 @@ int main(int argc, char** argv) {
                 k2Label = "K2 STEP";
                 k4Label = "K4 VEL";
             }
-            k1Label = "K1 LEN";
+            k1Label = drumSeq ? "K1 BARS" : "K1 LEN";
             k3Label = "K3 BPM";
             k4Highlighted = true;
         } else if (gUi.page == ScreenPage::Home) {
