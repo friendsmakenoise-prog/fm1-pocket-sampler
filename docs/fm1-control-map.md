@@ -103,19 +103,21 @@ Normal FM step events can contain up to **6 absolute MIDI notes** with shared ve
 
 Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. The local `BB-01 PROTOTYPE` WAVs are development-only and are ignored by Git.
 
-### MIXER page — v0.6.x
+### MIXER page — v0.6.2
 
-| FM-1 control | Mixer function |
+The five-channel layers always map **K1 / K2 / K3 / K4 / SELECT** to **A / B / C / FM / DR**.
+
+| Control | Mixer function |
 |---|---|
-| K1 | Sample A level |
-| K2 | Sample B level |
-| K3 | Sample C level |
-| K4 | FM synth level |
-| SELECT | Drum level |
-| MASTER | Overall output level |
+| EDIT | Cycle LEVEL → FILTER → COMP → DUCK → LEVEL |
+| FX | Cycle FX1 DELAY SEND → FX2 LOFI SEND → LEVEL |
+| GLO | Open FX MASTER page |
+| K1/K2/K3/K4 | Current-layer value for A/B/C/FM |
+| SELECT | Current-layer value for DR; on FX MASTER = duck release |
+| MASTER | Final output level |
 | PLAY/STOP | Global transport remains available |
 
-MIXER has no sequence lane. Each of the five channel states reserves two future FX-send values so shared send effects can be added later without changing the basic mixer/session model.
+FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is event-driven from Drum Pad 01 (kick). On FX MASTER, K1 chooses ROOM/SLAP/synced delay time, K2 delay feedback, K3 lo-fi character and K4 master compression. FX3 state is reserved but intentionally has no processor yet.
 
 ## SEQ page — v0.6.1
 

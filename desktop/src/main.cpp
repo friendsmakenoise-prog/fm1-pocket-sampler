@@ -1,5 +1,6 @@
 #include "fm1/DrumSequencer.h"
 #include "fm1/FmSynth.h"
+#include "fm1/MixerFx.h"
 #include "fm1/RecordWorkflow.h"
 #include "fm1/Sampler.h"
 #include "fm1/Sequencer.h"
@@ -66,6 +67,7 @@ enum class InstrumentMode : int { Sampler = 0, Synth, Drum, Mixer, Count };
 enum class ScreenPage : int { Home = 0, Edit, Synth, Drum, Mixer, Fx, Env, Lfo, Arp, Seq, Global };
 enum class EditStage : int { Trim = 0, Chop };
 enum class AuditionMode : int { None = 0, Pre, Gate, OneShot, Loop, Tail };
+enum class MixerView : int { Level = 0, Filter, Compressor, Duck, DelaySend, LofiSend, MasterFx };
 
 struct DrumState {
     fm1::SampleBuffer sampleBank;
@@ -75,14 +77,6 @@ struct DrumState {
     bool loaded = false;
     std::string kitName = "BB-01 PROTOTYPE";
     std::string loadError;
-};
-
-struct MixerState {
-    // These sends are intentionally present before DSP exists. v0.6 exposes
-    // level mixing only, but project/session state can grow into shared send
-    // effects without changing the channel model later.
-    std::array<float, 5> fxSend1{};
-    std::array<float, 5> fxSend2{};
 };
 
 struct TrackState {
@@ -135,6 +129,7 @@ struct UiState {
     int synthMouseNote = -1;
     int synthOctave = 0;
     bool synthSeqNoteEdit = false;
+    MixerView mixerView = MixerView::Level;
     std::size_t synthSeqEventCursor = 0;
     std::array<int, kMaxSlices> synthHeldMidiByKey = [] { std::array<int, kMaxSlices> a{}; a.fill(-1); return a; }();
     std::string status = "HOME: choose SAMPLER / SYNTH / DRUM / MIXER.";
@@ -143,7 +138,8 @@ struct UiState {
 std::array<TrackState, kTrackCount> gTracks;
 fm1::FmSynth gSynth{kOutputSampleRate};
 DrumState gDrums;
-MixerState gMixer;
+fm1::MixerFx gMixerFx{kOutputSampleRate};
+std::array<std::vector<float>, fm1::MixerFx::kChannelCount> gMixerScratch;
 UiState gUi;
 
 enum class RecordTimingMode : int { Quantized = 0, Free, CurrentStep };
@@ -529,7 +525,8 @@ void enterInstrumentMode(InstrumentMode mode) {
                                    : std::string("DRUM KIT ERROR: ") + gDrums.loadError;
     } else if (mode == InstrumentMode::Mixer) {
         gUi.page = ScreenPage::Mixer;
-        gUi.status = "MIXER: K1=A K2=B K3=C K4=FM SELECT=DRUM.";
+        gUi.mixerView = MixerView::Level;
+        gUi.status = "MIXER LEVEL: K1=A K2=B K3=C K4=FM SELECT=DRUM.";
     }
 }
 
@@ -962,6 +959,11 @@ void scheduleSynthNoteOff(int midiNote, std::uint64_t offTick) {
     stolen = PendingSynthNoteOff{true, midiNote, offTick};
 }
 
+void playDrumVoice(std::size_t pad, float velocity) {
+    if (pad == 0) gMixerFx.triggerDuck();
+    gDrums.sampler.noteOn(pad, velocity);
+}
+
 void triggerSequencerTick(std::uint64_t globalTick) {
     processClickTick(globalTick, false);
 
@@ -1001,7 +1003,7 @@ void triggerSequencerTick(std::uint64_t globalTick) {
                 for (std::size_t i = 0; i < lane.size(); ++i) {
                     const auto& event = lane.event(i);
                     if (!event.active || event.tick != patternTick) continue;
-                    gDrums.sampler.noteOn(pad, static_cast<float>(event.velocity) / 127.0f);
+                    playDrumVoice(pad, static_cast<float>(event.velocity) / 127.0f);
                 }
             }
         }
@@ -1608,7 +1610,7 @@ void sequencerKeyHit(std::size_t keyIndex) {
         if (waitStartedThisHit && gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp)
             processSynthArpTick(0);
     } else if (seqIndex == kDrumSeqTrack) {
-        gDrums.sampler.noteOn(keyIndex, static_cast<float>(gSeq.velocity) / 127.0f);
+        playDrumVoice(keyIndex, static_cast<float>(gSeq.velocity) / 127.0f);
     } else {
         gTracks[seqIndex].sampler.noteOn(keyIndex, static_cast<float>(gSeq.velocity) / 127.0f);
     }
@@ -1790,7 +1792,7 @@ void triggerDrumPad(std::size_t index, float velocity = 1.0f) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     if (!gDrums.loaded || index >= kDrumPadCount) return;
     gDrums.selectedPad = index;
-    gDrums.sampler.noteOn(index, velocity);
+    playDrumVoice(index, velocity);
     gUi.status = TextFormat("DRUM P%02i %s.", static_cast<int>(index + 1), kDrumPadLabels[index]);
 }
 
@@ -1869,6 +1871,140 @@ void nudgeMixerChannel(std::size_t channel, int delta) {
     else gDrums.sampler.setGlobalGain(value);
     static constexpr std::array<const char*, 5> labels{"A", "B", "C", "FM", "DR"};
     gUi.status = TextFormat("MIXER %s %.0f%%.", labels[channel], value * 100.0f);
+}
+
+
+const char* mixerViewLabel(MixerView view) {
+    switch (view) {
+        case MixerView::Level: return "LEVEL";
+        case MixerView::Filter: return "FILTER";
+        case MixerView::Compressor: return "COMP";
+        case MixerView::Duck: return "DUCK";
+        case MixerView::DelaySend: return "FX1 DELAY";
+        case MixerView::LofiSend: return "FX2 LOFI";
+        case MixerView::MasterFx: return "FX MASTER";
+    }
+    return "LEVEL";
+}
+
+float mixerViewValue(std::size_t channel) {
+    channel = std::min<std::size_t>(channel, fm1::MixerFx::kChannelCount - 1);
+    const auto& fx = gMixerFx.channel(channel);
+    switch (gUi.mixerView) {
+        case MixerView::Level: return mixerChannelGain(channel);
+        case MixerView::Filter: return fx.filter;
+        case MixerView::Compressor: return fx.compressor;
+        case MixerView::Duck: return fx.duck;
+        case MixerView::DelaySend: return fx.delaySend;
+        case MixerView::LofiSend: return fx.lofiSend;
+        case MixerView::MasterFx: return 0.0f;
+    }
+    return 0.0f;
+}
+
+float mixerViewNormalised(std::size_t channel) {
+    const float v = mixerViewValue(channel);
+    switch (gUi.mixerView) {
+        case MixerView::Level:
+            return std::clamp(v / (channel == 3 ? 1.5f : 2.0f), 0.0f, 1.0f);
+        case MixerView::Filter: return std::clamp((v + 1.0f) * 0.5f, 0.0f, 1.0f);
+        case MixerView::Compressor:
+        case MixerView::Duck:
+        case MixerView::DelaySend:
+        case MixerView::LofiSend: return std::clamp(v, 0.0f, 1.0f);
+        case MixerView::MasterFx: return 0.0f;
+    }
+    return 0.0f;
+}
+
+std::string mixerValueText(std::size_t channel) {
+    const float value = mixerViewValue(channel);
+    switch (gUi.mixerView) {
+        case MixerView::Level: return TextFormat("%.0f", value * 100.0f);
+        case MixerView::Filter:
+            if (std::abs(value) < 0.025f) return "OPEN";
+            return value < 0.0f ? TextFormat("LP %.0f", -value * 100.0f)
+                                : TextFormat("HP %.0f", value * 100.0f);
+        case MixerView::Compressor: return TextFormat("%.0f", value * 100.0f);
+        case MixerView::Duck: return TextFormat("%.0f", value * 100.0f);
+        case MixerView::DelaySend: return TextFormat("%.0f", value * 100.0f);
+        case MixerView::LofiSend: return TextFormat("%.0f", value * 100.0f);
+        case MixerView::MasterFx: break;
+    }
+    return "--";
+}
+
+void nudgeMixerViewChannel(std::size_t channel, int delta) {
+    if (delta == 0 || channel >= fm1::MixerFx::kChannelCount) return;
+    if (gUi.mixerView == MixerView::Level) {
+        nudgeMixerChannel(channel, delta);
+        return;
+    }
+    if (gUi.mixerView == MixerView::MasterFx) return;
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    auto& fx = gMixerFx.channel(channel);
+    const float step = 0.05f * static_cast<float>(delta);
+    switch (gUi.mixerView) {
+        case MixerView::Filter: fx.filter = std::clamp(fx.filter + step, -1.0f, 1.0f); break;
+        case MixerView::Compressor: fx.compressor = std::clamp(fx.compressor + step, 0.0f, 1.0f); break;
+        case MixerView::Duck: fx.duck = std::clamp(fx.duck + step, 0.0f, 1.0f); break;
+        case MixerView::DelaySend: fx.delaySend = std::clamp(fx.delaySend + step, 0.0f, 1.0f); break;
+        case MixerView::LofiSend: fx.lofiSend = std::clamp(fx.lofiSend + step, 0.0f, 1.0f); break;
+        case MixerView::Level:
+        case MixerView::MasterFx: break;
+    }
+    static constexpr std::array<const char*, 5> labels{"A", "B", "C", "FM", "DR"};
+    gUi.status = std::string("MIXER ") + mixerViewLabel(gUi.mixerView) + " " + labels[channel] + " " + mixerValueText(channel) + ".";
+}
+
+void cycleMixerStripView() {
+    switch (gUi.mixerView) {
+        case MixerView::Level: gUi.mixerView = MixerView::Filter; break;
+        case MixerView::Filter: gUi.mixerView = MixerView::Compressor; break;
+        case MixerView::Compressor: gUi.mixerView = MixerView::Duck; break;
+        default: gUi.mixerView = MixerView::Level; break;
+    }
+    gUi.page = ScreenPage::Mixer;
+    gUi.status = std::string("MIXER ") + mixerViewLabel(gUi.mixerView) + ": K1=A K2=B K3=C K4=FM SELECT=DR.";
+}
+
+void cycleMixerSendView() {
+    if (gUi.mixerView == MixerView::DelaySend) gUi.mixerView = MixerView::LofiSend;
+    else if (gUi.mixerView == MixerView::LofiSend) gUi.mixerView = MixerView::Level;
+    else gUi.mixerView = MixerView::DelaySend;
+    gUi.page = ScreenPage::Mixer;
+    gUi.status = std::string("MIXER ") + mixerViewLabel(gUi.mixerView) + ": zero sends bypass the processor.";
+}
+
+void openMixerMasterFx() {
+    gUi.mixerView = MixerView::MasterFx;
+    gUi.page = ScreenPage::Mixer;
+    gUi.status = "FX MASTER: K1 delay time K2 feedback K3 lo-fi K4 master comp SELECT duck release.";
+}
+
+void nudgeMixerMasterFx(std::size_t control, int delta) {
+    if (delta == 0) return;
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    if (control == 0) {
+        const int count = static_cast<int>(fm1::DelayMode::Count);
+        int value = static_cast<int>(gMixerFx.delayMode());
+        value = (value + (delta > 0 ? 1 : -1)) % count;
+        if (value < 0) value += count;
+        gMixerFx.setDelayMode(static_cast<fm1::DelayMode>(value));
+        gUi.status = std::string("DELAY ") + gMixerFx.delayModeLabel() + ".";
+    } else if (control == 1) {
+        gMixerFx.setDelayFeedback(gMixerFx.delayFeedback() + static_cast<float>(delta) * 0.04f);
+        gUi.status = TextFormat("DELAY FEEDBACK %.0f%%.", gMixerFx.delayFeedback() * 100.0f);
+    } else if (control == 2) {
+        gMixerFx.setLofiCharacter(gMixerFx.lofiCharacter() + static_cast<float>(delta) * 0.05f);
+        gUi.status = TextFormat("LOFI CHARACTER %.0f%%.", gMixerFx.lofiCharacter() * 100.0f);
+    } else if (control == 3) {
+        gMixerFx.setMasterCompressor(gMixerFx.masterCompressor() + static_cast<float>(delta) * 0.05f);
+        gUi.status = TextFormat("MASTER COMP %.0f%%.", gMixerFx.masterCompressor() * 100.0f);
+    } else {
+        gMixerFx.setDuckReleaseMs(gMixerFx.duckReleaseMs() + static_cast<float>(delta) * 20.0f);
+        gUi.status = TextFormat("DUCK RELEASE %.0fms.", gMixerFx.duckReleaseMs());
+    }
 }
 
 void triggerSlice(std::size_t index) {
@@ -2471,14 +2607,24 @@ void undoLastManualMarker() {
 }
 
 void renderAudioChunk(float* output, unsigned int frames) {
-    for (auto& t : gTracks) t.sampler.renderAdd(output, frames, kOutputSampleRate);
-    gDrums.sampler.renderAdd(output, frames, kOutputSampleRate);
-    gSynth.renderAdd(output, frames);
+    for (auto& bus : gMixerScratch) {
+        if (bus.size() < frames) bus.resize(frames);
+        std::fill(bus.begin(), bus.begin() + frames, 0.0f);
+    }
 
-    for (auto& t : gTracks) {
+    for (std::size_t track = 0; track < kTrackCount; ++track)
+        gTracks[track].sampler.renderAdd(gMixerScratch[track].data(), frames, kOutputSampleRate);
+    gDrums.sampler.renderAdd(gMixerScratch[4].data(), frames, kOutputSampleRate);
+    gSynth.renderAdd(gMixerScratch[3].data(), frames);
+
+    // Trim/master auditions belong to their source channel so they hear the
+    // same filter/compressor/duck/send path as sequenced playback.
+    for (std::size_t track = 0; track < kTrackCount; ++track) {
+        auto& t = gTracks[track];
         if (t.sample.empty() || !t.previewPlaying.load()) continue;
         const double masterPitchRatio = std::pow(2.0, static_cast<double>(t.sampler.globalSemitones()) / 12.0);
         const double increment = (static_cast<double>(t.sample.sampleRate) / static_cast<double>(kOutputSampleRate)) * masterPitchRatio;
+        auto* bus = gMixerScratch[track].data();
         for (unsigned int frame = 0; frame < frames; ++frame) {
             if ((t.auditionMode == AuditionMode::Gate || t.auditionMode == AuditionMode::Loop) && !t.auditionGateHeld) {
                 stopPreview(t);
@@ -2497,10 +2643,15 @@ void renderAudioChunk(float* output, unsigned int frames) {
             const auto i1 = std::min(i0 + 1, t.sample.frames() - 1);
             const float frac = static_cast<float>(t.previewPosition - static_cast<double>(i0));
             const float value = t.sample.mono[i0] + (t.sample.mono[i1] - t.sample.mono[i0]) * frac;
-            output[frame] += value * 0.75f * t.sampler.globalGain();
+            bus[frame] += value * 0.75f * t.sampler.globalGain();
             t.previewPosition += increment;
         }
     }
+
+    std::array<float*, fm1::MixerFx::kChannelCount> buses{};
+    for (std::size_t channel = 0; channel < buses.size(); ++channel)
+        buses[channel] = gMixerScratch[channel].data();
+    gMixerFx.process(buses, output, frames, gSeq.engine.bpm());
 }
 
 void renderClickTrack(float* output, unsigned int frames) {
@@ -3276,8 +3427,26 @@ void drawMixerScreen(Rectangle screen) {
     DrawRectangleRec(screen, Color{10, 21, 28, 255});
     DrawRectangleLinesEx(screen, 2.0f, Color{47, 112, 141, 255});
     DrawText("MIXER", static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 7), 14, kMixerBlue);
+    DrawText(mixerViewLabel(gUi.mixerView), static_cast<int>(screen.x + 64), static_cast<int>(screen.y + 9), 10,
+             gUi.mixerView == MixerView::DelaySend ? kMarker :
+             (gUi.mixerView == MixerView::LofiSend ? kDrumGold : kCream));
     DrawText(TextFormat("MASTER %.0f%%", gMasterVolume.load() * 100.0f),
              static_cast<int>(screen.x + screen.width - 84), static_cast<int>(screen.y + 8), 9, kCream);
+
+    if (gUi.mixerView == MixerView::MasterFx) {
+        const int x = static_cast<int>(screen.x + 12);
+        const int y = static_cast<int>(screen.y + 45);
+        DrawText("SHARED FX / MASTER", x, y, 11, kMixerBlue);
+        DrawText(TextFormat("K1 DELAY      %s", gMixerFx.delayModeLabel()), x, y + 28, 10, kCream);
+        DrawText(TextFormat("K2 FEEDBACK   %.0f%%", gMixerFx.delayFeedback() * 100.0f), x, y + 50, 10, kCream);
+        DrawText(TextFormat("K3 LOFI       %.0f%%", gMixerFx.lofiCharacter() * 100.0f), x, y + 72, 10, kCream);
+        DrawText(TextFormat("K4 MASTER CMP %.0f%%", gMixerFx.masterCompressor() * 100.0f), x, y + 94, 10, kCream);
+        DrawText(TextFormat("SEL DUCK REL  %.0fms", gMixerFx.duckReleaseMs()), x, y + 116, 10, kCream);
+        DrawText("FX1=DELAY  FX2=LOFI  FX3=RESERVED", x, y + 151, 8, kMarker);
+        DrawText("GLO=MASTER  EDIT=STRIP  FX=SENDS", static_cast<int>(screen.x + 8),
+                 static_cast<int>(screen.y + screen.height - 15), 7, kScreenDim);
+        return;
+    }
 
     static constexpr std::array<const char*, 5> labels{"A", "B", "C", "FM", "DR"};
     static constexpr std::array<const char*, 5> controls{"K1", "K2", "K3", "K4", "SEL"};
@@ -3287,27 +3456,44 @@ void drawMixerScreen(Rectangle screen) {
     const float faderH = 126.0f;
     for (std::size_t channel = 0; channel < 5; ++channel) {
         const float x = left + spacing * (static_cast<float>(channel) + 0.5f);
-        const float gain = mixerChannelGain(channel);
-        const float nominal = std::clamp(gain, 0.0f, 1.0f);
+        const float norm = mixerViewNormalised(channel);
         DrawText(labels[channel], static_cast<int>(x - MeasureText(labels[channel], 10) * 0.5f),
                  static_cast<int>(top - 16), 10, channel == 4 ? kDrumGold : (channel == 3 ? kSynthCyan : kCream));
         DrawRectangle(static_cast<int>(x - 4), static_cast<int>(top), 8, static_cast<int>(faderH), Color{20, 48, 61, 255});
-        const float fillH = faderH * nominal;
+        if (gUi.mixerView == MixerView::Filter) {
+            const float centreY = top + faderH * 0.5f;
+            DrawRectangle(static_cast<int>(x - 8), static_cast<int>(centreY - 1), 16, 2, Color{96, 145, 166, 255});
+        }
+        const float fillH = faderH * norm;
         DrawRectangle(static_cast<int>(x - 4), static_cast<int>(top + faderH - fillH), 8, static_cast<int>(fillH),
                       channel == 4 ? kDrumGold : (channel == 3 ? kSynthPink : kMixerBlue));
-        const float markerY = top + faderH * (1.0f - nominal);
+        const float markerY = top + faderH * (1.0f - norm);
         DrawRectangle(static_cast<int>(x - 10), static_cast<int>(markerY - 2), 20, 4, kCream);
-        if (gain > 1.0f) DrawCircleV(Vector2{x + 10.0f, top + 3.0f}, 2.8f, kMarker);
-        DrawText(TextFormat("%.0f", gain * 100.0f), static_cast<int>(x - 13), static_cast<int>(top + faderH + 8), 8, kCream);
+        const std::string value = mixerValueText(channel);
+        DrawText(value.c_str(), static_cast<int>(x - MeasureText(value.c_str(), 7) * 0.5f),
+                 static_cast<int>(top + faderH + 8), 7, kCream);
         DrawText(controls[channel], static_cast<int>(x - 9), static_cast<int>(top + faderH + 23), 7, kScreenDim);
     }
 
     DrawLine(static_cast<int>(screen.x + 10), static_cast<int>(screen.y + 219),
              static_cast<int>(screen.x + screen.width - 10), static_cast<int>(screen.y + 219), Color{36, 81, 100, 255});
-    DrawText("FX SEND ROUTING RESERVED IN CHANNEL STATE", static_cast<int>(screen.x + 14),
-             static_cast<int>(screen.y + 229), 7, Color{96, 145, 166, 255});
-    DrawText("K1=A K2=B K3=C K4=FM SELECT=DRUM | MASTER=MASTER", static_cast<int>(screen.x + 8),
-             static_cast<int>(screen.y + screen.height - 15), 6, kScreenDim);
+    if (gUi.mixerView == MixerView::Duck)
+        DrawText("SIDECHAIN SOURCE: DR PAD 01 KICK", static_cast<int>(screen.x + 14), static_cast<int>(screen.y + 229), 7, kMarker);
+    else if (gUi.mixerView == MixerView::DelaySend)
+        DrawText(TextFormat("FX1 %s / FB %.0f%%", gMixerFx.delayModeLabel(), gMixerFx.delayFeedback() * 100.0f),
+                 static_cast<int>(screen.x + 14), static_cast<int>(screen.y + 229), 7, kMarker);
+    else if (gUi.mixerView == MixerView::LofiSend)
+        DrawText(TextFormat("FX2 LOFI CHARACTER %.0f%%", gMixerFx.lofiCharacter() * 100.0f),
+                 static_cast<int>(screen.x + 14), static_cast<int>(screen.y + 229), 7, kDrumGold);
+    else if (gUi.mixerView == MixerView::Compressor)
+        DrawText("PER-TRACK COMP MACRO", static_cast<int>(screen.x + 14), static_cast<int>(screen.y + 229), 7, kMixerBlue);
+    else if (gUi.mixerView == MixerView::Filter)
+        DrawText("LEFT=LP  CENTRE=OPEN  RIGHT=HP", static_cast<int>(screen.x + 14), static_cast<int>(screen.y + 229), 7, kMixerBlue);
+    else
+        DrawText("EDIT=FILTER/COMP/DUCK  FX=DELAY/LOFI  GLO=MASTER", static_cast<int>(screen.x + 14),
+                 static_cast<int>(screen.y + 229), 7, Color{96, 145, 166, 255});
+    DrawText("K1=A K2=B K3=C K4=FM SELECT=DR", static_cast<int>(screen.x + 8),
+             static_cast<int>(screen.y + screen.height - 15), 7, kScreenDim);
 }
 
 void drawSamplerScreen(Rectangle screen, const TrackState& t,
@@ -3696,7 +3882,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.6.1");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.6.2");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -3921,7 +4107,8 @@ int main(int argc, char** argv) {
             } else if (gUi.mode == InstrumentMode::Drum) {
                 selectDrumPad(selectDelta);
             } else if (gUi.mode == InstrumentMode::Mixer) {
-                nudgeMixerChannel(4, selectDelta);
+                if (gUi.mixerView == MixerView::MasterFx) nudgeMixerMasterFx(4, selectDelta);
+                else nudgeMixerViewChannel(4, selectDelta);
             } else if (gUi.mode == InstrumentMode::Sampler) {
                 gUi.editStage = gUi.editStage == EditStage::Trim ? EditStage::Chop : EditStage::Trim;
                 centerViewOn(t, selectedFocusFrame(t));
@@ -3996,10 +4183,17 @@ int main(int argc, char** argv) {
             if (k3Delta != 0) nudgeDrumBoundary(k3Delta, false);
             if (k4Delta != 0) nudgeDrumBoundary(k4Delta, true);
         } else if (gUi.mode == InstrumentMode::Mixer) {
-            if (k1Delta != 0) nudgeMixerChannel(0, k1Delta);
-            if (k2Delta != 0) nudgeMixerChannel(1, k2Delta);
-            if (k3Delta != 0) nudgeMixerChannel(2, k3Delta);
-            if (k4Delta != 0) nudgeMixerChannel(3, k4Delta);
+            if (gUi.mixerView == MixerView::MasterFx) {
+                if (k1Delta != 0) nudgeMixerMasterFx(0, k1Delta);
+                if (k2Delta != 0) nudgeMixerMasterFx(1, k2Delta);
+                if (k3Delta != 0) nudgeMixerMasterFx(2, k3Delta);
+                if (k4Delta != 0) nudgeMixerMasterFx(3, k4Delta);
+            } else {
+                if (k1Delta != 0) nudgeMixerViewChannel(0, k1Delta);
+                if (k2Delta != 0) nudgeMixerViewChannel(1, k2Delta);
+                if (k3Delta != 0) nudgeMixerViewChannel(2, k3Delta);
+                if (k4Delta != 0) nudgeMixerViewChannel(3, k4Delta);
+            }
         } else if (gUi.mode == InstrumentMode::Sampler && gUi.editStage == EditStage::Trim) {
             if (k1Delta != 0) nudgeMasterBoundary(static_cast<long long>(editStep) * k1Delta, false);
             if (k2Delta != 0) nudgeMasterBoundary(static_cast<long long>(editStep) * k2Delta, true);
@@ -4084,9 +4278,9 @@ int main(int argc, char** argv) {
         if (buttonPressed(topButtons[0])) {
             if (gUi.page == ScreenPage::Seq) quantizeActiveSequencerTrack();
             else if (gUi.mode == InstrumentMode::Mixer)
-                gUi.status = "MIXER FX SEND layer reserved - routing state is already in place.";
+                cycleMixerSendView();
             else if (gUi.mode == InstrumentMode::Drum)
-                gUi.status = "DRUM FX will route from MIXER in a later 0.6.x pass.";
+                gUi.status = "DRUM FX: route it from the MIXER FX send pages.";
             else setPage(ScreenPage::Fx, gUi.mode == InstrumentMode::Synth ? "SYNTH FX reserved for later." : "Sampler FX reserved for later.");
         }
         if (buttonPressed(topButtons[1])) {
@@ -4112,7 +4306,7 @@ int main(int argc, char** argv) {
             } else if (gUi.mode == InstrumentMode::Drum) {
                 triggerDrumPad(gDrums.selectedPad);
             } else if (gUi.mode == InstrumentMode::Mixer) {
-                gUi.status = "MIXER: K1=A K2=B K3=C K4=FM SELECT=DRUM.";
+                gUi.status = std::string("MIXER ") + mixerViewLabel(gUi.mixerView) + ": EDIT strip / FX sends / GLO master.";
             } else if (t.chopMode == ChopMode::Manual && gUi.punchArmed) {
                 undoLastManualMarker();
             } else {
@@ -4145,7 +4339,7 @@ int main(int argc, char** argv) {
                 }
             } else if (gUi.mode == InstrumentMode::Synth) setPage(ScreenPage::Synth, "SYNTH main edit.");
             else if (gUi.mode == InstrumentMode::Drum) setPage(ScreenPage::Drum, "DRUM pad edit.");
-            else if (gUi.mode == InstrumentMode::Mixer) setPage(ScreenPage::Mixer, "MIXER level view.");
+            else if (gUi.mode == InstrumentMode::Mixer) cycleMixerStripView();
             else setPage(ScreenPage::Edit, "Sample trim / chop edit.");
         }
         if (buttonPressed(topButtons[5])) {
@@ -4153,6 +4347,8 @@ int main(int argc, char** argv) {
                 cycleCountIn();
             else if (gUi.mode == InstrumentMode::Sampler || gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Global, gUi.mode == InstrumentMode::Synth ? "SYNTH global / voice mode." : "Global sampler settings placeholder.");
+            else if (gUi.mode == InstrumentMode::Mixer)
+                openMixerMasterFx();
             else
                 gUi.status = std::string(modeLabel(gUi.mode)) + ": global options reserved.";
         }
@@ -4269,8 +4465,12 @@ int main(int argc, char** argv) {
             else selectNorm = static_cast<float>(gUi.synthSelectedOperator) / 5.0f;
         } else if (gUi.mode == InstrumentMode::Drum)
             selectNorm = static_cast<float>(gDrums.selectedPad) / static_cast<float>(kDrumPadCount - 1);
-        else if (gUi.mode == InstrumentMode::Mixer)
-            selectNorm = std::clamp(gDrums.sampler.globalGain() / 2.0f, 0.0f, 1.0f);
+        else if (gUi.mode == InstrumentMode::Mixer) {
+            if (gUi.mixerView == MixerView::MasterFx)
+                selectNorm = std::clamp((gMixerFx.duckReleaseMs() - 40.0f) / 1160.0f, 0.0f, 1.0f);
+            else
+                selectNorm = mixerViewNormalised(4);
+        }
         else
             selectNorm = gUi.editStage == EditStage::Chop ? 1.0f : 0.0f;
         drawKnob(selectC, leftKnobR, "SELECT", selectNorm);
@@ -4436,14 +4636,26 @@ int main(int argc, char** argv) {
             k4Label = "K4 END";
             k4Highlighted = true;
         } else if (gUi.mode == InstrumentMode::Mixer) {
-            n1 = std::clamp(mixerChannelGain(0) / 2.0f, 0.0f, 1.0f);
-            n2 = std::clamp(mixerChannelGain(1) / 2.0f, 0.0f, 1.0f);
-            n3 = std::clamp(mixerChannelGain(2) / 2.0f, 0.0f, 1.0f);
-            n4 = std::clamp(mixerChannelGain(3) / 1.5f, 0.0f, 1.0f);
-            k1Label = "K1 SAMPLE A";
-            k2Label = "K2 SAMPLE B";
-            k3Label = "K3 SAMPLE C";
-            k4Label = "K4 FM";
+            if (gUi.mixerView == MixerView::MasterFx) {
+                n1 = static_cast<float>(static_cast<int>(gMixerFx.delayMode())) /
+                     static_cast<float>(std::max(1, static_cast<int>(fm1::DelayMode::Count) - 1));
+                n2 = gMixerFx.delayFeedback() / 0.88f;
+                n3 = gMixerFx.lofiCharacter();
+                n4 = gMixerFx.masterCompressor();
+                k1Label = "K1 DELAY";
+                k2Label = "K2 FEEDBACK";
+                k3Label = "K3 LOFI";
+                k4Label = "K4 M.COMP";
+            } else {
+                n1 = mixerViewNormalised(0);
+                n2 = mixerViewNormalised(1);
+                n3 = mixerViewNormalised(2);
+                n4 = mixerViewNormalised(3);
+                k1Label = "K1 A";
+                k2Label = "K2 B";
+                k3Label = "K3 C";
+                k4Label = "K4 FM";
+            }
             k4Highlighted = true;
         } else if (gUi.mode == InstrumentMode::Sampler) {
             if (!at.sample.empty()) {
@@ -4484,14 +4696,17 @@ int main(int argc, char** argv) {
                                   (gUi.page == ScreenPage::Arp && gSynthPerf.config.chordType() == fm1::ChordType::User))
                                : (gUi.mode == InstrumentMode::Sampler ? at.linkChops
                                   : (gUi.mode == InstrumentMode::Drum ? true : false))));
-        drawButton(topButtons[0], "FX", gUi.page == ScreenPage::Fx);
+        drawButton(topButtons[0], "FX", gUi.page == ScreenPage::Fx || (gUi.mode == InstrumentMode::Mixer && (gUi.mixerView == MixerView::DelaySend || gUi.mixerView == MixerView::LofiSend)));
         drawButton(topButtons[1], "SEL", selLit);
         drawButton(topButtons[2], "ENV", gUi.page == ScreenPage::Env);
         drawButton(topButtons[3], "LFO", gUi.page == ScreenPage::Lfo);
         drawButton(topButtons[4], "EDIT", gUi.page == ScreenPage::Edit || gUi.page == ScreenPage::Synth ||
-                   gUi.page == ScreenPage::Drum || gUi.page == ScreenPage::Mixer ||
+                   gUi.page == ScreenPage::Drum ||
+                   (gUi.mode == InstrumentMode::Mixer && (gUi.mixerView == MixerView::Filter ||
+                    gUi.mixerView == MixerView::Compressor || gUi.mixerView == MixerView::Duck)) ||
                    (gUi.page == ScreenPage::Seq && activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit));
         drawButton(topButtons[5], "GLO", gUi.page == ScreenPage::Global ||
+                   (gUi.mode == InstrumentMode::Mixer && gUi.mixerView == MixerView::MasterFx) ||
                    (gUi.page == ScreenPage::Seq &&
                     gSeq.workflow.countInBars() != fm1::CountInBars::Off));
         drawButton(bottomButtons[0], "HOME", gUi.page == ScreenPage::Home);
@@ -4521,7 +4736,7 @@ int main(int argc, char** argv) {
         else if (gUi.mode == InstrumentMode::Drum)
             footer = "DRUM: 16 ONE-SHOTS  SELECT=PAD K1=LEVEL K2=TUNE K3=START K4=END  SEQ=PATTERN";
         else if (gUi.mode == InstrumentMode::Mixer)
-            footer = "MIXER: K1=A K2=B K3=C K4=FM SELECT=DRUM MASTER=MASTER  FX SENDS RESERVED";
+            footer = "MIXER: EDIT=FILTER/COMP/DUCK  FX=DELAY/LOFI SENDS  GLO=FX MASTER";
         else
             footer = "SELECT=TRIM/CHOP  PRESETS=8/16/24/MAN  OCT-=LINK  OCT+=MONO/POLY  MAN+REC: SEL=UNDO";
         DrawText(footer, static_cast<int>(device.x + 565.0f * scale), static_cast<int>(device.y + 708.0f * scale),

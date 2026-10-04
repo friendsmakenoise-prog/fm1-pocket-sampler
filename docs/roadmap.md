@@ -89,14 +89,16 @@
 - [x] shared 1–4-bar DR pattern duration + per-pad APPLY Q
 - [x] hi-hat choke-group support in portable sampler slices
 - [x] reserve per-channel FX send state for future shared effects
-- [ ] mixer FX-send control surface + shared effect DSP
+- [x] mixer FX-send control surface + shared delay / lo-fi DSP
+- [x] per-track filter / compressor / kick-triggered duck + master compressor
+- [x] keep FX3 reserved for hardware-budget-driven expansion
 - [ ] replace local prototype drum audio with cleared/licence-free factory hits
 - [ ] project save/load now that the expanded session structure is settled
 
 ## Phase 3 — resampling and character
 
 - [ ] internal resampling/bounce
-- [ ] compact filter / drive / delay toolkit
+- [x] compact filter / compression / delay / lo-fi toolkit (desktop mixer integration)
 - [ ] character sample-rate modes
 - [ ] hardware-oriented compressed sample-bank format
 - [ ] desktop export/transfer tool for that format

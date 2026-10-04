@@ -76,3 +76,8 @@ Expands the locked v0.5.4 workflow into a five-lane groovebox. HOME becomes a fo
 ## v0.6.1 — Poly Drum Sequencer ⭐
 
 Corrects the v0.6.0 DR lane from one-hit-per-step sequencing to a proper drum-machine model. DR remains one top-level instrument, but internally each of its 16 pads owns an independent fixed-capacity trigger lane. Pad lanes share the same 1–4-bar pattern duration and global 96-PPQN transport while keeping their own grid and swing, so kick, hat, shaker and snare can stack on the same tick or run at different subdivisions. REC/OVR/WAIT, count-in and QNTZ/FREE/CURR stay global workflow concepts; APPLY Q on DR operates on the selected pad lane.
+
+
+## v0.6.2 — Mixer FX + Dynamics ⭐
+
+Promotes MIXER from level balancing into the shared sound-shaping hub. A/B/C/FM/DR gain lightweight filter, compressor and kick-triggered duck macros plus shared FX1 delay and FX2 lo-fi sends. A master compressor sits after shared returns. Dedicated reverb is intentionally omitted in favour of ROOM/SLAP/tempo-delay modes and lower RAM pressure. FX3 remains reserved for a later hardware-budget decision rather than being filled for feature-count reasons.

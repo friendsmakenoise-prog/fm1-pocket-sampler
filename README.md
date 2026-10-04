@@ -22,20 +22,20 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.6.1 — Poly Drum Sequencer
+## Current milestone: v0.6.2 — Mixer FX + Dynamics
 
-v0.6.1 keeps the v0.6.0 Drum + Mixer structure but fixes DR sequencing at the architectural level:
+v0.6.2 keeps the v0.6.1 poly Drum architecture and turns MIXER into the shared sound-shaping hub:
 
-- **DR is polyphonic in time:** all 16 pads have independent trigger-event lanes, so kick + hat + shaker can occupy the same clock tick
-- every drum pad has its own **grid** (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and its own 50–75% swing setting
-- all 16 pad lanes still share the DR pattern length, BPM, transport, REC / OVR / WAIT, count-in, mute and click
-- DR pattern length is expressed as **1–4 bars**; changing a pad's subdivision changes how many editable steps that pad has inside those bars
-- QNTZ/FREE/CURR recording writes into the pad actually played, so simultaneous live hits never replace one another
-- APPLY Q on DR quantizes only the currently selected pad lane to that pad's own grid/swing
-- the DR sequencer screen follows the selected pad and pages through its steps 16 cells at a time
-- HOME/MIXER, the prototype kit, choke groups and the locked v0.5 sampler/FM workflows are otherwise unchanged
+- per-track **FILTER** macro for A/B/C/FM/DR: left = low-pass, centre = open, right = high-pass
+- per-track **COMP** macro plus an independent **master compressor**
+- per-track **DUCK** depth driven directly by Drum Pad 01 (kick) trigger events; release is globally adjustable
+- **FX1 DELAY** shared send with ROOM / SLAP / tempo divisions and feedback
+- **FX2 LOFI** shared parallel bit-depth/sample-rate reduction send
+- **FX3** remains deliberately reserved for a later hardware-budget decision
+- zero send amounts bypass the corresponding shared processor; no dedicated reverb is carried in the target design
+- the click remains outside the music FX/master-compressor path so recording guidance stays predictable
 
-The supplied prototype drum WAVs are for **local development only**. They are included in local test packages but ignored by Git so they cannot be accidentally committed to the public repository. Replace them with cleared/licence-free factory hits before any public firmware distribution.
+The supplied prototype drum WAVs remain **local development only**. They are included in local test packages but ignored by Git so they cannot be accidentally committed to the public repository. Replace them with cleared/licence-free factory hits before any public firmware distribution.
 
 **Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
 
@@ -80,10 +80,12 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 ## Mixer quick start
 
 1. Press **HOME**, choose **MIXER**, then press **SEL**.
-2. **K1 / K2 / K3 / K4** control Sample A / B / C / FM level.
-3. Turn **SELECT** for DRUM level.
-4. The physical **MASTER** remains the overall output control.
-5. The mixer shows all five channel levels at once. Two future FX-send values are reserved per channel internally, but effect routing is intentionally not exposed in v0.6.0.
+2. On every five-channel mixer layer, **K1 / K2 / K3 / K4 / SELECT** address A / B / C / FM / DR respectively.
+3. **EDIT** cycles `LEVEL → FILTER → COMP → DUCK → LEVEL`. FILTER is bipolar: left = LP, centre = OPEN, right = HP.
+4. **FX** cycles `FX1 DELAY SEND → FX2 LOFI SEND → LEVEL`. A send at zero bypasses that processor when no tail remains.
+5. **GLO** opens FX MASTER: K1 delay mode, K2 delay feedback, K3 lo-fi character, K4 master compression, SELECT duck release.
+6. DUCK is triggered directly by **Drum Pad 01 / kick** and can be applied independently to A/B/C/FM/DR.
+7. The physical **MASTER** remains final output level. FX3 is reserved rather than consuming CPU/RAM simply because a third slot exists.
 
 ## Sequencer quick start
 
