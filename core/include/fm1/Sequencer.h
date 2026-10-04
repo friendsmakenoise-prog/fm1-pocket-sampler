@@ -74,7 +74,7 @@ private:
 
 class Sequencer {
 public:
-    static constexpr std::size_t kTrackCount = 3;
+    static constexpr std::size_t kTrackCount = 4;
     static constexpr float kMinBpm = 40.0f;
     static constexpr float kMaxBpm = 240.0f;
     static constexpr std::uint32_t kPpqn = 96;

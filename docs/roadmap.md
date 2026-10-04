@@ -51,8 +51,21 @@
 - [x] global PLAY/STOP transport across pages
 - [x] per-step velocity
 - [x] per-track mute
-- [ ] FM synth sequence track
+- [x] FM synth sequence track (v0.5 desktop integration)
 - [ ] pattern chain / song mode
+
+## Phase 2.5 — FM synth integration
+
+- [x] HOME split between SAMPLER and SYNTH
+- [x] procedural graffiti / futurist-80s visual identities
+- [x] playable 6-op / 32-algorithm / 12-voice desktop FM preview core
+- [x] operator / envelope / LFO editing surfaces
+- [x] fourth sequencer lane for FM notes
+- [ ] source-level fixed-point/msfa engine integration for hardware target
+- [ ] DX7 128-byte voice pack/unpack fidelity
+- [ ] DX7 SysEx bank import/export
+- [ ] pitch bend / mod wheel / sustain integration
+- [ ] explicit sequencer note gate length
 
 ## Phase 3 — resampling and character
 

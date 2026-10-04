@@ -37,7 +37,39 @@ The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition funct
 
 With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbouring chops.
 
-## SEQ page — v0.4.2
+## HOME + SYNTH — v0.5.0
+
+### HOME
+
+| FM-1 control | Function |
+|---|---|
+| SELECT | Highlight SAMPLER / SYNTH |
+| SEL | Enter highlighted personality |
+| HOME | Return to the two-way HOME menu |
+| PLAY/STOP | Global transport remains available |
+
+### SYNTH main page
+
+| FM-1 control | Synth function |
+|---|---|
+| PRESETS | Starter FM patch |
+| ALGORITHM | Algorithm 1–32 |
+| SELECT | Select OP1–OP6 |
+| SEL | Advance OP1–OP6 |
+| K1 | Selected operator level |
+| K2 | Selected operator coarse ratio |
+| K3 | Selected operator fine ratio |
+| K4 | Selected operator detune |
+| OCT- / OCT+ | Synth octave down/up |
+| ENV | Selected-operator four-stage envelope |
+| LFO | LFO rate/depth, feedback, synth level |
+| GLO | Synth global / voice mode; SEL toggles MONO/POLY |
+| SEQ | Shared sequencer, dedicated FM lane |
+| PLAY/STOP | Global transport / panic |
+
+The v0.5 desktop synth is a playable DX7-style integration core, not yet a bit-exact copy of the stock fixed-point FM-1 engine.
+
+## SEQ page — v0.5.0
 
 | FM-1 control | Sequencer function |
 |---|---|
@@ -54,10 +86,10 @@ With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbou
 | FX | APPLY Q to active track (SEQ context) |
 | ARP | Click on/off (SEQ context) |
 | SEL | Clear selected step |
-| final 3 keys | Select sequence track A/B/C |
-| first 24 keys | Place/audition chop; during REC+PLAY, record chop |
+| final 3 keys | SAMPLER mode: select A/B/C; SYNTH mode uses the FM lane automatically |
+| first 24 keys | Place/audition chop or FM note; during REC+PLAY, record the active lane |
 
-All sampler tracks share one **96 PPQN** clock, BPM, global PLAY/STOP and click, but each track keeps its own 1–64-step length, grid resolution and swing. Quantized events follow that track's current swing grid dynamically. FREE events retain both their signed display offset and their raw captured 96-PPQN tick until APPLY Q is used; changing the track grid first does not move the raw performance. APPLY Q then moves them to the nearest grid point for that track and clears the old unquantized timing.
+A/B/C/FM share one **96 PPQN** clock, BPM, global PLAY/STOP and click, but each track keeps its own 1–64-step length, grid resolution and swing. Quantized events follow that track's current swing grid dynamically. FREE events retain both their signed display offset and their raw captured 96-PPQN tick until APPLY Q is used; changing the track grid first does not move the raw performance. APPLY Q then moves them to the nearest grid point for that track and clears the old unquantized timing.
 
 The click is synthesized procedurally at quarter-note intervals, with a stronger beat-1 accent every four quarter notes.
 
@@ -95,4 +127,4 @@ PLAY/STOP is no longer context-sensitive. From any page, PLAY starts the shared 
 
 ## v0.4.2 Per-track grid + swing
 
-A/B/C no longer share one quantize grid. PRESETS and ALGORITHM on the SEQ page edit only the currently selected sequence track. BPM, click and PLAY/STOP remain global. This allows combinations such as A=1/16 drums, B=1/8T chops and C=1/32 hi-hats without one track changing the timing basis of the others. APPLY Q and live QNTZ always reference the active track's own grid and swing.
+A/B/C/FM no longer share one quantize grid. PRESETS and ALGORITHM on the SEQ page edit only the currently selected sequence track. BPM, click and PLAY/STOP remain global. This allows combinations such as A=1/16 drums, B=1/8T chops and C=1/32 hi-hats without one track changing the timing basis of the others. APPLY Q and live QNTZ always reference the active track's own grid and swing.

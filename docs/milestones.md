@@ -43,3 +43,8 @@ Makes PLAY/STOP hardware-wide instead of page-dependent. PLAY always starts the 
 ## v0.4.2 — Per-Track Groove Grids
 
 Moves grid resolution and swing from global sequencer state into each A/B/C sequence track while keeping BPM, 96-PPQN transport, click and PLAY/STOP global. Live QNTZ and APPLY Q now use the active track's own groove definition. FREE-recorded events also retain their raw transport tick so changing grid/swing before APPLY Q does not silently reinterpret the performance.
+
+
+## v0.5.0 — Dual-Personality Groovebox
+
+HOME becomes the structural split between SAMPLER and SYNTH while preserving one shared transport/sequencer underneath. The first playable FM layer adds a dedicated fourth sequence lane, six-operator/32-algorithm synth editing and deliberately contrasting graffiti vs futurist-80s visual identities. This milestone validates the combined-instrument workflow; bit-exact stock-FM engine fidelity remains a later hardware/source-integration task.

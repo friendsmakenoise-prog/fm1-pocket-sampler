@@ -13,44 +13,60 @@ Treat the FM-1 like a tiny late-1990s sampler that happens to contain an FM synt
 - **LINK CHOPS on by default** for contiguous break slicing, with optional FREE boundaries
 - per-track mono/poly playback
 - three simultaneous sampler sequence tracks with independent pattern lengths
-- FM synthesis retained as an additional sound source for the later sequencer
+- a fourth **FM synth sequencer lane** sharing the same clock/transport
 - resampling/destructive workflows planned to make the tight hardware budget part of the instrument
 
 The Akai MPC-style chop workflow is a reference point, but the interface is being redesigned around the controls actually available on the FM-1.
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.4.2 — Per-Track Groove Grids
+## Current milestone: v0.5.0 — Dual-Personality Groovebox
 
-The desktop sandbox now includes:
+The desktop sandbox now includes everything from v0.4.2 plus the first integrated FM-synth personality:
 
-- orange FM-1-inspired front-panel skin and B-Boy Edition startup reveal
-- WAV / MP3 / FLAC / OGG desktop import
+- a real **HOME** page with two instrument areas: **SAMPLER** and **SYNTH**
+- graffiti-styled SAMPLER identity and procedural neon/futurist-80s SYNTH identity
+- shared BPM / 96 PPQN / click / global PLAY-STOP across both personalities
 - three sample tracks selected by the final three physical keys
-- master START / END / TUNE / TRACK LEVEL before chopping
-- PRE / GATE / 1SHOT / LOOP / TAIL trim audition
-- 8 / 16 / 24 / MANUAL chop modes
-- shared-boundary LINK CHOPS editing, default **ON**
-- optional FREE independent chop boundaries
-- sequential manual punch chopping with undo, live playhead/boundary feedback, rehearsal from any existing chop, per-slice tune/level and per-track MONO/POLY
-- **three simultaneous A/B/C sequencer tracks**
-- independent **1–64 step** length for each sequence track
-- per-step chop and velocity editing
-- live record / overdub with **QNTZ / FREE / CURR** timing modes
-- destructive post-record **APPLY Q** that moves FREE events to the nearest current swung grid and clears the old timing
-- independent per-track **1/8 / 1/16 / 1/32 / 1/8T / 1/16T** sequence grids on a shared **96 PPQN** transport
-- independent per-track **50–75% swing** on straight grids
-- procedural quarter-note click track with bar accent
-- **global PLAY/STOP transport from every page**, with STOP silencing sequencer voices and active auditions
-- per-track sequencer mute
-- 40–240 BPM global sequencer tempo
+- a fourth **FM** sequencer lane available whenever SYNTH is the active personality
+- playable 6-operator FM preview engine with **32 DX7/msfa routing topologies**, **12 voices**, feedback, LFO and four-stage operator envelopes
+- eight starter FM patches for testing the workflow
+- operator selection and level / coarse / fine / detune editing
+- operator envelope rate/level editing through ENV
+- LFO rate/depth, feedback and synth output level editing through LFO
+- synth octave shifting from the physical OCT buttons
+- synth MONO/POLY voice mode from the GLO page
+- per-track sequencer length, grid, swing, velocity, live record and APPLY Q still work independently for A/B/C/FM
+- all established sampler trim/chop/manual-chop functionality remains intact
+
+**Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
+
+### HOME / instrument split
+
+HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes which editing surface the controls address; the transport and sequencer keep running underneath.
+
+- turn **SELECT** to choose SAMPLER / SYNTH
+- press **SEL** (or Enter in the desktop build) to enter the highlighted personality
+- **HOME** always returns to the two-way menu
+- **PLAY/STOP** remains global even while HOME is open
+
+### SYNTH quick start
+
+1. Press **HOME**, choose **SYNTH**, then press **SEL**.
+2. Play the keybed immediately; QWERTY uses the same 24-key F-based map as the sampler.
+3. Turn **PRESETS** to audition the starter FM patches.
+4. Turn **ALGORITHM** to move through the 32 FM algorithms.
+5. Use **SELECT** (or SEL) to choose OP1–OP6. K1–K4 edit operator level / coarse / fine / detune.
+6. Press **ENV** for four-stage operator envelope editing; press **LFO** for LFO / feedback / synth level.
+7. **OCT- / OCT+** shift the synth keybed by octave outside SEQ.
+8. Press **SEQ** while in SYNTH to edit/record the dedicated FM lane. The same grid, swing, FREE/QNTZ/CURR and APPLY-Q workflow is used.
 
 ## Sequencer quick start
 
 1. Load/chop samples on A, B and/or C as normal.
 2. Press **SEQ**.
-3. Select A/B/C with the final three keys.
-4. Select A/B/C, then use **PRESETS** to choose that track's grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for that track's swing.
+3. In SAMPLER, select A/B/C with the final three keys. In SYNTH, the sequencer automatically edits the dedicated FM lane.
+4. Use **PRESETS** to choose the active lane's grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for that track's swing.
 5. Use **K1** for sequence length and **K2** to choose a step. Press a chop key to place it precisely.
 6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then arm **REC** and press **PLAY/STOP**.
 7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
@@ -72,7 +88,7 @@ Sequencer controls:
 - **PLAY/STOP** — global transport from every page; STOP also silences active audition/sample voices
 - **REC** — live record / overdub arm
 
-The three track lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
+A/B/C/FM lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
 
 **v0.4.1 transport rule:** PLAY/STOP means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
 
@@ -110,6 +126,20 @@ Manual capture remains sequential for new boundaries, while existing chops doubl
 Desktop QWERTY mapping follows the displayed F-based bed:
 
 `Z S X D C F V B H N J M | Q 2 W 3 E 4 R T 6 Y 7 U`
+
+## Synth control map
+
+- **HOME** — choose SAMPLER / SYNTH
+- **PRESETS** — starter FM patch selection
+- **ALGORITHM** — FM algorithm 1–32
+- **SELECT / SEL** — select OP1–OP6 on the main synth page
+- **K1 / K2 / K3 / K4** — operator LEVEL / COARSE / FINE / DETUNE
+- **ENV** — operator envelope page; SELECT chooses stage, K1 rate, K2 level, K3 operator, K4 synth level
+- **LFO** — K1 rate, K2 depth, K3 feedback, K4 synth level
+- **GLO** — synth voice/global page; SEL toggles MONO/POLY
+- **OCT- / OCT+** — synth octave range outside SEQ
+- **SEQ** — enter the shared sequencer on the dedicated FM lane
+- **PLAY/STOP** — same global transport as the sampler
 
 ## macOS quick start
 

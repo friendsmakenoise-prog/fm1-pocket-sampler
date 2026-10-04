@@ -20,12 +20,13 @@ Current modules:
 - `SampleBuffer` — convenient decoded sample abstraction for the host
 - `Sampler` — slice playback, interpolation, voices, mono/poly and additive mixing
 - `Slice` — per-chop start/end/gain/tune/playback metadata
-- `Sequencer` / `SequenceTrack` — compact 64-step A/B/C event grids, per-track length/mute and BPM timing math
+- `Sequencer` / `SequenceTrack` — compact 64-step A/B/C/FM event grids, per-track length/grid/swing/mute and shared BPM timing math
+- `FmSynth` — v0.5 portable 6-operator FM integration core used to establish the synth UI/audio/sequencer architecture
 
 Planned portable modules:
 
 - `ChopMap` / sampler-track state — shared boundaries, master trim and track metadata
-- sequencer swing / microtiming / FM-track event types
+- explicit FM gate/note-off event metadata and richer microtiming
 - `Mixer` — track levels/pan/mutes and resampling bus
 - `Filter` / `Envelope`
 - compact hardware sample decoder (candidate: block IMA ADPCM)
@@ -71,7 +72,7 @@ Firmware target direction:
 - small shared sample-voice pool across A/B/C
 - fixed-point/integer hot paths where useful
 - no dependency on desktop audio codec libraries
-- preserve the FM synth as a fourth sound source where CPU/RAM permit
+- preserve the FM synth as a fourth sound source; replace/validate the v0.5 desktop preview core against the stock fixed-point/msfa lineage on hardware
 
 See `memory-budget.md` for the resource guardrails.
 
@@ -79,3 +80,9 @@ See `memory-budget.md` for the resource guardrails.
 ### Global track pitch
 
 The portable sampler core carries a per-engine `globalSemitones` value. SAMPLE A/B/C each own one Sampler instance, so master tuning stays independent per sample track. Rendering combines `globalSemitones + slice.semitones` before calculating the playback increment. MASTER TRIM preview uses the same pitch ratio, keeping audition and chopped playback consistent.
+
+### v0.5 instrument personalities
+
+HOME separates **SAMPLER** and **SYNTH** at the UI layer only. Audio timing remains one system: shared 96-PPQN clock, BPM, click and PLAY/STOP. A/B/C sample tracks and the FM lane keep independent pattern length/grid/swing state. This means adding the synth does not fork the application into two unrelated modes.
+
+The v0.5 desktop `FmSynth` is deliberately an integration core rather than a claim of bit-exact stock emulation. It uses the established six-operator/32-algorithm model and msfa routing topology so the UI, mixer and sequencer can be exercised now. The eventual FM-1 target should use/validate the source-level fixed-point lineage and actual hardware resource measurements before flashing.

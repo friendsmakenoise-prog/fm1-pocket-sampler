@@ -11,6 +11,7 @@ int main() {
     assert(seq.grid(0) == fm1::GridResolution::Sixteenth);
     assert(seq.grid(1) == fm1::GridResolution::Sixteenth);
     assert(seq.grid(2) == fm1::GridResolution::Sixteenth);
+    assert(seq.grid(3) == fm1::GridResolution::Sixteenth);
     assert(seq.ticksPerStep(0) == 24);
     assert(fm1::Sequencer::kPpqn == 96);
 
@@ -20,6 +21,7 @@ int main() {
     assert(seq.track(0).length() == 7);
     assert(seq.track(1).length() == 12);
     assert(seq.track(2).length() == 64);
+    assert(seq.track(3).length() == 16);
 
     seq.track(0).setEvent(3, 11, 96);
     const auto& event = seq.track(0).event(3);
@@ -38,6 +40,15 @@ int main() {
     const double expectedTick = 44100.0 * 60.0 / (120.0 * 96.0);
     assert(std::abs(seq.framesPerTick(44100) - expectedTick) < 0.001);
     assert(std::abs(seq.framesPerStep(44100, 0) - expectedTick * 24.0) < 0.001);
+
+    // v0.5.0: fourth sequencer lane is reserved for the FM synth.
+    seq.track(3).setLength(16);
+    seq.setGrid(3, fm1::GridResolution::Sixteenth);
+    seq.setSwing(3, 57.0f);
+    seq.track(3).setEvent(0, 12, 105);
+    assert(seq.track(3).event(0).active);
+    assert(seq.track(3).event(0).sliceIndex == 12);
+    assert(std::abs(seq.swing(3) - 57.0f) < 0.001f);
 
     // v0.4.2: grid is track-local. Changing C for hi-hats must not touch A/B.
     seq.setGrid(0, fm1::GridResolution::Eighth);
