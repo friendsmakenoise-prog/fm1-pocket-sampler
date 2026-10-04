@@ -48,3 +48,8 @@ Moves grid resolution and swing from global sequencer state into each A/B/C sequ
 ## v0.5.0 — Dual-Personality Groovebox
 
 HOME becomes the structural split between SAMPLER and SYNTH while preserving one shared transport/sequencer underneath. The first playable FM layer adds a dedicated fourth sequence lane, six-operator/32-algorithm synth editing and deliberately contrasting graffiti vs futurist-80s visual identities. This milestone validates the combined-instrument workflow; bit-exact stock-FM engine fidelity remains a later hardware/source-integration task.
+
+
+## v0.5.1 — Synth Performance + Poly Sequencing
+
+Turns the former ARP placeholder into the synth performance area: POLY, one-finger CHORD and clocked ARP modes, user-chord capture, multiple arp patterns/rates and gate. The FM sequencer lane now stores up to six actual MIDI pitches per event, allowing recorded chord progressions while keeping A/B/C sampler event semantics untouched. Chord events remain one timing object for FREE/QNTZ/APPLY-Q so their internal voicing cannot be pulled apart by quantization.

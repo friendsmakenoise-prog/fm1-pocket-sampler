@@ -16,9 +16,14 @@ enum class GridResolution : std::uint8_t {
 };
 
 struct StepEvent {
+    static constexpr std::size_t kMaxPolyNotes = 6;
+
     bool active = false;
     std::uint8_t sliceIndex = 0;
     std::uint8_t velocity = 127;
+    std::array<std::uint8_t, kMaxPolyNotes> notes{};
+    std::uint8_t noteCount = 0;
+    std::uint8_t gatePercent = 75;
     // FREE-recorded events retain both a display-friendly signed offset and
     // the raw transport tick captured at performance time. The raw tick means
     // changing this track's grid later does not move the performance before
@@ -47,6 +52,11 @@ public:
     void setEvent(std::size_t step, std::size_t sliceIndex, std::uint8_t velocity = 127,
                   std::int16_t timingTicks = 0, bool freeTiming = false,
                   std::uint16_t rawTick = 0) noexcept;
+    void setPolyEvent(std::size_t step,
+                      const std::array<std::uint8_t, StepEvent::kMaxPolyNotes>& notes,
+                      std::size_t noteCount, std::uint8_t velocity = 127,
+                      std::uint8_t gatePercent = 75, std::int16_t timingTicks = 0,
+                      bool freeTiming = false, std::uint16_t rawTick = 0) noexcept;
     void clearEvent(std::size_t step) noexcept;
     void clearAll() noexcept;
     [[nodiscard]] const StepEvent& event(std::size_t step) const noexcept;

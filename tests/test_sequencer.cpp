@@ -48,7 +48,33 @@ int main() {
     seq.track(3).setEvent(0, 12, 105);
     assert(seq.track(3).event(0).active);
     assert(seq.track(3).event(0).sliceIndex == 12);
+    assert(seq.track(3).event(0).noteCount == 0);
     assert(std::abs(seq.swing(3) - 57.0f) < 0.001f);
+
+    // v0.5.1: the FM lane can carry a compact chord event without changing
+    // the sampler lanes' one-chop-per-step representation.
+    std::array<std::uint8_t, fm1::StepEvent::kMaxPolyNotes> chord{60, 63, 67, 70, 0, 0};
+    seq.track(3).setPolyEvent(4, chord, 4, 112, 68, 5, true, 101);
+    const auto& chordEvent = seq.track(3).event(4);
+    assert(chordEvent.active);
+    assert(chordEvent.noteCount == 4);
+    assert(chordEvent.notes[0] == 60 && chordEvent.notes[3] == 70);
+    assert(chordEvent.gatePercent == 68);
+    assert(chordEvent.freeTiming && chordEvent.rawTick == 101);
+
+    const auto fmQuantized = seq.quantizeTrack(3);
+    assert(fmQuantized.activeAfter >= 1);
+    bool foundChord = false;
+    for (std::size_t i = 0; i < seq.track(3).length(); ++i) {
+        const auto& e = seq.track(3).event(i);
+        if (e.active && e.noteCount == 4) {
+            foundChord = true;
+            assert(e.notes[0] == 60 && e.notes[3] == 70);
+            assert(e.gatePercent == 68);
+            assert(!e.freeTiming);
+        }
+    }
+    assert(foundChord);
 
     // v0.4.2: grid is track-local. Changing C for hi-hats must not touch A/B.
     seq.setGrid(0, fm1::GridResolution::Eighth);

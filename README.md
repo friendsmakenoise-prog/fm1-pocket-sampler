@@ -20,24 +20,22 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.5.0 — Dual-Personality Groovebox
+## Current milestone: v0.5.1 — Synth Performance + Poly Sequencing
 
-The desktop sandbox now includes everything from v0.4.2 plus the first integrated FM-synth personality:
+The desktop sandbox now includes everything from v0.5.0 plus the first synth-performance layer:
 
-- a real **HOME** page with two instrument areas: **SAMPLER** and **SYNTH**
-- graffiti-styled SAMPLER identity and procedural neon/futurist-80s SYNTH identity
-- shared BPM / 96 PPQN / click / global PLAY-STOP across both personalities
-- three sample tracks selected by the final three physical keys
-- a fourth **FM** sequencer lane available whenever SYNTH is the active personality
-- playable 6-operator FM preview engine with **32 DX7/msfa routing topologies**, **12 voices**, feedback, LFO and four-stage operator envelopes
-- eight starter FM patches for testing the workflow
-- operator selection and level / coarse / fine / detune editing
-- operator envelope rate/level editing through ENV
-- LFO rate/depth, feedback and synth output level editing through LFO
-- synth octave shifting from the physical OCT buttons
-- synth MONO/POLY voice mode from the GLO page
-- per-track sequencer length, grid, swing, velocity, live record and APPLY Q still work independently for A/B/C/FM
-- all established sampler trim/chop/manual-chop functionality remains intact
+- **POLY / CHORD / ARP** synth performance modes from the ARP page
+- chord shapes: SINGLE / MAJOR / MINOR / 7 / MAJ7 / MIN7 / SUS2 / SUS4 / OCT / USER
+- USER chord capture: in POLY mode hold 2–6 notes and press **SEL**
+- ARP patterns UP / DOWN / UPDN / RND with 1/8, 1/16, 1/32 and triplet rates
+- ARP gate 10–100%, driven from the same global BPM / 96-PPQN clock
+- one-finger chord arpeggiation: ARP expands the selected chord shape before stepping through it
+- the FM sequencer lane is now **polyphonic: up to 6 notes per event**
+- CHORD recording stores the actual pitches, so later chord-mode changes do not alter recorded sequences
+- POLY overdub merges notes landing on the same FM step into one chord event
+- FM sequence events store gate as well as velocity/timing; APPLY Q moves whole chord events together
+- A/B/C sampler sequence events remain the original one-chop-per-step format
+- the v0.5 HOME split, sampler workflow, global transport and per-track groove grids remain unchanged
 
 **Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
 
@@ -60,6 +58,15 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 6. Press **ENV** for four-stage operator envelope editing; press **LFO** for LFO / feedback / synth level.
 7. **OCT- / OCT+** shift the synth keybed by octave outside SEQ.
 8. Press **SEQ** while in SYNTH to edit/record the dedicated FM lane. The same grid, swing, FREE/QNTZ/CURR and APPLY-Q workflow is used.
+
+## Synth performance quick start
+
+1. Enter **SYNTH**, then press **ARP** to open the PERFORMANCE page.
+2. **K1** chooses `POLY`, `CHORD` or `ARP`.
+3. **K2** chooses the chord shape. `SINGLE` gives a normal held-note arp; choosing a chord gives one-finger chord/arp behaviour.
+4. In `POLY`, hold 2–6 notes and press **SEL** to capture a USER chord shape.
+5. **SELECT** chooses arp pattern (`UP`, `DOWN`, `UPDN`, `RND`), **K3** chooses arp rate and **K4** controls gate.
+6. Press **SEQ** from SYNTH to edit the FM lane. In POLY, repeated keys on the selected step build/toggle a chord; CHORD mode writes the expanded chord as actual MIDI notes.
 
 ## Sequencer quick start
 
@@ -140,6 +147,18 @@ Desktop QWERTY mapping follows the displayed F-based bed:
 - **OCT- / OCT+** — synth octave range outside SEQ
 - **SEQ** — enter the shared sequencer on the dedicated FM lane
 - **PLAY/STOP** — same global transport as the sampler
+
+
+### v0.5.1 synth performance controls
+
+- **ARP** — opens SYNTH PERFORMANCE outside SEQ; remains CLICK on/off inside SEQ
+- **K1** — POLY / CHORD / ARP
+- **K2** — chord shape
+- **K3** — arp rate
+- **K4** — gate
+- **SELECT** — arp pattern
+- **SEL** — capture USER chord from 2–6 currently held notes
+- FM sequence steps can hold up to **6 notes**; quantize treats the chord as one timed event
 
 ## macOS quick start
 

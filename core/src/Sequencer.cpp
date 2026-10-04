@@ -26,12 +26,38 @@ void SequenceTrack::setEvent(std::size_t step, std::size_t sliceIndex, std::uint
                              std::int16_t timingTicks, bool freeTiming,
                              std::uint16_t rawTick) noexcept {
     if (step >= kMaxSteps || sliceIndex >= 24) return;
-    events_[step].active = true;
-    events_[step].sliceIndex = static_cast<std::uint8_t>(sliceIndex);
-    events_[step].velocity = std::clamp<std::uint8_t>(velocity, 1, 127);
-    events_[step].timingTicks = timingTicks;
-    events_[step].rawTick = freeTiming ? rawTick : 0;
-    events_[step].freeTiming = freeTiming;
+    auto& event = events_[step];
+    event = StepEvent{};
+    event.active = true;
+    event.sliceIndex = static_cast<std::uint8_t>(sliceIndex);
+    event.velocity = std::clamp<std::uint8_t>(velocity, 1, 127);
+    event.timingTicks = timingTicks;
+    event.rawTick = freeTiming ? rawTick : 0;
+    event.freeTiming = freeTiming;
+}
+
+void SequenceTrack::setPolyEvent(
+    std::size_t step,
+    const std::array<std::uint8_t, StepEvent::kMaxPolyNotes>& notes,
+    std::size_t noteCount, std::uint8_t velocity, std::uint8_t gatePercent,
+    std::int16_t timingTicks, bool freeTiming, std::uint16_t rawTick) noexcept {
+    if (step >= kMaxSteps) return;
+    auto& event = events_[step];
+    event = StepEvent{};
+    event.active = true;
+    event.velocity = std::clamp<std::uint8_t>(velocity, 1, 127);
+    event.gatePercent = std::clamp<std::uint8_t>(gatePercent, 10, 100);
+    event.noteCount = static_cast<std::uint8_t>(std::min<std::size_t>(noteCount, StepEvent::kMaxPolyNotes));
+    for (std::size_t i = 0; i < event.noteCount; ++i)
+        event.notes[i] = static_cast<std::uint8_t>(std::min<int>(notes[i], 127));
+    if (event.noteCount == 0) {
+        event.active = false;
+        return;
+    }
+    event.sliceIndex = event.notes[0];
+    event.timingTicks = timingTicks;
+    event.rawTick = freeTiming ? rawTick : 0;
+    event.freeTiming = freeTiming;
 }
 
 void SequenceTrack::clearEvent(std::size_t step) noexcept {
@@ -280,7 +306,10 @@ QuantizeResult Sequencer::quantizeTrack(std::size_t trackIndex) noexcept {
     for (std::size_t step = 0; step < length; ++step) {
         const auto& event = quantized[step];
         if (!event.active) continue;
-        sequence.setEvent(step, event.sliceIndex, event.velocity, 0, false, 0);
+        if (event.noteCount > 0)
+            sequence.setPolyEvent(step, event.notes, event.noteCount, event.velocity, event.gatePercent, 0, false, 0);
+        else
+            sequence.setEvent(step, event.sliceIndex, event.velocity, 0, false, 0);
         ++result.activeAfter;
     }
     // Preserve dormant events outside the current loop length. Shrinking a
@@ -289,8 +318,12 @@ QuantizeResult Sequencer::quantizeTrack(std::size_t trackIndex) noexcept {
     for (std::size_t step = length; step < SequenceTrack::kMaxSteps; ++step) {
         const auto& event = source[step];
         if (!event.active) continue;
-        sequence.setEvent(step, event.sliceIndex, event.velocity, event.timingTicks,
-                          event.freeTiming, event.rawTick);
+        if (event.noteCount > 0)
+            sequence.setPolyEvent(step, event.notes, event.noteCount, event.velocity, event.gatePercent,
+                                  event.timingTicks, event.freeTiming, event.rawTick);
+        else
+            sequence.setEvent(step, event.sliceIndex, event.velocity, event.timingTicks,
+                              event.freeTiming, event.rawTick);
     }
     return result;
 }

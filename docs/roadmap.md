@@ -61,11 +61,16 @@
 - [x] playable 6-op / 32-algorithm / 12-voice desktop FM preview core
 - [x] operator / envelope / LFO editing surfaces
 - [x] fourth sequencer lane for FM notes
+- [x] POLY / CHORD / ARP synth performance modes
+- [x] USER chord capture and one-finger chord arpeggiation
+- [x] polyphonic FM sequence events (up to 6 notes)
+- [x] FM event gate storage + chord-safe quantize
 - [ ] source-level fixed-point/msfa engine integration for hardware target
 - [ ] DX7 128-byte voice pack/unpack fidelity
 - [ ] DX7 SysEx bank import/export
 - [ ] pitch bend / mod wheel / sustain integration
-- [ ] explicit sequencer note gate length
+- [x] basic sequencer note gate length (shared per FM chord event)
+- [ ] per-event gate editing from SEQ
 
 ## Phase 3 — resampling and character
 

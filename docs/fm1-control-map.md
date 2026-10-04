@@ -37,7 +37,7 @@ The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition funct
 
 With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbouring chops.
 
-## HOME + SYNTH — v0.5.0
+## HOME + SYNTH — v0.5.1
 
 ### HOME
 
@@ -69,7 +69,26 @@ With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbou
 
 The v0.5 desktop synth is a playable DX7-style integration core, not yet a bit-exact copy of the stock fixed-point FM-1 engine.
 
-## SEQ page — v0.5.0
+
+### SYNTH PERFORMANCE / ARP page — v0.5.1
+
+| FM-1 control | Function |
+|---|---|
+| K1 | POLY / CHORD / ARP performance mode |
+| K2 | Chord shape: SINGLE / MAJOR / MINOR / 7 / MAJ7 / MIN7 / SUS2 / SUS4 / OCT / USER |
+| K3 | Arp rate: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
+| K4 | Gate 10–100% |
+| SELECT | Arp pattern: UP / DOWN / UPDN / RND |
+| SEL | Capture USER chord from 2–6 held notes; capture in POLY mode |
+| ARP | Open this performance page outside SEQ |
+
+ARP uses global BPM and the same 96-PPQN timing base. With transport running it phase-locks to the master clock; while stopped it can run from a local clock at the same BPM. Selecting a chord shape in ARP mode expands each held root before the arp chooses notes, enabling one-finger chord arpeggiation.
+
+### Polyphonic FM sequencing — v0.5.1
+
+FM sequence events can contain up to **6 absolute MIDI notes** with shared velocity, gate and timing. In POLY step-entry, repeated key presses on one selected step add/toggle notes. In CHORD mode, pressing one root writes the expanded chord pitches into the event. Live overdub merges notes that land on the same destination step. APPLY Q moves the whole poly event together rather than quantizing chord tones independently. Sampler A/B/C event storage is unchanged.
+
+## SEQ page — v0.5.1
 
 | FM-1 control | Sequencer function |
 |---|---|

@@ -1,6 +1,7 @@
 #include "fm1/FmSynth.h"
 #include "fm1/Sampler.h"
 #include "fm1/Sequencer.h"
+#include "fm1/SynthPerformance.h"
 #include "fm1/WavFile.h"
 
 #include "raylib.h"
@@ -99,6 +100,7 @@ struct UiState {
     std::size_t synthEnvStage = 0;
     int synthMouseNote = -1;
     int synthOctave = 0;
+    std::array<int, kMaxSlices> synthHeldMidiByKey = [] { std::array<int, kMaxSlices> a{}; a.fill(-1); return a; }();
     std::string status = "HOME: choose SAMPLER or SYNTH.";
 };
 
@@ -132,8 +134,25 @@ struct PendingSynthNoteOff {
     std::uint64_t offTick = 0;
 };
 
+struct SynthPerformanceState {
+    fm1::SynthPerformance config;
+    std::array<bool, 128> heldRoots{};
+    std::array<std::array<std::uint8_t, fm1::NoteSet::kMaxNotes>, 128> generatedNotes{};
+    std::array<std::uint8_t, 128> generatedCount{};
+    std::array<std::uint8_t, 128> generatedRefCount{};
+    int arpCurrentNote = -1;
+    std::size_t arpIndex = 0;
+    int arpDirection = 1;
+    std::uint32_t randomState = 0x1f2e3d4cU;
+    std::uint64_t arpOffTick = 0;
+    std::uint64_t localTick = 0;
+    double localPhaseFrames = 0.0;
+    bool localClockRunning = false;
+};
+
 SequencerState gSeq;
-std::array<PendingSynthNoteOff, 16> gSynthSeqNoteOffs{};
+SynthPerformanceState gSynthPerf;
+std::array<PendingSynthNoteOff, 32> gSynthSeqNoteOffs{};
 
 const std::array<int, kMaxSlices> kTriggerKeys = {
     // Mirrors the FM-1's F-based chromatic keybed on a two-row QWERTY layout.
@@ -172,7 +191,170 @@ int synthMidiForKey(std::size_t keyIndex) {
     return std::clamp(base + gUi.synthOctave * 12, 0, 127);
 }
 
+std::string synthNoteLabel(int midiNote) {
+    midiNote = std::clamp(midiNote, 0, 127);
+    return std::string(fm1::FmSynth::noteName(midiNote)) + std::to_string(midiNote / 12 - 1);
+}
+
+bool anyHeldSynthRoots() {
+    for (bool held : gSynthPerf.heldRoots) if (held) return true;
+    return false;
+}
+
+void resetSynthPerformanceVoices(bool clearHeld = true) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    for (std::size_t note = 0; note < gSynthPerf.generatedRefCount.size(); ++note) {
+        if (gSynthPerf.generatedRefCount[note] > 0) gSynth.noteOff(static_cast<int>(note));
+    }
+    if (gSynthPerf.arpCurrentNote >= 0) gSynth.noteOff(gSynthPerf.arpCurrentNote);
+    gSynthPerf.generatedRefCount.fill(0);
+    gSynthPerf.generatedCount.fill(0);
+    for (auto& notes : gSynthPerf.generatedNotes) notes.fill(0);
+    if (clearHeld) gSynthPerf.heldRoots.fill(false);
+    gSynthPerf.arpCurrentNote = -1;
+    gSynthPerf.arpIndex = 0;
+    gSynthPerf.arpDirection = 1;
+    gSynthPerf.arpOffTick = 0;
+    gSynthPerf.localTick = 0;
+    gSynthPerf.localPhaseFrames = 0.0;
+    gSynthPerf.localClockRunning = false;
+    if (clearHeld) {
+        gUi.synthHeldMidiByKey.fill(-1);
+        gUi.synthMouseNote = -1;
+    }
+}
+
+struct ArpPool {
+    std::array<int, 128> notes{};
+    std::size_t count = 0;
+};
+
+ArpPool buildArpPool() {
+    std::array<bool, 128> present{};
+    for (std::size_t root = 0; root < gSynthPerf.heldRoots.size(); ++root) {
+        if (!gSynthPerf.heldRoots[root]) continue;
+        const auto expanded = gSynthPerf.config.notesForRoot(static_cast<int>(root));
+        for (std::size_t i = 0; i < expanded.count; ++i) present[expanded.notes[i]] = true;
+    }
+    ArpPool pool{};
+    for (std::size_t note = 0; note < present.size(); ++note)
+        if (present[note]) pool.notes[pool.count++] = static_cast<int>(note);
+    return pool;
+}
+
+int chooseNextArpNote(const ArpPool& pool) {
+    if (pool.count == 0) return -1;
+    const auto pattern = gSynthPerf.config.arpPattern();
+    if (pattern == fm1::ArpPattern::Random) {
+        auto x = gSynthPerf.randomState;
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        gSynthPerf.randomState = x;
+        return pool.notes[x % pool.count];
+    }
+    if (pattern == fm1::ArpPattern::Down) {
+        const std::size_t index = pool.count - 1 - (gSynthPerf.arpIndex % pool.count);
+        gSynthPerf.arpIndex = (gSynthPerf.arpIndex + 1) % pool.count;
+        return pool.notes[index];
+    }
+    if (pattern == fm1::ArpPattern::UpDown) {
+        gSynthPerf.arpIndex = std::min(gSynthPerf.arpIndex, pool.count - 1);
+        const int note = pool.notes[gSynthPerf.arpIndex];
+        if (pool.count > 1) {
+            if (gSynthPerf.arpDirection > 0) {
+                if (gSynthPerf.arpIndex + 1 >= pool.count) {
+                    gSynthPerf.arpDirection = -1;
+                    --gSynthPerf.arpIndex;
+                } else ++gSynthPerf.arpIndex;
+            } else {
+                if (gSynthPerf.arpIndex == 0) {
+                    gSynthPerf.arpDirection = 1;
+                    ++gSynthPerf.arpIndex;
+                } else --gSynthPerf.arpIndex;
+            }
+        }
+        return note;
+    }
+    const int note = pool.notes[gSynthPerf.arpIndex % pool.count];
+    gSynthPerf.arpIndex = (gSynthPerf.arpIndex + 1) % pool.count;
+    return note;
+}
+
+void processSynthArpTick(std::uint64_t tick) {
+    if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Arp) return;
+
+    if (gSynthPerf.arpCurrentNote >= 0 && tick >= gSynthPerf.arpOffTick) {
+        gSynth.noteOff(gSynthPerf.arpCurrentNote);
+        gSynthPerf.arpCurrentNote = -1;
+    }
+
+    const std::uint64_t rateTicks = gSynthPerf.config.arpTicks();
+    if (rateTicks == 0 || (tick % rateTicks) != 0) return;
+    const auto pool = buildArpPool();
+    if (pool.count == 0) return;
+
+    if (gSynthPerf.arpCurrentNote >= 0) gSynth.noteOff(gSynthPerf.arpCurrentNote);
+    const int note = chooseNextArpNote(pool);
+    if (note < 0) return;
+    gSynth.noteOn(note, 0.9f);
+    gSynthPerf.arpCurrentNote = note;
+    const auto gateTicks = std::max<std::uint64_t>(1,
+        rateTicks * static_cast<std::uint64_t>(gSynthPerf.config.gatePercent()) / 100ULL);
+    gSynthPerf.arpOffTick = tick + gateTicks;
+}
+
+void synthPerformanceNoteOn(int midiNote, float velocity = 1.0f) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    midiNote = std::clamp(midiNote, 0, 127);
+    if (gSynthPerf.heldRoots[static_cast<std::size_t>(midiNote)]) return;
+    gSynthPerf.heldRoots[static_cast<std::size_t>(midiNote)] = true;
+
+    if (gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp) {
+        if (!gSeq.running && !gSynthPerf.localClockRunning) {
+            gSynthPerf.localClockRunning = true;
+            gSynthPerf.localTick = 0;
+            gSynthPerf.localPhaseFrames = 0.0;
+            gSynthPerf.arpIndex = 0;
+            gSynthPerf.arpDirection = 1;
+            processSynthArpTick(0);
+        }
+        return;
+    }
+
+    const auto notes = gSynthPerf.config.notesForRoot(midiNote);
+    auto& stored = gSynthPerf.generatedNotes[static_cast<std::size_t>(midiNote)];
+    auto& count = gSynthPerf.generatedCount[static_cast<std::size_t>(midiNote)];
+    count = notes.count;
+    for (std::size_t i = 0; i < notes.count; ++i) {
+        const auto note = notes.notes[i];
+        stored[i] = note;
+        auto& refs = gSynthPerf.generatedRefCount[note];
+        if (refs++ == 0) gSynth.noteOn(note, velocity);
+    }
+}
+
+void synthPerformanceNoteOff(int midiNote) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    midiNote = std::clamp(midiNote, 0, 127);
+    gSynthPerf.heldRoots[static_cast<std::size_t>(midiNote)] = false;
+    const auto count = gSynthPerf.generatedCount[static_cast<std::size_t>(midiNote)];
+    const auto& notes = gSynthPerf.generatedNotes[static_cast<std::size_t>(midiNote)];
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& refs = gSynthPerf.generatedRefCount[notes[i]];
+        if (refs > 0 && --refs == 0) gSynth.noteOff(notes[i]);
+    }
+    gSynthPerf.generatedCount[static_cast<std::size_t>(midiNote)] = 0;
+
+    if (gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp && !anyHeldSynthRoots()) {
+        if (gSynthPerf.arpCurrentNote >= 0) gSynth.noteOff(gSynthPerf.arpCurrentNote);
+        gSynthPerf.arpCurrentNote = -1;
+        gSynthPerf.localClockRunning = false;
+        gSynthPerf.localTick = 0;
+        gSynthPerf.localPhaseFrames = 0.0;
+    }
+}
+
 void enterInstrumentMode(InstrumentMode mode) {
+    if (gUi.mode == InstrumentMode::Synth && mode != InstrumentMode::Synth) resetSynthPerformanceVoices(true);
     gUi.mode = mode;
     gUi.homeSelection = mode;
     gUi.punchArmed = false;
@@ -516,6 +698,10 @@ void triggerSequencerTick(std::uint64_t globalTick) {
         }
     }
 
+    // The live synth arpeggiator shares the exact same 96-PPQN clock while
+    // transport is running, so it stays phase-locked to sampler/FM sequences.
+    processSynthArpTick(globalTick);
+
     for (std::size_t trackIndex = 0; trackIndex < kTrackCount; ++trackIndex) {
         auto& sequence = gSeq.engine.track(trackIndex);
         if (sequence.muted()) continue;
@@ -540,13 +726,26 @@ void triggerSequencerTick(std::uint64_t globalTick) {
             const auto patternTick = globalTick % period;
             for (std::size_t step = 0; step < synthSequence.length(); ++step) {
                 const auto& event = synthSequence.event(step);
-                if (!event.active || event.sliceIndex >= kMaxSlices) continue;
+                if (!event.active) continue;
                 if (gSeq.engine.eventTick(kSynthSeqTrack, step, event) != patternTick) continue;
-                const int midi = synthMidiForKey(event.sliceIndex);
-                gSynth.noteOff(midi);
-                gSynth.noteOn(midi, static_cast<float>(event.velocity) / 127.0f);
-                const auto gate = std::max<std::uint64_t>(1, synthSequence.ticksPerStep() * 3ULL / 4ULL);
-                scheduleSynthNoteOff(midi, globalTick + gate);
+
+                const auto gate = std::max<std::uint64_t>(1, synthSequence.ticksPerStep() *
+                    static_cast<std::uint64_t>(std::clamp<int>(event.gatePercent, 10, 100)) / 100ULL);
+                if (event.noteCount > 0) {
+                    for (std::size_t i = 0; i < event.noteCount; ++i) {
+                        const int midi = event.notes[i];
+                        gSynth.noteOff(midi);
+                        gSynth.noteOn(midi, static_cast<float>(event.velocity) / 127.0f);
+                        scheduleSynthNoteOff(midi, globalTick + gate);
+                    }
+                } else if (event.sliceIndex < kMaxSlices) {
+                    // v0.5.0 compatibility: older in-memory FM events stored a
+                    // key index. New v0.5.1 events store absolute MIDI pitches.
+                    const int midi = synthMidiForKey(event.sliceIndex);
+                    gSynth.noteOff(midi);
+                    gSynth.noteOn(midi, static_cast<float>(event.velocity) / 127.0f);
+                    scheduleSynthNoteOff(midi, globalTick + gate);
+                }
             }
         }
     }
@@ -566,6 +765,7 @@ void stopGlobalTransport(bool resetPosition = true) {
         t.auditionMode = AuditionMode::None;
         t.auditionGateHeld = false;
     }
+    resetSynthPerformanceVoices(true);
     gSynth.panic();
     for (auto& pending : gSynthSeqNoteOffs) pending.active = false;
     gUi.auditionKeyCode = 0;
@@ -602,6 +802,7 @@ void toggleGlobalTransport() {
         t.auditionMode = AuditionMode::None;
         t.auditionGateHeld = false;
     }
+    resetSynthPerformanceVoices(true);
     gSynth.panic();
     for (auto& pending : gSynthSeqNoteOffs) pending.active = false;
     gUi.auditionKeyCode = 0;
@@ -724,18 +925,21 @@ void sequencerKeyHit(std::size_t keyIndex) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     if (keyIndex >= kMaxSlices) return;
     const auto seqIndex = activeSequencerTrackIndex();
+    auto& sequence = gSeq.engine.track(seqIndex);
+    std::size_t step = std::min(gSeq.editStep[seqIndex], sequence.length() - 1);
 
+    fm1::NoteSet synthNotes{};
+    int synthRoot = -1;
     if (seqIndex == kSynthSeqTrack) {
-        gSynth.noteOn(synthMidiForKey(keyIndex), static_cast<float>(gSeq.velocity) / 127.0f);
+        synthRoot = synthMidiForKey(keyIndex);
+        synthNotes = gSynthPerf.config.notesForRoot(synthRoot);
+        synthPerformanceNoteOn(synthRoot, static_cast<float>(gSeq.velocity) / 127.0f);
     } else {
         auto& samplerTrack = gTracks[seqIndex];
         if (samplerTrack.sample.empty() || keyIndex >= samplerTrack.activeSlices) return;
         samplerTrack.selectedSlice = keyIndex;
         samplerTrack.sampler.noteOn(keyIndex, static_cast<float>(gSeq.velocity) / 127.0f);
     }
-
-    auto& sequence = gSeq.engine.track(seqIndex);
-    std::size_t step = std::min(gSeq.editStep[seqIndex], sequence.length() - 1);
 
     if (gSeq.running && gSeq.recordArmed) {
         const double patternTick = currentPatternTick(seqIndex);
@@ -754,17 +958,82 @@ void sequencerKeyHit(std::size_t keyIndex) {
 
         gSeq.editStep[seqIndex] = step;
         const auto rawTick = static_cast<std::uint16_t>(std::llround(patternTick));
-        sequence.setEvent(step, keyIndex, gSeq.velocity, timingTicks, freeTiming, rawTick);
-        if (freeTiming)
-            gUi.status = TextFormat("REC FREE %s: key %02i -> step %02i %+it.", sequencerTrackLabel(seqIndex),
-                                    static_cast<int>(keyIndex + 1), static_cast<int>(step + 1), static_cast<int>(timingTicks));
-        else
-            gUi.status = TextFormat("REC %s %s: key %02i -> step %02i.", recordModeLabel(gSeq.recordMode),
-                                    sequencerTrackLabel(seqIndex), static_cast<int>(keyIndex + 1), static_cast<int>(step + 1));
+
+        if (seqIndex == kSynthSeqTrack) {
+            std::array<std::uint8_t, fm1::StepEvent::kMaxPolyNotes> merged{};
+            std::size_t count = 0;
+            const auto existing = sequence.event(step);
+
+            // Live POLY recording groups notes that land on the same destination
+            // step into one chord event. CHORD mode arrives here already expanded
+            // to its actual pitches, so the sequence never depends on a later
+            // chord-mode setting.
+            if (existing.active && existing.noteCount > 0) {
+                for (std::size_t i = 0; i < existing.noteCount && count < merged.size(); ++i)
+                    merged[count++] = existing.notes[i];
+            }
+            for (std::size_t i = 0; i < synthNotes.count && count < merged.size(); ++i) {
+                const auto note = synthNotes.notes[i];
+                bool duplicate = false;
+                for (std::size_t j = 0; j < count; ++j) if (merged[j] == note) duplicate = true;
+                if (!duplicate) merged[count++] = note;
+            }
+
+            const bool keepExistingTiming = existing.active && existing.noteCount > 0;
+            const auto velocity = static_cast<std::uint8_t>(keepExistingTiming
+                ? std::max<int>(existing.velocity, gSeq.velocity) : gSeq.velocity);
+            sequence.setPolyEvent(step, merged, count, velocity,
+                                  static_cast<std::uint8_t>(gSynthPerf.config.gatePercent()),
+                                  keepExistingTiming ? existing.timingTicks : timingTicks,
+                                  keepExistingTiming ? existing.freeTiming : freeTiming,
+                                  keepExistingTiming ? existing.rawTick : rawTick);
+            gUi.status = TextFormat("REC %s FM: %i note%s -> step %02i.", recordModeLabel(gSeq.recordMode),
+                                    static_cast<int>(count), count == 1 ? "" : "s", static_cast<int>(step + 1));
+        } else {
+            sequence.setEvent(step, keyIndex, gSeq.velocity, timingTicks, freeTiming, rawTick);
+            if (freeTiming)
+                gUi.status = TextFormat("REC FREE %s: key %02i -> step %02i %+it.", sequencerTrackLabel(seqIndex),
+                                        static_cast<int>(keyIndex + 1), static_cast<int>(step + 1), static_cast<int>(timingTicks));
+            else
+                gUi.status = TextFormat("REC %s %s: key %02i -> step %02i.", recordModeLabel(gSeq.recordMode),
+                                        sequencerTrackLabel(seqIndex), static_cast<int>(keyIndex + 1), static_cast<int>(step + 1));
+        }
     } else if (!gSeq.running) {
-        sequence.setEvent(step, keyIndex, gSeq.velocity, 0, false);
-        gUi.status = TextFormat("SEQ %s step %02i = key %02i.", sequencerTrackLabel(seqIndex),
-                                static_cast<int>(step + 1), static_cast<int>(keyIndex + 1));
+        if (seqIndex == kSynthSeqTrack) {
+            std::array<std::uint8_t, fm1::StepEvent::kMaxPolyNotes> notes{};
+            std::size_t count = 0;
+            const auto existing = sequence.event(step);
+
+            if (gSynthPerf.config.mode() == fm1::SynthPlayMode::Poly && existing.active && existing.noteCount > 0) {
+                for (std::size_t i = 0; i < existing.noteCount && count < notes.size(); ++i)
+                    notes[count++] = existing.notes[i];
+                const auto note = synthNotes.notes[0];
+                auto found = std::find(notes.begin(), notes.begin() + static_cast<std::ptrdiff_t>(count), note);
+                if (found != notes.begin() + static_cast<std::ptrdiff_t>(count)) {
+                    std::move(found + 1, notes.begin() + static_cast<std::ptrdiff_t>(count), found);
+                    --count;
+                } else if (count < notes.size()) {
+                    notes[count++] = note;
+                }
+            } else {
+                for (std::size_t i = 0; i < synthNotes.count && count < notes.size(); ++i)
+                    notes[count++] = synthNotes.notes[i];
+            }
+
+            if (count == 0) {
+                sequence.clearEvent(step);
+                gUi.status = TextFormat("SEQ FM step %02i cleared.", static_cast<int>(step + 1));
+            } else {
+                sequence.setPolyEvent(step, notes, count, gSeq.velocity,
+                                      static_cast<std::uint8_t>(gSynthPerf.config.gatePercent()));
+                gUi.status = TextFormat("SEQ FM step %02i = %i note%s.", static_cast<int>(step + 1),
+                                        static_cast<int>(count), count == 1 ? "" : "s");
+            }
+        } else {
+            sequence.setEvent(step, keyIndex, gSeq.velocity, 0, false);
+            gUi.status = TextFormat("SEQ %s step %02i = key %02i.", sequencerTrackLabel(seqIndex),
+                                    static_cast<int>(step + 1), static_cast<int>(keyIndex + 1));
+        }
     }
 }
 
@@ -958,6 +1227,8 @@ void gainTrack(float delta) {
 
 void cycleSynthPatch(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    resetSynthPerformanceVoices(true);
+    for (auto& pending : gSynthSeqNoteOffs) pending.active = false;
     int index = static_cast<int>(gSynth.factoryPatchIndex()) + delta;
     const int count = static_cast<int>(fm1::FmSynth::kFactoryPatchCount);
     while (index < 0) index += count;
@@ -981,6 +1252,72 @@ void selectSynthOperator(int delta) {
     op %= static_cast<int>(fm1::FmSynth::kOperatorCount);
     gUi.synthSelectedOperator = static_cast<std::size_t>(op);
     gUi.status = TextFormat("SYNTH OP%i selected.", op + 1);
+}
+
+void cycleSynthPlayMode(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    resetSynthPerformanceVoices(true);
+    const int count = static_cast<int>(fm1::SynthPlayMode::Count);
+    int mode = static_cast<int>(gSynthPerf.config.mode()) + delta;
+    while (mode < 0) mode += count;
+    mode %= count;
+    gSynthPerf.config.setMode(static_cast<fm1::SynthPlayMode>(mode));
+    if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Poly) gSynth.setMonophonic(false);
+    gUi.status = TextFormat("SYNTH PLAY MODE %s.", gSynthPerf.config.modeLabel());
+}
+
+void cycleSynthChordType(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    resetSynthPerformanceVoices(true);
+    const int count = static_cast<int>(fm1::ChordType::Count);
+    int type = static_cast<int>(gSynthPerf.config.chordType()) + delta;
+    while (type < 0) type += count;
+    type %= count;
+    gSynthPerf.config.setChordType(static_cast<fm1::ChordType>(type));
+    gUi.status = TextFormat("CHORD SHAPE %s.", gSynthPerf.config.chordLabel());
+}
+
+void cycleSynthArpPattern(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    const int count = static_cast<int>(fm1::ArpPattern::Count);
+    int pattern = static_cast<int>(gSynthPerf.config.arpPattern()) + delta;
+    while (pattern < 0) pattern += count;
+    pattern %= count;
+    gSynthPerf.config.setArpPattern(static_cast<fm1::ArpPattern>(pattern));
+    gSynthPerf.arpIndex = 0;
+    gSynthPerf.arpDirection = 1;
+    gUi.status = TextFormat("ARP PATTERN %s.", gSynthPerf.config.arpPatternLabel());
+}
+
+void cycleSynthArpRate(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    const int count = static_cast<int>(fm1::GridResolution::Count);
+    int grid = static_cast<int>(gSynthPerf.config.arpGrid()) + delta;
+    while (grid < 0) grid += count;
+    grid %= count;
+    gSynthPerf.config.setArpGrid(static_cast<fm1::GridResolution>(grid));
+    gUi.status = TextFormat("ARP RATE %s.", gSynthPerf.config.arpGridLabel());
+}
+
+void nudgeSynthPerformanceGate(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gSynthPerf.config.setGatePercent(gSynthPerf.config.gatePercent() + delta * 5);
+    gUi.status = TextFormat("SYNTH GATE %i%%.", gSynthPerf.config.gatePercent());
+}
+
+void captureHeldUserChord() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    std::array<int, fm1::NoteSet::kMaxNotes> notes{};
+    notes.fill(-1);
+    std::size_t count = 0;
+    for (std::size_t midi = 0; midi < gSynthPerf.heldRoots.size() && count < notes.size(); ++midi) {
+        if (gSynthPerf.heldRoots[midi]) notes[count++] = static_cast<int>(midi);
+    }
+    if (!gSynthPerf.config.captureUserChord(notes, count)) {
+        gUi.status = "USER CHORD: hold 2-6 notes in POLY, then press SEL.";
+        return;
+    }
+    gUi.status = TextFormat("USER CHORD captured: %i notes. K2 selects USER.", static_cast<int>(count));
 }
 
 void selectSynthEnvStage(int delta) {
@@ -1354,28 +1691,33 @@ void audioCallback(void* bufferData, unsigned int frames) {
     while (rendered < frames) {
         unsigned int chunk = frames - rendered;
 
-        if (gSeq.running) {
-            const double tickFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
-            if (tickFrames > 0.0) {
-                const double remaining = std::max(0.0, tickFrames - gSeq.phaseFrames);
-                const auto framesToBoundary = static_cast<unsigned int>(std::max(1.0, std::ceil(remaining)));
-                chunk = std::min(chunk, framesToBoundary);
-            }
+        const bool localArpClock = !gSeq.running && gSynthPerf.localClockRunning &&
+            gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp;
+        const double tickFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
+        if ((gSeq.running || localArpClock) && tickFrames > 0.0) {
+            const double phase = gSeq.running ? gSeq.phaseFrames : gSynthPerf.localPhaseFrames;
+            const double remaining = std::max(0.0, tickFrames - phase);
+            const auto framesToBoundary = static_cast<unsigned int>(std::max(1.0, std::ceil(remaining)));
+            chunk = std::min(chunk, framesToBoundary);
         }
 
         renderAudioChunk(output + rendered, chunk);
         renderClickTrack(output + rendered, chunk);
         rendered += chunk;
 
-        if (gSeq.running) {
-            const double tickFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
-            if (tickFrames > 0.0) {
-                gSeq.phaseFrames += chunk;
-                while (gSeq.phaseFrames + 1e-9 >= tickFrames) {
-                    gSeq.phaseFrames -= tickFrames;
-                    ++gSeq.globalTick;
-                    triggerSequencerTick(gSeq.globalTick);
-                }
+        if (gSeq.running && tickFrames > 0.0) {
+            gSeq.phaseFrames += chunk;
+            while (gSeq.phaseFrames + 1e-9 >= tickFrames) {
+                gSeq.phaseFrames -= tickFrames;
+                ++gSeq.globalTick;
+                triggerSequencerTick(gSeq.globalTick);
+            }
+        } else if (localArpClock && tickFrames > 0.0) {
+            gSynthPerf.localPhaseFrames += chunk;
+            while (gSynthPerf.localPhaseFrames + 1e-9 >= tickFrames) {
+                gSynthPerf.localPhaseFrames -= tickFrames;
+                ++gSynthPerf.localTick;
+                processSynthArpTick(gSynthPerf.localTick);
             }
         }
     }
@@ -1574,7 +1916,10 @@ void drawSynthScreen(Rectangle screen, ScreenPage page) {
     DrawText(gSynth.patchName(), static_cast<int>(screen.x + 70), static_cast<int>(screen.y + 8), 10, kCream);
     DrawText(TextFormat("ALG %02i  FB%i", gSynth.patch().algorithm + 1, gSynth.patch().feedback),
              static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 28), 9, kSynthCyan);
-    DrawText(TextFormat("%s  LV%.0f%%", gSynth.monophonic() ? "MONO" : "POLY", gSynth.gain() * 100.0f),
+    const char* performanceLabel = gSynthPerf.config.mode() == fm1::SynthPlayMode::Poly
+        ? (gSynth.monophonic() ? "MONO" : "POLY")
+        : gSynthPerf.config.modeLabel();
+    DrawText(TextFormat("%s  LV%.0f%%", performanceLabel, gSynth.gain() * 100.0f),
              static_cast<int>(screen.x + screen.width - 78), static_cast<int>(screen.y + 28), 8, kSynthPink);
 
     const float opY = screen.y + 47.0f;
@@ -1610,6 +1955,27 @@ void drawSynthScreen(Rectangle screen, ScreenPage page) {
         }
         DrawText("SELECT=STAGE  K1=RATE  K2=LEVEL  K3=OP", static_cast<int>(screen.x + 8),
                  static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
+    } else if (page == ScreenPage::Arp) {
+        std::size_t held = 0;
+        for (bool value : gSynthPerf.heldRoots) if (value) ++held;
+        DrawText("SYNTH // PERFORMANCE", static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 102), 10, kSynthCyan);
+        DrawText(TextFormat("MODE %-5s   CHORD %-6s", gSynthPerf.config.modeLabel(), gSynthPerf.config.chordLabel()),
+                 static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 121), 10, kCream);
+        DrawText(TextFormat("ARP %-4s   RATE %-5s   GATE %3i%%", gSynthPerf.config.arpPatternLabel(),
+                            gSynthPerf.config.arpGridLabel(), gSynthPerf.config.gatePercent()),
+                 static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 139), 9, kSynthPink);
+        DrawText(TextFormat("HELD %02i   USER", static_cast<int>(held)), static_cast<int>(screen.x + 8),
+                 static_cast<int>(screen.y + 157), 8, kSynthCyan);
+        int x = static_cast<int>(screen.x + 81);
+        for (std::size_t i = 0; i < gSynthPerf.config.userIntervalCount(); ++i) {
+            const int interval = static_cast<int>(gSynthPerf.config.userIntervals()[i]);
+            DrawText(TextFormat("%+i", interval), x, static_cast<int>(screen.y + 157), 8, kCream);
+            x += 25;
+        }
+        DrawText("K1=MODE K2=CHORD K3=RATE K4=GATE  SELECT=ARP PAT", static_cast<int>(screen.x + 8),
+                 static_cast<int>(screen.y + screen.height - 27), 6, kScreenDim);
+        DrawText("POLY: hold 2-6 notes + SEL = capture USER chord", static_cast<int>(screen.x + 8),
+                 static_cast<int>(screen.y + screen.height - 15), 6, kSynthCyan);
     } else if (page == ScreenPage::Lfo) {
         DrawText("LFO / GLOBAL MOTION", static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 103), 10, kSynthCyan);
         DrawText(TextFormat("RATE %02i   DEPTH %02i", gSynth.patch().lfoRate, gSynth.patch().lfoDepth),
@@ -2068,8 +2434,14 @@ void drawSequencerScreen(Rectangle screen) {
                  static_cast<int>(cell.y + 4), 8, inRange ? kScreenDim : Color{48, 61, 54, 255});
         if (event.active && inRange) {
             if (synthLane) {
-                DrawText(fm1::FmSynth::noteName(synthMidiForKey(event.sliceIndex)), static_cast<int>(cell.x + 7),
-                         static_cast<int>(cell.y + 16), 10, kSynthCyan);
+                if (event.noteCount > 0) {
+                    const std::string root = synthNoteLabel(event.notes[0]);
+                    DrawText(event.noteCount > 1 ? TextFormat("%s+%i", root.c_str(), static_cast<int>(event.noteCount - 1)) : root.c_str(),
+                             static_cast<int>(cell.x + 5), static_cast<int>(cell.y + 16), 8, kSynthCyan);
+                } else {
+                    DrawText(fm1::FmSynth::noteName(synthMidiForKey(event.sliceIndex)), static_cast<int>(cell.x + 7),
+                             static_cast<int>(cell.y + 16), 10, kSynthCyan);
+                }
             } else {
                 DrawText(TextFormat("S%02i", static_cast<int>(event.sliceIndex + 1)), static_cast<int>(cell.x + 7),
                          static_cast<int>(cell.y + 16), 10, kCream);
@@ -2114,7 +2486,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.0");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.1");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -2212,12 +2584,16 @@ int main(int argc, char** argv) {
         if (gUi.page != ScreenPage::Home && handlePianoMouse(pianoKeys, mousePianoIndex)) {
             if (gUi.mode == InstrumentMode::Synth) {
                 if (gUi.page == ScreenPage::Seq) {
-                    if (mousePianoIndex < kMaxSlices) sequencerKeyHit(mousePianoIndex);
+                    if (mousePianoIndex < kMaxSlices) {
+                        const int midi = synthMidiForKey(mousePianoIndex);
+                        gUi.synthMouseNote = midi;
+                        sequencerKeyHit(mousePianoIndex);
+                    }
                 } else if (mousePianoIndex < 27) {
                     const int midi = synthMidiForKey(mousePianoIndex);
-                    gSynth.noteOn(midi, 1.0f);
+                    synthPerformanceNoteOn(midi, 1.0f);
                     gUi.synthMouseNote = midi;
-                    gUi.status = TextFormat("SYNTH NOTE %s.", fm1::FmSynth::noteName(midi));
+                    gUi.status = TextFormat("SYNTH %s %s.", gSynthPerf.config.modeLabel(), synthNoteLabel(midi).c_str());
                 }
             } else if (mousePianoIndex >= kMaxSlices) {
                 selectTrack(mousePianoIndex - kMaxSlices);
@@ -2234,7 +2610,7 @@ int main(int argc, char** argv) {
             }
         }
         if (gUi.mode == InstrumentMode::Synth && gUi.synthMouseNote >= 0 && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-            gSynth.noteOff(gUi.synthMouseNote);
+            synthPerformanceNoteOff(gUi.synthMouseNote);
             gUi.synthMouseNote = -1;
         }
 
@@ -2244,10 +2620,13 @@ int main(int argc, char** argv) {
         // SYNTH, and event entry/live record on the shared sequencer page.
         for (std::size_t i = 0; i < kTriggerKeys.size(); ++i) {
             if (IsKeyPressed(kTriggerKeys[i]) && gUi.page != ScreenPage::Home) {
-                if (gUi.page == ScreenPage::Seq) {
+                if (gUi.mode == InstrumentMode::Synth) {
+                    const int midi = synthMidiForKey(i);
+                    gUi.synthHeldMidiByKey[i] = midi;
+                    if (gUi.page == ScreenPage::Seq) sequencerKeyHit(i);
+                    else synthPerformanceNoteOn(midi, 1.0f);
+                } else if (gUi.page == ScreenPage::Seq) {
                     sequencerKeyHit(i);
-                } else if (gUi.mode == InstrumentMode::Synth) {
-                    gSynth.noteOn(synthMidiForKey(i), 1.0f);
                 } else if (gUi.editStage == EditStage::Trim) {
                     const int ordinal = masterAuditionOrdinal(i);
                     if (ordinal >= 0) startMasterAudition(auditionModeForOrdinal(ordinal), kTriggerKeys[i], false);
@@ -2257,8 +2636,11 @@ int main(int argc, char** argv) {
                     triggerSlice(i);
                 }
             }
-            if (gUi.mode == InstrumentMode::Synth && IsKeyReleased(kTriggerKeys[i]))
-                gSynth.noteOff(synthMidiForKey(i));
+            if (gUi.mode == InstrumentMode::Synth && IsKeyReleased(kTriggerKeys[i])) {
+                const int midi = gUi.synthHeldMidiByKey[i];
+                if (midi >= 0) synthPerformanceNoteOff(midi);
+                gUi.synthHeldMidiByKey[i] = -1;
+            }
         }
         if (gUi.mode == InstrumentMode::Sampler && gUi.page != ScreenPage::Seq) releaseMasterAuditionGateIfNeeded();
 
@@ -2288,6 +2670,7 @@ int main(int argc, char** argv) {
                 gUi.status = std::string("HOME: ") + modeLabel(gUi.homeSelection) + " selected - press SEL.";
             } else if (gUi.mode == InstrumentMode::Synth) {
                 if (gUi.page == ScreenPage::Env) selectSynthEnvStage(selectDelta);
+                else if (gUi.page == ScreenPage::Arp) cycleSynthArpPattern(selectDelta);
                 else selectSynthOperator(selectDelta);
             } else {
                 gUi.editStage = gUi.editStage == EditStage::Trim ? EditStage::Chop : EditStage::Trim;
@@ -2326,7 +2709,12 @@ int main(int argc, char** argv) {
             if (k3Delta != 0) nudgeSequencerBpm(k3Delta);
             if (k4Delta != 0) nudgeSequencerVelocity(k4Delta);
         } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
-            if (gUi.page == ScreenPage::Env) {
+            if (gUi.page == ScreenPage::Arp) {
+                if (k1Delta != 0) cycleSynthPlayMode(k1Delta);
+                if (k2Delta != 0) cycleSynthChordType(k2Delta);
+                if (k3Delta != 0) cycleSynthArpRate(k3Delta);
+                if (k4Delta != 0) nudgeSynthPerformanceGate(k4Delta);
+            } else if (gUi.page == ScreenPage::Env) {
                 if (k1Delta != 0) nudgeSynthEnvRate(k1Delta);
                 if (k2Delta != 0) nudgeSynthEnvLevel(k2Delta);
                 if (k3Delta != 0) selectSynthOperator(k3Delta);
@@ -2434,8 +2822,14 @@ int main(int argc, char** argv) {
                 clearCurrentSequencerStep();
             } else if (gUi.mode == InstrumentMode::Synth) {
                 if (gUi.page == ScreenPage::Global) {
-                    gSynth.setMonophonic(!gSynth.monophonic());
-                    gUi.status = gSynth.monophonic() ? "SYNTH MONO." : "SYNTH POLY (12 voices).";
+                    if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Poly && !gSynth.monophonic()) {
+                        gUi.status = "CHORD / ARP requires synth POLY. Switch performance mode to POLY first.";
+                    } else {
+                        gSynth.setMonophonic(!gSynth.monophonic());
+                        gUi.status = gSynth.monophonic() ? "SYNTH MONO." : "SYNTH POLY (12 voices).";
+                    }
+                } else if (gUi.page == ScreenPage::Arp) {
+                    captureHeldUserChord();
                 } else {
                     selectSynthOperator(1);
                 }
@@ -2464,7 +2858,9 @@ int main(int argc, char** argv) {
         if (buttonPressed(bottomButtons[1])) gUi.status = "SAVE reserved for project save - we're getting close. :)";
         if (buttonPressed(bottomButtons[2])) {
             if (gUi.page == ScreenPage::Seq) toggleClickTrack();
-            else setPage(ScreenPage::Arp, gUi.mode == InstrumentMode::Synth ? "SYNTH ARP reserved for later." : "Sampler note repeat / stutter reserved.");
+            else setPage(ScreenPage::Arp, gUi.mode == InstrumentMode::Synth
+                ? "SYNTH PERFORMANCE: POLY / CHORD / ARP."
+                : "Sampler note repeat / stutter reserved.");
         }
         if (buttonPressed(bottomButtons[3])) {
             setPage(ScreenPage::Seq, TextFormat("SEQ %s: shared transport, local grid/swing.", sequencerTrackLabel(activeSequencerTrackIndex())));
@@ -2535,9 +2931,13 @@ int main(int argc, char** argv) {
         float selectNorm = 0.0f;
         if (gUi.page == ScreenPage::Home) selectNorm = gUi.homeSelection == InstrumentMode::Synth ? 1.0f : 0.0f;
         else if (gUi.page == ScreenPage::Seq) selectNorm = 0.5f;
-        else if (gUi.mode == InstrumentMode::Synth)
-            selectNorm = gUi.page == ScreenPage::Env ? static_cast<float>(gUi.synthEnvStage) / 3.0f
-                                                     : static_cast<float>(gUi.synthSelectedOperator) / 5.0f;
+        else if (gUi.mode == InstrumentMode::Synth) {
+            if (gUi.page == ScreenPage::Env) selectNorm = static_cast<float>(gUi.synthEnvStage) / 3.0f;
+            else if (gUi.page == ScreenPage::Arp)
+                selectNorm = static_cast<float>(static_cast<int>(gSynthPerf.config.arpPattern())) /
+                             static_cast<float>(std::max(1, static_cast<int>(fm1::ArpPattern::Count) - 1));
+            else selectNorm = static_cast<float>(gUi.synthSelectedOperator) / 5.0f;
+        }
         else selectNorm = gUi.editStage == EditStage::Chop ? 1.0f : 0.0f;
         drawKnob(selectC, leftKnobR, "SELECT", selectNorm);
 
@@ -2573,7 +2973,8 @@ int main(int argc, char** argv) {
             drawSequencerScreen(screen);
         } else if (gUi.mode == InstrumentMode::Synth &&
                    (gUi.page == ScreenPage::Synth || gUi.page == ScreenPage::Env ||
-                    gUi.page == ScreenPage::Lfo || gUi.page == ScreenPage::Global)) {
+                    gUi.page == ScreenPage::Lfo || gUi.page == ScreenPage::Arp ||
+                    gUi.page == ScreenPage::Global)) {
             drawSynthScreen(screen, gUi.page);
         } else if (gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit) {
             drawSamplerScreen(screen, activeTrack(), slices, seqRunning);
@@ -2585,8 +2986,7 @@ int main(int argc, char** argv) {
         } else if (gUi.page == ScreenPage::Lfo) {
             drawPlaceholderScreen(screen, "LFO", "Sampler modulation", "planned for later build");
         } else if (gUi.page == ScreenPage::Arp) {
-            drawPlaceholderScreen(screen, "ARP", gUi.mode == InstrumentMode::Synth ? "FM note repeat / arp" : "Note repeat / stutter",
-                                  "planned performance page");
+            drawPlaceholderScreen(screen, "ARP", "Sampler note repeat / stutter", "planned performance page");
         } else {
             drawPlaceholderScreen(screen, "GLO", gUi.mode == InstrumentMode::Synth ? "Synth globals" : "Sampler globals",
                                   "storage / MIDI / quality later");
@@ -2619,7 +3019,19 @@ int main(int argc, char** argv) {
         } else if (gUi.mode == InstrumentMode::Synth) {
             const auto& patch = gSynth.patch();
             const auto& op = patch.op[gUi.synthSelectedOperator];
-            if (gUi.page == ScreenPage::Env) {
+            if (gUi.page == ScreenPage::Arp) {
+                n1 = static_cast<float>(static_cast<int>(gSynthPerf.config.mode())) /
+                     static_cast<float>(std::max(1, static_cast<int>(fm1::SynthPlayMode::Count) - 1));
+                n2 = static_cast<float>(static_cast<int>(gSynthPerf.config.chordType())) /
+                     static_cast<float>(std::max(1, static_cast<int>(fm1::ChordType::Count) - 1));
+                n3 = static_cast<float>(static_cast<int>(gSynthPerf.config.arpGrid())) /
+                     static_cast<float>(std::max(1, static_cast<int>(fm1::GridResolution::Count) - 1));
+                n4 = static_cast<float>(gSynthPerf.config.gatePercent() - 10) / 90.0f;
+                k1Label = "K1 MODE";
+                k2Label = "K2 CHORD";
+                k3Label = "K3 RATE";
+                k4Label = "K4 GATE";
+            } else if (gUi.page == ScreenPage::Env) {
                 const std::size_t stage = std::min<std::size_t>(gUi.synthEnvStage, 3);
                 n1 = static_cast<float>(op.rates[stage]) / 99.0f;
                 n2 = static_cast<float>(op.levels[stage]) / 99.0f;
@@ -2678,7 +3090,9 @@ int main(int argc, char** argv) {
         const bool synthContext = gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home;
         const bool selLit = gUi.page == ScreenPage::Home ? true
             : (gUi.page == ScreenPage::Seq ? false
-               : (synthContext ? (gUi.page == ScreenPage::Global && gSynth.monophonic()) : at.linkChops));
+               : (synthContext ? ((gUi.page == ScreenPage::Global && gSynth.monophonic()) ||
+                                  (gUi.page == ScreenPage::Arp && gSynthPerf.config.chordType() == fm1::ChordType::User))
+                               : at.linkChops));
         drawButton(topButtons[0], "FX", gUi.page == ScreenPage::Fx);
         drawButton(topButtons[1], "SEL", selLit);
         drawButton(topButtons[2], "ENV", gUi.page == ScreenPage::Env);
@@ -2706,7 +3120,9 @@ int main(int argc, char** argv) {
                 ? "SEQ FM: PRESETS=GRID ALG=SWING FX=APPLY-Q ARP=CLICK OCT-=REC MODE"
                 : "SEQ: PRESETS=GRID ALG=SWING FX=APPLY-Q ARP=CLICK OCT-=REC MODE";
         else if (gUi.mode == InstrumentMode::Synth)
-            footer = "SYNTH: PRESETS=PATCH ALG=ALGORITHM SELECT=OP ENV/LFO=EDIT OCT=RANGE";
+            footer = gUi.page == ScreenPage::Arp
+                ? "SYNTH PERF: K1=MODE K2=CHORD K3=ARP RATE K4=GATE SELECT=PAT SEL=CAPTURE"
+                : "SYNTH: PRESETS=PATCH ALG=ALGORITHM SELECT=OP ENV/LFO=EDIT OCT=RANGE";
         else
             footer = "SELECT=TRIM/CHOP  PRESETS=8/16/24/MAN  OCT-=LINK  OCT+=MONO/POLY  MAN+REC: SEL=UNDO";
         DrawText(footer, static_cast<int>(device.x + 565.0f * scale), static_cast<int>(device.y + 708.0f * scale),
