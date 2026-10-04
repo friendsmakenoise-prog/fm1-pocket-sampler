@@ -81,3 +81,8 @@ Corrects the v0.6.0 DR lane from one-hit-per-step sequencing to a proper drum-ma
 ## v0.6.2 — Mixer FX + Dynamics ⭐
 
 Promotes MIXER from level balancing into the shared sound-shaping hub. A/B/C/FM/DR gain lightweight filter, compressor and kick-triggered duck macros plus shared FX1 delay and FX2 lo-fi sends. A master compressor sits after shared returns. Dedicated reverb is intentionally omitted in favour of ROOM/SLAP/tempo-delay modes and lower RAM pressure. FX3 remains reserved for a later hardware-budget decision rather than being filled for feature-count reasons.
+
+
+## v0.6.3 — HOME Input Safety ⭐
+
+Makes HOME a strict navigation state instead of merely a visual overlay on the last active instrument. SELECT/SEL, MASTER and global PLAY/STOP remain live; parameter knobs, octave controls and instrument edit/function buttons are swallowed while HOME is open. This prevents hidden changes to sampler trim/chops, drum-pad parameters, mixer FX/dynamics or other last-used state while choosing the next top-level area.

@@ -22,9 +22,11 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.6.2 — Mixer FX + Dynamics
+## Current milestone: v0.6.3 — HOME Input Safety
 
-v0.6.2 keeps the v0.6.1 poly Drum architecture and turns MIXER into the shared sound-shaping hub:
+v0.6.3 is a focused control-routing fix on top of v0.6.2. HOME is now a true safe navigation state: **SELECT / SEL**, **MASTER** and global **PLAY/STOP** remain active, while instrument-edit controls are blocked so turning knobs or pressing edit/function buttons cannot change the last-used Sampler, Synth, Drum or Mixer state behind the menu.
+
+The v0.6.2 Mixer FX + Dynamics feature set remains unchanged:
 
 - per-track **FILTER** macro for A/B/C/FM/DR: left = low-pass, centre = open, right = high-pass
 - per-track **COMP** macro plus an independent **master compressor**
@@ -47,6 +49,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 - press **SEL** (or Enter in the desktop build) to enter the highlighted area
 - **HOME** always returns to the four-way menu
 - **PLAY/STOP** remains global even while HOME is open
+- while HOME is open, **K1–K4 / PRESETS / ALGORITHM / OCT± / EDIT / FX / ENV / LFO / GLO / ARP / SEQ / REC** do not edit the previously active instrument
 
 ### SYNTH quick start
 

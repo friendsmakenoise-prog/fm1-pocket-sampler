@@ -47,6 +47,8 @@ With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbou
 | SEL | Enter highlighted area |
 | HOME | Return to the four-way HOME menu |
 | PLAY/STOP | Global transport remains available |
+| MASTER | Global output level remains available |
+| K1–K4 / PRESETS / ALGORITHM / OCT± / edit/function buttons | Safe/inactive on HOME; they cannot change the previously active instrument |
 
 ### SYNTH main page
 
@@ -116,6 +118,8 @@ The five-channel layers always map **K1 / K2 / K3 / K4 / SELECT** to **A / B / C
 | SELECT | Current-layer value for DR; on FX MASTER = duck release |
 | MASTER | Final output level |
 | PLAY/STOP | Global transport remains available |
+| MASTER | Global output level remains available |
+| K1–K4 / PRESETS / ALGORITHM / OCT± / edit/function buttons | Safe/inactive on HOME; they cannot change the previously active instrument |
 
 FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is event-driven from Drum Pad 01 (kick). On FX MASTER, K1 chooses ROOM/SLAP/synced delay time, K2 delay feedback, K3 lo-fi character and K4 master compression. FX3 state is reserved but intentionally has no processor yet.
 

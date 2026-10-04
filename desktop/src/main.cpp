@@ -3882,7 +3882,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.6.2");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.6.3");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -4081,7 +4081,7 @@ int main(int argc, char** argv) {
         if (IsKeyPressed(KEY_BACKSPACE)) {
             if (gUi.page == ScreenPage::Seq) {
                 clearCurrentSequencerStep();
-            } else if (gUi.mode == InstrumentMode::Sampler && t.chopMode == ChopMode::Manual) {
+            } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Sampler && t.chopMode == ChopMode::Manual) {
                 undoLastManualMarker();
             }
         }
@@ -4129,7 +4129,7 @@ int main(int argc, char** argv) {
                 nudgeSequencerSwing(algorithmDelta);
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
                 nudgeSynthAlgorithm(algorithmDelta);
-            } else if (gUi.mode == InstrumentMode::Sampler && !t.sample.empty()) {
+            } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Sampler && !t.sample.empty()) {
                 zoomView(t, algorithmDelta > 0 ? 0.75 : 1.333333, selectedFocusFrame(t));
                 gUi.status = algorithmDelta > 0 ? "Zoom in (auto-centred)." : "Zoom out (auto-centred).";
             }
@@ -4177,12 +4177,12 @@ int main(int argc, char** argv) {
                 if (k3Delta != 0) nudgeSynthOperatorFine(k3Delta);
                 if (k4Delta != 0) nudgeSynthOperatorDetune(k4Delta);
             }
-        } else if (gUi.mode == InstrumentMode::Drum) {
+        } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Drum) {
             if (k1Delta != 0) nudgeDrumLevel(k1Delta);
             if (k2Delta != 0) nudgeDrumTune(k2Delta);
             if (k3Delta != 0) nudgeDrumBoundary(k3Delta, false);
             if (k4Delta != 0) nudgeDrumBoundary(k4Delta, true);
-        } else if (gUi.mode == InstrumentMode::Mixer) {
+        } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Mixer) {
             if (gUi.mixerView == MixerView::MasterFx) {
                 if (k1Delta != 0) nudgeMixerMasterFx(0, k1Delta);
                 if (k2Delta != 0) nudgeMixerMasterFx(1, k2Delta);
@@ -4194,12 +4194,12 @@ int main(int argc, char** argv) {
                 if (k3Delta != 0) nudgeMixerViewChannel(2, k3Delta);
                 if (k4Delta != 0) nudgeMixerViewChannel(3, k4Delta);
             }
-        } else if (gUi.mode == InstrumentMode::Sampler && gUi.editStage == EditStage::Trim) {
+        } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Sampler && gUi.editStage == EditStage::Trim) {
             if (k1Delta != 0) nudgeMasterBoundary(static_cast<long long>(editStep) * k1Delta, false);
             if (k2Delta != 0) nudgeMasterBoundary(static_cast<long long>(editStep) * k2Delta, true);
             if (k3Delta != 0) tuneMaster(static_cast<float>(k3Delta));
             if (k4Delta != 0) gainTrack(static_cast<float>(k4Delta) * 0.05f);
-        } else if (gUi.mode == InstrumentMode::Sampler) {
+        } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Sampler) {
             if (k1Delta != 0) nudgeSliceBoundary(static_cast<long long>(editStep) * k1Delta, false);
             if (k2Delta != 0) nudgeSliceBoundary(static_cast<long long>(editStep) * k2Delta, true);
             if (k3Delta != 0) tuneSelected(static_cast<float>(k3Delta));
@@ -4212,7 +4212,7 @@ int main(int argc, char** argv) {
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
                 gUi.synthOctave = std::max(-2, gUi.synthOctave - 1);
                 gUi.status = TextFormat("SYNTH OCTAVE %+i.", gUi.synthOctave);
-            } else if (gUi.mode == InstrumentMode::Sampler) {
+            } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Sampler) {
                 t.linkChops = !t.linkChops;
                 gUi.status = t.linkChops ? "LINK CHOPS ON." : "LINK CHOPS OFF.";
             }
@@ -4227,7 +4227,7 @@ int main(int argc, char** argv) {
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
                 gUi.synthOctave = std::min(2, gUi.synthOctave + 1);
                 gUi.status = TextFormat("SYNTH OCTAVE %+i.", gUi.synthOctave);
-            } else if (gUi.mode == InstrumentMode::Sampler) {
+            } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Sampler) {
                 t.mono = !t.mono;
                 t.sampler.setMonophonic(t.mono);
                 gUi.status = std::string("SAMPLE ") + trackLetter(gUi.activeTrack) + (t.mono ? " MONO." : " POLY.");
@@ -4275,7 +4275,7 @@ int main(int argc, char** argv) {
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT)) gUi.panning = false;
 
-        if (buttonPressed(topButtons[0])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[0])) {
             if (gUi.page == ScreenPage::Seq) quantizeActiveSequencerTrack();
             else if (gUi.mode == InstrumentMode::Mixer)
                 cycleMixerSendView();
@@ -4314,21 +4314,21 @@ int main(int argc, char** argv) {
                 gUi.status = t.linkChops ? "LINK CHOPS ON." : "LINK CHOPS OFF.";
             }
         }
-        if (buttonPressed(topButtons[2])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[2])) {
             if (gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Env, "SYNTH ENV: SELECT stage, K1 rate, K2 level.");
             else if (gUi.mode == InstrumentMode::Sampler)
                 setPage(ScreenPage::Env, "Sampler ENV reserved for later.");
             else gUi.status = std::string(modeLabel(gUi.mode)) + ": ENV not used on this page.";
         }
-        if (buttonPressed(topButtons[3])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[3])) {
             if (gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Lfo, "SYNTH LFO: rate / depth / feedback / level.");
             else if (gUi.mode == InstrumentMode::Sampler)
                 setPage(ScreenPage::Lfo, "Sampler LFO reserved for later.");
             else gUi.status = std::string(modeLabel(gUi.mode)) + ": LFO not used on this page.";
         }
-        if (buttonPressed(topButtons[4])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[4])) {
             if (gUi.page == ScreenPage::Seq && activeSequencerTrackIndex() == kSynthSeqTrack) {
                 gUi.synthSeqNoteEdit = !gUi.synthSeqNoteEdit;
                 if (gUi.synthSeqNoteEdit) {
@@ -4342,7 +4342,7 @@ int main(int argc, char** argv) {
             else if (gUi.mode == InstrumentMode::Mixer) cycleMixerStripView();
             else setPage(ScreenPage::Edit, "Sample trim / chop edit.");
         }
-        if (buttonPressed(topButtons[5])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[5])) {
             if (gUi.page == ScreenPage::Seq)
                 cycleCountIn();
             else if (gUi.mode == InstrumentMode::Sampler || gUi.mode == InstrumentMode::Synth)
@@ -4357,8 +4357,8 @@ int main(int argc, char** argv) {
             gUi.homeSelection = gUi.mode;
             setPage(ScreenPage::Home, "HOME: choose SAMPLER / SYNTH / DRUM / MIXER.");
         }
-        if (buttonPressed(bottomButtons[1])) gUi.status = "SAVE reserved for project save - we're getting close. :)";
-        if (buttonPressed(bottomButtons[2])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[1])) gUi.status = "SAVE reserved for project save - we're getting close. :)";
+        if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[2])) {
             if (gUi.page == ScreenPage::Seq) toggleClickTrack();
             else if (gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Arp, "SYNTH PERFORMANCE: POLY / MONO / CHORD / ARP.");
@@ -4367,7 +4367,7 @@ int main(int argc, char** argv) {
             else
                 gUi.status = std::string(modeLabel(gUi.mode)) + ": ARP button not assigned here.";
         }
-        if (buttonPressed(bottomButtons[3])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[3])) {
             if (gUi.page == ScreenPage::Seq) {
                 const auto returnPage = seqReturnPageForCurrentMode();
                 setPage(returnPage, TextFormat("BACK TO %s %s.", modeLabel(gUi.mode), screenPageLabel(returnPage)));
@@ -4378,7 +4378,7 @@ int main(int argc, char** argv) {
             }
         }
         if (buttonPressed(bottomButtons[4])) toggleGlobalTransport();
-        if (buttonPressed(bottomButtons[5])) {
+        if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[5])) {
             if (gUi.page == ScreenPage::Seq) {
                 cycleRecordActionMode();
             } else if (gUi.mode == InstrumentMode::Sampler) {
@@ -4635,7 +4635,7 @@ int main(int argc, char** argv) {
             k3Label = "K3 START";
             k4Label = "K4 END";
             k4Highlighted = true;
-        } else if (gUi.mode == InstrumentMode::Mixer) {
+        } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Mixer) {
             if (gUi.mixerView == MixerView::MasterFx) {
                 n1 = static_cast<float>(static_cast<int>(gMixerFx.delayMode())) /
                      static_cast<float>(std::max(1, static_cast<int>(fm1::DelayMode::Count) - 1));
