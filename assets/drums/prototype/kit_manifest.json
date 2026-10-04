@@ -1,0 +1,181 @@
+{
+  "kit_name": "B-Boy Prototype Kit v1",
+  "pads": [
+    {
+      "pad": 1,
+      "label": "KICK TIGHT",
+      "file": "01_KICK_TIGHT.wav",
+      "source": "Kicks/Thk_K.wav",
+      "duration_s": 0.32,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 2,
+      "label": "KICK SUB",
+      "file": "02_KICK_SUB.wav",
+      "source": "Kicks/Thn_K.wav",
+      "duration_s": 1.052,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 3,
+      "label": "SNARE DRY",
+      "file": "03_SNARE_DRY.wav",
+      "source": "Snares/Dry_Snr.wav",
+      "duration_s": 0.33,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 4,
+      "label": "SNARE THICK",
+      "file": "04_SNARE_THICK.wav",
+      "source": "Snares/Thk_Snr2.wav",
+      "duration_s": 0.497,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 5,
+      "label": "CLAP",
+      "file": "05_CLAP.wav",
+      "source": "Claps/Hnd_Clp2.wav",
+      "duration_s": 0.601,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 6,
+      "label": "CHH TIGHT",
+      "file": "06_CHH_TIGHT.wav",
+      "source": "Hi-Hats/Cln_H3.wav",
+      "duration_s": 0.067,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": 1
+    },
+    {
+      "pad": 7,
+      "label": "CHH LOFI",
+      "file": "07_CHH_LOFI.wav",
+      "source": "Hi-Hats/Lof_H.wav",
+      "duration_s": 0.319,
+      "sample_rate": 44100,
+      "channels": 2,
+      "subtype": "PCM_16",
+      "choke_group": 1
+    },
+    {
+      "pad": 8,
+      "label": "OHH",
+      "file": "08_OHH.wav",
+      "source": "Cymbals/CL_OHH2.wav",
+      "duration_s": 0.67,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": 1
+    },
+    {
+      "pad": 9,
+      "label": "CONGA",
+      "file": "09_CONGA.wav",
+      "source": "Percussions/Conga_3.wav",
+      "duration_s": 0.359,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 10,
+      "label": "BONGO",
+      "file": "10_BONGO.wav",
+      "source": "Percussions/Bngo_1.wav",
+      "duration_s": 0.65,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 11,
+      "label": "SHAKER",
+      "file": "11_SHAKER.wav",
+      "source": "Shakers/Tick_Shk.wav",
+      "duration_s": 0.401,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 12,
+      "label": "RIM",
+      "file": "12_RIM.wav",
+      "source": "Snares/Fm_Rim.wav",
+      "duration_s": 0.273,
+      "sample_rate": 44100,
+      "channels": 2,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 13,
+      "label": "CRASH",
+      "file": "13_CRASH.wav",
+      "source": "Cymbals/Lo_Crsh.wav",
+      "duration_s": 4.157,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 14,
+      "label": "RIDE",
+      "file": "14_RIDE.wav",
+      "source": "Cymbals/Ride_04.wav",
+      "duration_s": 0.887,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 15,
+      "label": "TRIANGLE",
+      "file": "15_TRIANGLE.wav",
+      "source": "Percussions/Triangle.wav",
+      "duration_s": 0.317,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    },
+    {
+      "pad": 16,
+      "label": "THUMBS",
+      "file": "16_THUMBS.wav",
+      "source": "Percussions/Thumbs.wav",
+      "duration_s": 0.454,
+      "sample_rate": 44100,
+      "channels": 1,
+      "subtype": "PCM_16",
+      "choke_group": null
+    }
+  ]
+}

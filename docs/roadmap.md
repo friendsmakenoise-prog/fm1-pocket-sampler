@@ -82,10 +82,14 @@
 
 ## Phase 2.6 — 0.6.x groovebox structure
 
-- [ ] Mixer page with immediate multi-channel level control
-- [ ] Drum page / compact 16-one-shot kit concept
-- [ ] decide fifth drum sequencer lane and mixer banking before implementation
-- [ ] project save/load once the expanded session structure is settled
+- [x] Mixer page with immediate A/B/C/FM/DR level control
+- [x] Drum page with compact 16-one-shot prototype kit
+- [x] fifth independent DR sequencer lane
+- [x] hi-hat choke-group support in portable sampler slices
+- [x] reserve per-channel FX send state for future shared effects
+- [ ] mixer FX-send control surface + shared effect DSP
+- [ ] replace local prototype drum audio with cleared/licence-free factory hits
+- [ ] project save/load now that the expanded session structure is settled
 
 ## Phase 3 — resampling and character
 

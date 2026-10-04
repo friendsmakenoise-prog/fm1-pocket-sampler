@@ -41,6 +41,13 @@ void Sampler::stopAllVoices() noexcept {
 void Sampler::noteOn(std::size_t sliceIndex, float velocity) {
     if (!sample_ || sliceIndex >= kMaxSlices || !slices_[sliceIndex].valid()) return;
     if (monophonic_) stopAllVoices();
+    const auto chokeGroup = slices_[sliceIndex].chokeGroup;
+    if (chokeGroup != 0) {
+        for (auto& voice : voices_) {
+            if (voice.active && slices_[voice.sliceIndex].chokeGroup == chokeGroup)
+                voice.active = false;
+        }
+    }
     Voice& voice = voices_[nextVoice_++ % voices_.size()];
     voice.active = true;
     voice.sliceIndex = sliceIndex;

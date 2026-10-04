@@ -67,3 +67,8 @@ Completes the first-pass FM performance-to-sequencer workflow. Live ARP recordin
 ## v0.5.4 — Workflow Lock ⭐
 
 Final v0.5-series polish checkpoint before 0.6.x. SEQ becomes a reversible navigation shortcut: entering it remembers the current working page independently for SAMPLER/SYNTH, and pressing SEQ again returns directly to that page. Live FM ARP printing also gains monitor de-duplication on arp clock edges, preventing the stored second-pass event and live generated note from sounding together while recording/overdubbing. Deliberate >100% gate overlaps remain valid sequence behaviour. The v0.5.x feature set is considered complete here; larger HOME/Mixer/Drum structure belongs to 0.6.x.
+
+
+## v0.6.0 — Drum + Mixer ⭐
+
+Expands the locked v0.5.4 workflow into a five-lane groovebox. HOME becomes a four-way SAMPLER / SYNTH / DRUM / MIXER launcher. DRUM is a dedicated 16-one-shot instrument with its own independent fifth sequence lane, shared REC/OVR/WAIT/count-in/groove workflow, per-pad level/tune/start/end controls and hi-hat choke groups. MIXER provides immediate one-screen A/B/C/FM/DR level control while reserving lightweight per-channel send state for future shared effects. The prototype drum WAVs are deliberately local-only and Git-ignored until distributable factory sounds are chosen.

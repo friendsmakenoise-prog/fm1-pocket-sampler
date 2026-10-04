@@ -46,6 +46,22 @@ int main() {
     sampler.noteOn(0);
     sampler.noteOn(1); // now both voices may overlap.
 
+    // Non-zero choke groups cut matching voices without making the whole
+    // sampler monophonic. Drum mode uses this for open/closed hats.
+    auto hatA = sampler.slice(0);
+    auto hatB = sampler.slice(1);
+    hatA.chokeGroup = 1;
+    hatB.chokeGroup = 1;
+    sampler.setSlice(0, hatA);
+    sampler.setSlice(1, hatB);
+    sampler.noteOn(0);
+    sampler.noteOn(1);
+    std::vector<float> chokeOut(256, 0.0f);
+    sampler.render(chokeOut.data(), chokeOut.size(), 44100);
+    bool chokeAudible = false;
+    for (float v : chokeOut) if (std::abs(v) > 0.0001f) chokeAudible = true;
+    assert(chokeAudible);
+
     // Master/track tuning is additive to per-slice tuning and clamped to a
     // sensible hardware-oriented range.
     sampler.setGlobalSemitones(12.0f);

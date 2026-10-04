@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(fm1_pocket_sampler VERSION 0.5.4 LANGUAGES CXX)
+project(fm1_pocket_sampler VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,13 +62,36 @@ if(FM1_BUILD_DESKTOP)
         set_target_properties(fm1_desktop PROPERTIES
             MACOSX_BUNDLE_BUNDLE_NAME "FM-1 B-Boy Edition"
             MACOSX_BUNDLE_GUI_IDENTIFIER "com.friendsmakenoise.fm1bboyedition"
-            MACOSX_BUNDLE_SHORT_VERSION_STRING "0.5.4"
-            MACOSX_BUNDLE_BUNDLE_VERSION "0.5.4"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "0.6.0"
+            MACOSX_BUNDLE_BUNDLE_VERSION "0.6.0"
         )
     else()
         add_executable(fm1_desktop desktop/src/main.cpp)
     endif()
 
     target_link_libraries(fm1_desktop PRIVATE fm1_core raylib)
-    target_compile_definitions(fm1_desktop PRIVATE FM1_VERSION="0.5.4")
+    target_compile_definitions(fm1_desktop PRIVATE
+        FM1_VERSION="0.6.0"
+        FM1_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    )
+
+    # Keep the prototype drum kit alongside the desktop app so the simulator
+    # works even when launched by Finder rather than from the source tree.
+    if(APPLE)
+        add_custom_command(TARGET fm1_desktop POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+                "$<TARGET_BUNDLE_DIR:fm1_desktop>/Contents/Resources/drums/prototype"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/assets/drums/prototype"
+                "$<TARGET_BUNDLE_DIR:fm1_desktop>/Contents/Resources/drums/prototype"
+        )
+    else()
+        add_custom_command(TARGET fm1_desktop POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+                "$<TARGET_FILE_DIR:fm1_desktop>/assets/drums/prototype"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/assets/drums/prototype"
+                "$<TARGET_FILE_DIR:fm1_desktop>/assets/drums/prototype"
+        )
+    endif()
 endif()

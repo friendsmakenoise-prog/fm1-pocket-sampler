@@ -22,6 +22,7 @@ int main() {
     assert(seq.track(1).length() == 12);
     assert(seq.track(2).length() == 64);
     assert(seq.track(3).length() == 16);
+    assert(seq.track(4).length() == 16);
 
     seq.track(0).setEvent(3, 11, 96);
     const auto& event = seq.track(0).event(3);

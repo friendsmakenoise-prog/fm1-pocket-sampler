@@ -14,34 +14,37 @@ Treat the FM-1 like a tiny late-1990s sampler that happens to contain an FM synt
 - per-track mono/poly playback
 - three simultaneous sampler sequence tracks with independent pattern lengths
 - a fourth **FM synth sequencer lane** sharing the same clock/transport
+- a dedicated **16-pad DRUM track** with its own fifth sequencer lane
+- a top-level **MIXER** for immediate A/B/C/FM/DR level control
 - resampling/destructive workflows planned to make the tight hardware budget part of the instrument
 
 The Akai MPC-style chop workflow is a reference point, but the interface is being redesigned around the controls actually available on the FM-1.
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.5.4 — Workflow Lock (v0.5.x complete)
+## Current milestone: v0.6.0 — Drum + Mixer
 
-The v0.5.x desktop workflow is now treated as a completed baseline before the project moves into 0.6.x:
+v0.6.0 expands the locked v0.5.4 workflow into a five-lane groovebox without changing the protected sampler/synth recording model:
 
-- **SEQ is now a two-way shortcut**: enter the current instrument's sequencer, then press SEQ again to return to the exact working page you came from (ARP, SYNTH, ENV, EDIT, etc.)
-- live ARP printing no longer double-monitors an already printed event on the same clock edge during second-pass/OVR recording, removing the accidental loop-boundary doubling while preserving intentional >100% NOTE EDIT overlaps
-- live ARP output still prints into the FM lane as actual MIDI note events while REC / OVR / WAIT is active
-- printed notes retain their dedicated **96-PPQN tick-resolution lane**, so `1/32`, `1/8T` and `1/16T` timing remains independent of the visible FM step grid
-- FM NOTE EDIT still provides chronological event selection and **10–200%** gate/length editing
-- the global A / B / C / FM REC / OVR / WAIT, count-in and click-subdivision workflow remains unchanged
+- HOME now offers **SAMPLER / SYNTH / DRUM / MIXER** as four top-level areas
+- **DRUM** is a real fifth sequence lane with 16 one-shot pads and the same grid, swing, REC / OVR / WAIT, count-in and global transport behaviour as the other musical lanes
+- the local prototype kit is `BB-01 PROTOTYPE`; pads 06/07/08 share a hi-hat choke group
+- DRUM edit controls are intentionally immediate: **K1 level / K2 tune / K3 start / K4 end** for the selected pad
+- **MIXER** gives one-screen level control for all five sound sources: **K1=A / K2=B / K3=C / K4=FM / SELECT=DRUM**
+- Mixer channel state already reserves two future shared **FX send** values per channel, but v0.6.0 deliberately adds no effect DSP or routing UI yet
+- SEQ remains a two-way shortcut for SAMPLER, SYNTH and DRUM; MIXER has no sequence lane
 
-**v0.5.x workflow lock:** this is the final 0.5-series polish build. Larger structural additions such as Mixer/Drum pages belong to 0.6.x rather than expanding the current milestone further.
+The supplied prototype drum WAVs are for **local development only**. They are included in local test packages but ignored by Git so they cannot be accidentally committed to the public repository. Replace them with cleared/licence-free factory hits before any public firmware distribution.
 
 **Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
 
 ### HOME / instrument split
 
-HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes which editing surface the controls address; the transport and sequencer keep running underneath.
+HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or MIXER changes which surface the controls address; audio and the global transport keep running underneath.
 
-- turn **SELECT** to choose SAMPLER / SYNTH
-- press **SEL** (or Enter in the desktop build) to enter the highlighted personality
-- **HOME** always returns to the two-way menu
+- turn **SELECT** to choose SAMPLER / SYNTH / DRUM / MIXER
+- press **SEL** (or Enter in the desktop build) to enter the highlighted area
+- **HOME** always returns to the four-way menu
 - **PLAY/STOP** remains global even while HOME is open
 
 ### SYNTH quick start
@@ -64,11 +67,28 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 5. **SELECT** chooses arp pattern (`UP`, `DOWN`, `UPDN`, `RND`), **K3** chooses arp rate and **K4** controls gate.
 6. Press **SEQ** from SYNTH to edit the FM lane; press **SEQ again** to jump straight back to PERFORMANCE/ARP. In POLY, repeated keys on the selected step build/toggle a chord; MONO writes/replaces a single note; CHORD writes the expanded chord as actual MIDI notes. In ARP, live recording prints the generated arp notes themselves at the arp's own timing division.
 
+## Drum quick start
+
+1. Press **HOME**, choose **DRUM**, then press **SEL**.
+2. The first 16 playable keys trigger the 16 one-shot pads.
+3. **SELECT** chooses a pad without triggering it.
+4. **K1** edits pad level, **K2** tune, **K3** start and **K4** end.
+5. Pads 06/07/08 are one hi-hat choke group, so a new hat closes the previous one.
+6. Press **SEQ** for the dedicated DR lane; press **SEQ again** to return to DRUM. The same REC / OVR / WAIT, count-in, grid, swing, mute and click workflow applies.
+
+## Mixer quick start
+
+1. Press **HOME**, choose **MIXER**, then press **SEL**.
+2. **K1 / K2 / K3 / K4** control Sample A / B / C / FM level.
+3. Turn **SELECT** for DRUM level.
+4. The physical **MASTER** remains the overall output control.
+5. The mixer shows all five channel levels at once. Two future FX-send values are reserved per channel internally, but effect routing is intentionally not exposed in v0.6.0.
+
 ## Sequencer quick start
 
 1. Load/chop samples on A, B and/or C as normal.
 2. Press **SEQ**.
-3. In SAMPLER, select A/B/C with the final three keys. In SYNTH, the sequencer automatically edits the dedicated FM lane.
+3. In SAMPLER, select A/B/C with the final three keys. SYNTH automatically edits FM; DRUM automatically edits DR.
 4. Use **PRESETS** to choose the active lane's grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for that track's swing.
 5. Use **K1** for sequence length and **K2** to choose a step. Press a chop key to place it precisely.
 6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then press **REC** on any sequence lane to cycle `REC / OVR / WAIT`.
@@ -95,7 +115,7 @@ Sequencer controls:
 - **SEQ** — enter the current instrument's sequencer; press again to return to the last non-SEQ working page
 - **REC (ANY SEQ)** — OFF → REC → OVR → WAIT; REC auto-switches to OVR after the armed lane's first loop
 
-A/B/C/FM lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
+A/B/C/FM/DR lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
 
 **v0.4.1 transport rule:** PLAY/STOP means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
 
@@ -104,7 +124,7 @@ A/B/C/FM lengths, grids and swing settings are independent while BPM, PLAY/STOP 
 
 ### v0.5.2 global recording workflow
 
-- `REC` — fresh first pass. Only the armed A/B/C/FM lane is cleared when recording actually starts; after one complete loop of that lane the mode automatically becomes `OVR`.
+- `REC` — fresh first pass. Only the armed A/B/C/FM/DR lane is cleared when recording actually starts; after one complete loop of that lane the mode automatically becomes `OVR`.
 - `OVR` — nondestructive at lane level. FM merges notes into chord events; sampler lanes replace only the touched destination step because they store one chop per step.
 - `WAIT` — first key/chop becomes step 01 and starts the shared transport immediately; count-in is intentionally bypassed.
 - `COUNT-IN` — OFF / 1 BAR / 2 BAR for REC and OVR, selected with GLO on any SEQ page.
