@@ -3,6 +3,7 @@
 #include <array>
 #include <cassert>
 #include <iostream>
+#include <string>
 
 int main() {
     fm1::SynthPerformance perf;
@@ -13,6 +14,11 @@ int main() {
 
     auto notes = perf.notesForRoot(60);
     assert(notes.count == 1 && notes.notes[0] == 60);
+
+    perf.setMode(fm1::SynthPlayMode::Mono);
+    assert(std::string(perf.modeLabel()) == "MONO");
+    notes = perf.notesForRoot(48);
+    assert(notes.count == 1 && notes.notes[0] == 48);
 
     perf.setMode(fm1::SynthPlayMode::Chord);
     perf.setChordType(fm1::ChordType::Min7);

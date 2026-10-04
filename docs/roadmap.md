@@ -61,10 +61,13 @@
 - [x] playable 6-op / 32-algorithm / 12-voice desktop FM preview core
 - [x] operator / envelope / LFO editing surfaces
 - [x] fourth sequencer lane for FM notes
-- [x] POLY / CHORD / ARP synth performance modes
+- [x] POLY / MONO / CHORD / ARP synth performance modes
 - [x] USER chord capture and one-finger chord arpeggiation
 - [x] polyphonic FM sequence events (up to 6 notes)
 - [x] FM event gate storage + chord-safe quantize
+- [x] global A/B/C/FM REC / OVR / WAIT workflow with automatic first-pass REC→OVR
+- [x] global sequence count-in OFF / 1 BAR / 2 BAR
+- [x] independent click subdivision (1/4 / 1/8 / 1/16 / triplets)
 - [ ] source-level fixed-point/msfa engine integration for hardware target
 - [ ] DX7 128-byte voice pack/unpack fidelity
 - [ ] DX7 SysEx bank import/export

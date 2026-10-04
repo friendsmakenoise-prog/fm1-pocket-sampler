@@ -20,22 +20,22 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.5.1 — Synth Performance + Poly Sequencing
+## Current milestone: v0.5.2 — Record Workflow
 
-The desktop sandbox now includes everything from v0.5.0 plus the first synth-performance layer:
+The sequencer now has a shared MPC-like capture workflow across Sample A / B / C and FM, layered on top of the v0.5.1 polyphonic FM sequencer:
 
-- **POLY / CHORD / ARP** synth performance modes from the ARP page
-- chord shapes: SINGLE / MAJOR / MINOR / 7 / MAJ7 / MIN7 / SUS2 / SUS4 / OCT / USER
-- USER chord capture: in POLY mode hold 2–6 notes and press **SEL**
-- ARP patterns UP / DOWN / UPDN / RND with 1/8, 1/16, 1/32 and triplet rates
-- ARP gate 10–100%, driven from the same global BPM / 96-PPQN clock
-- one-finger chord arpeggiation: ARP expands the selected chord shape before stepping through it
-- the FM sequencer lane is now **polyphonic: up to 6 notes per event**
-- CHORD recording stores the actual pitches, so later chord-mode changes do not alter recorded sequences
-- POLY overdub merges notes landing on the same FM step into one chord event
-- FM sequence events store gate as well as velocity/timing; APPLY Q moves whole chord events together
-- A/B/C sampler sequence events remain the original one-chop-per-step format
-- the v0.5 HOME split, sampler workflow, global transport and per-track groove grids remain unchanged
+- **POLY / MONO / CHORD / ARP** synth performance modes
+- MONO uses last-note priority, making bass/lead playing natural without forcing recorded FM chords to become monophonic
+- REC cycles **OFF → REC → OVR → WAIT → OFF** on **A / B / C / FM** while stopped
+- **REC** clears only the armed lane when the take actually starts; after that lane's first complete loop it automatically becomes **OVR**
+- **OVR** preserves the existing lane; FM merges chord tones, while sampler lanes replace only the touched one-chop destination step
+- **WAIT** ignores count-in: the first key/chop clears only the armed lane, becomes step 01 and starts the shared transport immediately
+- optional **OFF / 1 BAR / 2 BAR** count-in for REC and OVR on every sequence lane; destructive clearing is deferred until the count-in finishes
+- global procedural click subdivision is selectable: **1/4 / 1/8 / 1/16 / 1/8T / 1/16T** (default 1/8)
+- click accents are tiered: strong bar downbeat, medium quarter-note beats, lighter subdivisions
+- count-in clicks are audible even if the normal transport click is disabled
+- live QNTZ / FREE / CURR timing remains independent from REC / OVR / WAIT, so record action and timing are separate decisions
+- v0.5.1 polyphonic chord events, USER chord capture, ARP and A/B/C sampler sequencing remain intact
 
 **Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
 
@@ -62,11 +62,11 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 ## Synth performance quick start
 
 1. Enter **SYNTH**, then press **ARP** to open the PERFORMANCE page.
-2. **K1** chooses `POLY`, `CHORD` or `ARP`.
+2. **K1** chooses `POLY`, `MONO`, `CHORD` or `ARP`.
 3. **K2** chooses the chord shape. `SINGLE` gives a normal held-note arp; choosing a chord gives one-finger chord/arp behaviour.
 4. In `POLY`, hold 2–6 notes and press **SEL** to capture a USER chord shape.
 5. **SELECT** chooses arp pattern (`UP`, `DOWN`, `UPDN`, `RND`), **K3** chooses arp rate and **K4** controls gate.
-6. Press **SEQ** from SYNTH to edit the FM lane. In POLY, repeated keys on the selected step build/toggle a chord; CHORD mode writes the expanded chord as actual MIDI notes.
+6. Press **SEQ** from SYNTH to edit the FM lane. In POLY, repeated keys on the selected step build/toggle a chord; MONO writes/replaces a single note; CHORD writes the expanded chord as actual MIDI notes.
 
 ## Sequencer quick start
 
@@ -75,9 +75,9 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER or SYNTH changes 
 3. In SAMPLER, select A/B/C with the final three keys. In SYNTH, the sequencer automatically edits the dedicated FM lane.
 4. Use **PRESETS** to choose the active lane's grid (`1/8`, `1/16`, `1/32`, `1/8T`, `1/16T`) and **ALGORITHM** for that track's swing.
 5. Use **K1** for sequence length and **K2** to choose a step. Press a chop key to place it precisely.
-6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then arm **REC** and press **PLAY/STOP**.
+6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then press **REC** on any sequence lane to cycle `REC / OVR / WAIT`.
 7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
-8. Press **ARP** on the SEQ page to toggle the click track. **SEL** clears the currently selected step.
+8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Press **GLO** on any SEQ lane to cycle count-in OFF / 1 BAR / 2 BAR. **SEL** clears the currently selected step.
 
 Sequencer controls:
 
@@ -91,15 +91,26 @@ Sequencer controls:
 - **OCT+** — mute active sequence track
 - **FX** — APPLY Q to the active sequence track
 - **ARP** — click on/off while on SEQ
+- **SELECT (SEQ)** — click subdivision: 1/4 / 1/8 / 1/16 / 1/8T / 1/16T
+- **GLO (SEQ)** — count-in: OFF / 1 BAR / 2 BAR
 - **SEL** — clear selected step
 - **PLAY/STOP** — global transport from every page; STOP also silences active audition/sample voices
-- **REC** — live record / overdub arm
+- **REC (ANY SEQ)** — OFF → REC → OVR → WAIT; REC auto-switches to OVR after the armed lane's first loop
 
 A/B/C/FM lengths, grids and swing settings are independent while BPM, PLAY/STOP and click remain global. Grid resolution determines how much musical time each step represents: for example, A can run 16 steps at 1/16 for one bar while C runs 32 steps at 1/32 for one bar of hi-hats.
 
 **v0.4.1 transport rule:** PLAY/STOP means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
 
 **v0.4.2 groove rule:** BPM/transport/click stay shared, but each sequence track owns its own grid and swing. Changing C to 1/32 for hi-hats no longer changes A or B. Live QNTZ and APPLY Q always use the active track's own grid/swing. FREE timing also retains its raw 96-PPQN performance tick, so changing a track's grid before APPLY Q does not move the performance prematurely.
+
+
+### v0.5.2 global recording workflow
+
+- `REC` — fresh first pass. Only the armed A/B/C/FM lane is cleared when recording actually starts; after one complete loop of that lane the mode automatically becomes `OVR`.
+- `OVR` — nondestructive at lane level. FM merges notes into chord events; sampler lanes replace only the touched destination step because they store one chop per step.
+- `WAIT` — first key/chop becomes step 01 and starts the shared transport immediately; count-in is intentionally bypassed.
+- `COUNT-IN` — OFF / 1 BAR / 2 BAR for REC and OVR, selected with GLO on any SEQ page.
+- `CLICK DIV` — turn SELECT on any SEQ page for 1/4 / 1/8 / 1/16 / 1/8T / 1/16T. This is independent of the active track quantize grid.
 
 
 ## Manual chop quick start
@@ -149,10 +160,10 @@ Desktop QWERTY mapping follows the displayed F-based bed:
 - **PLAY/STOP** — same global transport as the sampler
 
 
-### v0.5.1 synth performance controls
+### v0.5.2 synth performance controls
 
 - **ARP** — opens SYNTH PERFORMANCE outside SEQ; remains CLICK on/off inside SEQ
-- **K1** — POLY / CHORD / ARP
+- **K1** — POLY / MONO / CHORD / ARP
 - **K2** — chord shape
 - **K3** — arp rate
 - **K4** — gate

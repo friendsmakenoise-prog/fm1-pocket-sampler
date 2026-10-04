@@ -1,4 +1,5 @@
 #include "fm1/FmSynth.h"
+#include "fm1/RecordWorkflow.h"
 #include "fm1/Sampler.h"
 #include "fm1/Sequencer.h"
 #include "fm1/SynthPerformance.h"
@@ -29,6 +30,7 @@ constexpr int kInitialHeight = 840;
 constexpr std::size_t kMaxSlices = fm1::Sampler::kMaxSlices;
 constexpr std::size_t kTrackCount = 3; // sampler tracks A/B/C
 constexpr std::size_t kSynthSeqTrack = 3;
+constexpr std::size_t kNoSeqTrack = fm1::Sequencer::kTrackCount;
 constexpr uint32_t kOutputSampleRate = 44100;
 constexpr double kBootDurationSeconds = 1.65;
 
@@ -112,9 +114,18 @@ enum class RecordTimingMode : int { Quantized = 0, Free, CurrentStep };
 
 struct SequencerState {
     fm1::Sequencer engine;
+    fm1::RecordWorkflow workflow;
     std::array<std::size_t, fm1::Sequencer::kTrackCount> editStep{};
     bool running = false;
-    bool recordArmed = false;
+    // REC / OVR / WAIT is shared by all four sequencer lanes. recordingTrack
+    // is latched when a take begins so changing the visible lane cannot
+    // accidentally redirect a destructive first pass.
+    bool recordingActive = false;
+    std::size_t armedRecordTrack = kNoSeqTrack;
+    std::size_t recordingTrack = kNoSeqTrack;
+    bool countInActive = false;
+    std::uint64_t countInTick = 0;
+    double countInPhaseFrames = 0.0;
     RecordTimingMode recordMode = RecordTimingMode::Quantized;
     std::uint8_t velocity = 110;
     std::uint64_t globalTick = 0;
@@ -137,6 +148,10 @@ struct PendingSynthNoteOff {
 struct SynthPerformanceState {
     fm1::SynthPerformance config;
     std::array<bool, 128> heldRoots{};
+    std::array<std::uint32_t, 128> heldSerial{};
+    std::array<float, 128> heldVelocity{};
+    std::uint32_t nextHeldSerial = 1;
+    int monoCurrentRoot = -1;
     std::array<std::array<std::uint8_t, fm1::NoteSet::kMaxNotes>, 128> generatedNotes{};
     std::array<std::uint8_t, 128> generatedCount{};
     std::array<std::uint8_t, 128> generatedRefCount{};
@@ -210,7 +225,14 @@ void resetSynthPerformanceVoices(bool clearHeld = true) {
     gSynthPerf.generatedRefCount.fill(0);
     gSynthPerf.generatedCount.fill(0);
     for (auto& notes : gSynthPerf.generatedNotes) notes.fill(0);
-    if (clearHeld) gSynthPerf.heldRoots.fill(false);
+    if (gSynthPerf.monoCurrentRoot >= 0) gSynth.noteOff(gSynthPerf.monoCurrentRoot);
+    gSynthPerf.monoCurrentRoot = -1;
+    if (clearHeld) {
+        gSynthPerf.heldRoots.fill(false);
+        gSynthPerf.heldSerial.fill(0);
+        gSynthPerf.heldVelocity.fill(0.0f);
+        gSynthPerf.nextHeldSerial = 1;
+    }
     gSynthPerf.arpCurrentNote = -1;
     gSynthPerf.arpIndex = 0;
     gSynthPerf.arpDirection = 1;
@@ -305,8 +327,11 @@ void processSynthArpTick(std::uint64_t tick) {
 void synthPerformanceNoteOn(int midiNote, float velocity = 1.0f) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     midiNote = std::clamp(midiNote, 0, 127);
-    if (gSynthPerf.heldRoots[static_cast<std::size_t>(midiNote)]) return;
-    gSynthPerf.heldRoots[static_cast<std::size_t>(midiNote)] = true;
+    const auto rootIndex = static_cast<std::size_t>(midiNote);
+    if (gSynthPerf.heldRoots[rootIndex]) return;
+    gSynthPerf.heldRoots[rootIndex] = true;
+    gSynthPerf.heldSerial[rootIndex] = gSynthPerf.nextHeldSerial++;
+    gSynthPerf.heldVelocity[rootIndex] = velocity;
 
     if (gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp) {
         if (!gSeq.running && !gSynthPerf.localClockRunning) {
@@ -320,9 +345,16 @@ void synthPerformanceNoteOn(int midiNote, float velocity = 1.0f) {
         return;
     }
 
+    if (gSynthPerf.config.mode() == fm1::SynthPlayMode::Mono) {
+        if (gSynthPerf.monoCurrentRoot >= 0) gSynth.noteOff(gSynthPerf.monoCurrentRoot);
+        gSynth.noteOn(midiNote, velocity);
+        gSynthPerf.monoCurrentRoot = midiNote;
+        return;
+    }
+
     const auto notes = gSynthPerf.config.notesForRoot(midiNote);
-    auto& stored = gSynthPerf.generatedNotes[static_cast<std::size_t>(midiNote)];
-    auto& count = gSynthPerf.generatedCount[static_cast<std::size_t>(midiNote)];
+    auto& stored = gSynthPerf.generatedNotes[rootIndex];
+    auto& count = gSynthPerf.generatedCount[rootIndex];
     count = notes.count;
     for (std::size_t i = 0; i < notes.count; ++i) {
         const auto note = notes.notes[i];
@@ -335,14 +367,38 @@ void synthPerformanceNoteOn(int midiNote, float velocity = 1.0f) {
 void synthPerformanceNoteOff(int midiNote) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     midiNote = std::clamp(midiNote, 0, 127);
-    gSynthPerf.heldRoots[static_cast<std::size_t>(midiNote)] = false;
-    const auto count = gSynthPerf.generatedCount[static_cast<std::size_t>(midiNote)];
-    const auto& notes = gSynthPerf.generatedNotes[static_cast<std::size_t>(midiNote)];
+    const auto rootIndex = static_cast<std::size_t>(midiNote);
+    gSynthPerf.heldRoots[rootIndex] = false;
+    gSynthPerf.heldSerial[rootIndex] = 0;
+
+    if (gSynthPerf.config.mode() == fm1::SynthPlayMode::Mono) {
+        if (gSynthPerf.monoCurrentRoot == midiNote) {
+            gSynth.noteOff(midiNote);
+            gSynthPerf.monoCurrentRoot = -1;
+
+            std::uint32_t newest = 0;
+            int fallback = -1;
+            for (std::size_t note = 0; note < gSynthPerf.heldRoots.size(); ++note) {
+                if (gSynthPerf.heldRoots[note] && gSynthPerf.heldSerial[note] >= newest) {
+                    newest = gSynthPerf.heldSerial[note];
+                    fallback = static_cast<int>(note);
+                }
+            }
+            if (fallback >= 0) {
+                gSynth.noteOn(fallback, gSynthPerf.heldVelocity[static_cast<std::size_t>(fallback)]);
+                gSynthPerf.monoCurrentRoot = fallback;
+            }
+        }
+        return;
+    }
+
+    const auto count = gSynthPerf.generatedCount[rootIndex];
+    const auto& notes = gSynthPerf.generatedNotes[rootIndex];
     for (std::size_t i = 0; i < count; ++i) {
         auto& refs = gSynthPerf.generatedRefCount[notes[i]];
         if (refs > 0 && --refs == 0) gSynth.noteOff(notes[i]);
     }
-    gSynthPerf.generatedCount[static_cast<std::size_t>(midiNote)] = 0;
+    gSynthPerf.generatedCount[rootIndex] = 0;
 
     if (gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp && !anyHeldSynthRoots()) {
         if (gSynthPerf.arpCurrentNote >= 0) gSynth.noteOff(gSynthPerf.arpCurrentNote);
@@ -664,13 +720,29 @@ double currentPatternTick(std::size_t trackIndex) {
     return tick;
 }
 
-void triggerClick(bool accent) {
-    if (!gSeq.clickEnabled) return;
+void triggerClick(int accentLevel, bool force = false) {
+    if (!force && !gSeq.clickEnabled) return;
     gSeq.clickFramesTotal = std::max(1U, static_cast<unsigned int>(kOutputSampleRate * 0.028));
     gSeq.clickFramesRemaining = gSeq.clickFramesTotal;
     gSeq.clickPhase = 0.0;
-    gSeq.clickFrequency = accent ? 1900.0 : 1250.0;
-    gSeq.clickAmplitude = accent ? 0.22f : 0.14f;
+    if (accentLevel >= 2) {
+        gSeq.clickFrequency = 1950.0;
+        gSeq.clickAmplitude = 0.23f;
+    } else if (accentLevel == 1) {
+        gSeq.clickFrequency = 1500.0;
+        gSeq.clickAmplitude = 0.17f;
+    } else {
+        gSeq.clickFrequency = 1080.0;
+        gSeq.clickAmplitude = 0.11f;
+    }
+}
+
+void processClickTick(std::uint64_t tick, bool force = false) {
+    const auto divisionTicks = static_cast<std::uint64_t>(gSeq.workflow.clickTicks());
+    if (divisionTicks == 0 || (tick % divisionTicks) != 0) return;
+    const bool downbeat = (tick % (fm1::Sequencer::kPpqn * 4ULL)) == 0U;
+    const bool quarter = (tick % fm1::Sequencer::kPpqn) == 0U;
+    triggerClick(downbeat ? 2 : (quarter ? 1 : 0), force);
 }
 
 void scheduleSynthNoteOff(int midiNote, std::uint64_t offTick) {
@@ -688,8 +760,7 @@ void scheduleSynthNoteOff(int midiNote, std::uint64_t offTick) {
 }
 
 void triggerSequencerTick(std::uint64_t globalTick) {
-    if ((globalTick % fm1::Sequencer::kPpqn) == 0U)
-        triggerClick((globalTick % (fm1::Sequencer::kPpqn * 4ULL)) == 0U);
+    processClickTick(globalTick, false);
 
     for (auto& pending : gSynthSeqNoteOffs) {
         if (pending.active && pending.offTick <= globalTick) {
@@ -717,6 +788,14 @@ void triggerSequencerTick(std::uint64_t globalTick) {
             if (gSeq.engine.eventTick(trackIndex, step, event) != patternTick) continue;
             samplerTrack.sampler.noteOn(event.sliceIndex, static_cast<float>(event.velocity) / 127.0f);
         }
+    }
+
+    if (gSeq.recordingActive && gSeq.recordingTrack < fm1::Sequencer::kTrackCount &&
+        fm1::RecordWorkflow::shouldAutoOverdub(
+            gSeq.workflow.recordMode(), globalTick, gSeq.engine.patternTicks(gSeq.recordingTrack))) {
+        gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Overdub);
+        gUi.status = TextFormat("%s first pass complete - OVR active.",
+                                sequencerTrackLabel(gSeq.recordingTrack));
     }
 
     auto& synthSequence = gSeq.engine.track(kSynthSeqTrack);
@@ -751,25 +830,92 @@ void triggerSequencerTick(std::uint64_t globalTick) {
     }
 }
 
-void stopGlobalTransport(bool resetPosition = true) {
-    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
-    gSeq.running = false;
-    gSeq.recordArmed = false;
-    gSeq.clickFramesRemaining = 0;
-
-    // PLAY/STOP is the hardware-wide transport/panic control. STOP silences
-    // sequencer voices and any edit/audition playback, regardless of page.
+void silenceForTransportStart(bool clearHeld = true) {
     for (auto& t : gTracks) {
         t.sampler.stopAllVoices();
         t.previewPlaying.store(false);
         t.auditionMode = AuditionMode::None;
         t.auditionGateHeld = false;
     }
-    resetSynthPerformanceVoices(true);
+    resetSynthPerformanceVoices(clearHeld);
     gSynth.panic();
     for (auto& pending : gSynthSeqNoteOffs) pending.active = false;
     gUi.auditionKeyCode = 0;
     gUi.auditionFromMouse = false;
+    gSeq.clickFramesRemaining = 0;
+}
+
+void startGlobalTransportNow(bool recording = false, std::size_t recordTrack = kNoSeqTrack,
+                             bool clearRecordTrack = false, bool clearHeld = true) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    silenceForTransportStart(clearHeld);
+    if (clearRecordTrack && recordTrack < fm1::Sequencer::kTrackCount) {
+        gSeq.engine.track(recordTrack).clearAll();
+        gSeq.editStep[recordTrack] = 0;
+    }
+    gSeq.countInActive = false;
+    gSeq.countInTick = 0;
+    gSeq.countInPhaseFrames = 0.0;
+    gSeq.running = true;
+    gSeq.recordingActive = recording && recordTrack < fm1::Sequencer::kTrackCount;
+    gSeq.recordingTrack = gSeq.recordingActive ? recordTrack : kNoSeqTrack;
+    gSeq.armedRecordTrack = gSeq.recordingActive ? recordTrack : gSeq.armedRecordTrack;
+    gSeq.globalTick = 0;
+    gSeq.phaseFrames = 0.0;
+    triggerSequencerTick(0);
+}
+
+void beginArmedTake() {
+    const auto mode = gSeq.workflow.recordMode();
+    const std::size_t track = gSeq.armedRecordTrack < fm1::Sequencer::kTrackCount
+        ? gSeq.armedRecordTrack : activeSequencerTrackIndex();
+    const bool clear = mode == fm1::SequenceRecordMode::Record;
+    startGlobalTransportNow(true, track, clear);
+    gUi.status = TextFormat("%s %s started - %s timing.", sequencerTrackLabel(track),
+                            gSeq.workflow.recordModeLabel(), recordModeLabel(gSeq.recordMode));
+}
+
+void startRecordCountIn(std::size_t track) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    silenceForTransportStart();
+    gSeq.running = false;
+    gSeq.recordingActive = false;
+    gSeq.recordingTrack = kNoSeqTrack;
+    gSeq.armedRecordTrack = track;
+    gSeq.countInActive = true;
+    gSeq.countInTick = 0;
+    gSeq.countInPhaseFrames = 0.0;
+    processClickTick(0, true);
+    gUi.status = TextFormat("COUNT-IN %s - %s click, then %s %s.", gSeq.workflow.countInLabel(),
+                            gSeq.workflow.clickDivisionLabel(), sequencerTrackLabel(track),
+                            gSeq.workflow.recordModeLabel());
+}
+
+void startWaitTake(std::size_t track) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gSeq.armedRecordTrack = track;
+    gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Record);
+    // Do not clear held synth roots here: the key/chord which woke WAIT must
+    // survive long enough to become the first event at transport tick zero.
+    startGlobalTransportNow(true, track, true, false);
+    gUi.status = TextFormat("%s WAIT -> REC: first hit is step 01.", sequencerTrackLabel(track));
+}
+
+void stopGlobalTransport(bool resetPosition = true) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gSeq.running = false;
+    gSeq.recordingActive = false;
+    gSeq.recordingTrack = kNoSeqTrack;
+    gSeq.armedRecordTrack = kNoSeqTrack;
+    gSeq.countInActive = false;
+    gSeq.countInTick = 0;
+    gSeq.countInPhaseFrames = 0.0;
+    gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Off);
+    gSeq.clickFramesRemaining = 0;
+
+    // PLAY/STOP is the hardware-wide transport/panic control. STOP silences
+    // sequencer voices and any edit/audition playback, regardless of page.
+    silenceForTransportStart();
 
     if (resetPosition) {
         gSeq.globalTick = 0;
@@ -786,32 +932,28 @@ bool anyPreviewPlaying() {
 void toggleGlobalTransport() {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
 
-    // If transport OR an edit audition is currently sounding, PLAY/STOP means
-    // STOP. This keeps the physical button dependable as a global silence key.
-    if (gSeq.running || anyPreviewPlaying() || gSynth.hasActiveVoices()) {
+    if (gSeq.running || gSeq.countInActive || anyPreviewPlaying() || gSynth.hasActiveVoices()) {
         stopGlobalTransport(true);
         gUi.status = "GLOBAL STOP.";
         return;
     }
 
-    // Starting transport always begins cleanly from tick zero. Keybed/manual
-    // audition remains independent and can be started again from its own keys.
-    for (auto& t : gTracks) {
-        t.sampler.stopAllVoices();
-        t.previewPlaying.store(false);
-        t.auditionMode = AuditionMode::None;
-        t.auditionGateHeld = false;
+    const auto mode = gSeq.workflow.recordMode();
+    const std::size_t track = gSeq.armedRecordTrack < fm1::Sequencer::kTrackCount
+        ? gSeq.armedRecordTrack : activeSequencerTrackIndex();
+    if (mode == fm1::SequenceRecordMode::Wait) {
+        gUi.status = TextFormat("%s WAIT armed - hit a key/chop to start on step 01.",
+                                sequencerTrackLabel(track));
+        return;
     }
-    resetSynthPerformanceVoices(true);
-    gSynth.panic();
-    for (auto& pending : gSynthSeqNoteOffs) pending.active = false;
-    gUi.auditionKeyCode = 0;
-    gUi.auditionFromMouse = false;
-    gSeq.running = true;
-    gSeq.globalTick = 0;
-    gSeq.phaseFrames = 0.0;
-    gSeq.clickFramesRemaining = 0;
-    triggerSequencerTick(0);
+    if (mode == fm1::SequenceRecordMode::Record || mode == fm1::SequenceRecordMode::Overdub) {
+        gSeq.armedRecordTrack = track;
+        if (gSeq.workflow.countInTicks() > 0) startRecordCountIn(track);
+        else beginArmedTake();
+        return;
+    }
+
+    startGlobalTransportNow(false, kNoSeqTrack, false);
     gUi.status = TextFormat("GLOBAL PLAY %.0f BPM.", gSeq.engine.bpm());
 }
 
@@ -895,11 +1037,80 @@ void cycleRecordTimingMode() {
         gUi.status = "LIVE REC QNTZ: hits snap to nearest swung grid step.";
 }
 
+void cycleClickDivision(int delta) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gSeq.workflow.cycleClickDivision(delta);
+    gUi.status = TextFormat("CLICK DIV %s.", gSeq.workflow.clickDivisionLabel());
+}
+
+void cycleCountIn() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gSeq.workflow.cycleCountIn(1);
+    gUi.status = TextFormat("COUNT-IN %s.", gSeq.workflow.countInLabel());
+}
+
+void cycleRecordActionMode() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    const auto seqIndex = activeSequencerTrackIndex();
+
+    if (gSeq.countInActive) {
+        gSeq.countInActive = false;
+        gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Off);
+        gSeq.recordingActive = false;
+        gSeq.recordingTrack = kNoSeqTrack;
+        gSeq.armedRecordTrack = kNoSeqTrack;
+        gSeq.clickFramesRemaining = 0;
+        gUi.status = "Record/count-in cancelled.";
+        return;
+    }
+
+    if (gSeq.running) {
+        if (gSeq.recordingActive) {
+            gSeq.recordingActive = false;
+            gSeq.recordingTrack = kNoSeqTrack;
+            gSeq.armedRecordTrack = kNoSeqTrack;
+            gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Off);
+            gUi.status = "Recording OFF - transport keeps playing.";
+        } else {
+            gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Overdub);
+            gSeq.recordingActive = true;
+            gSeq.recordingTrack = seqIndex;
+            gSeq.armedRecordTrack = seqIndex;
+            gUi.status = TextFormat("%s OVR punch-in active.", sequencerTrackLabel(seqIndex));
+        }
+        return;
+    }
+
+    // Changing lanes while stopped starts a fresh REC/OVR/WAIT cycle for the
+    // newly selected lane instead of inheriting another lane's armed state.
+    if (gSeq.armedRecordTrack != kNoSeqTrack && gSeq.armedRecordTrack != seqIndex)
+        gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Off);
+    gSeq.armedRecordTrack = seqIndex;
+    gSeq.workflow.cycleRecordMode(1);
+
+    const auto mode = gSeq.workflow.recordMode();
+    if (mode == fm1::SequenceRecordMode::Wait)
+        gUi.status = TextFormat("%s WAIT armed: first key/chop starts step 01 (no count-in).",
+                                sequencerTrackLabel(seqIndex));
+    else if (mode == fm1::SequenceRecordMode::Record)
+        gUi.status = TextFormat("%s REC armed: clears on start, then auto-OVR. CI %s.",
+                                sequencerTrackLabel(seqIndex), gSeq.workflow.countInLabel());
+    else if (mode == fm1::SequenceRecordMode::Overdub)
+        gUi.status = TextFormat("%s OVR armed: preserves pattern. CI %s.",
+                                sequencerTrackLabel(seqIndex), gSeq.workflow.countInLabel());
+    else {
+        gSeq.armedRecordTrack = kNoSeqTrack;
+        gUi.status = "Record mode OFF.";
+    }
+}
+
 void toggleClickTrack() {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     gSeq.clickEnabled = !gSeq.clickEnabled;
     if (!gSeq.clickEnabled) gSeq.clickFramesRemaining = 0;
-    gUi.status = gSeq.clickEnabled ? "CLICK ON: quarter-note metronome." : "CLICK OFF.";
+    gUi.status = gSeq.clickEnabled
+        ? TextFormat("CLICK ON: %s subdivision.", gSeq.workflow.clickDivisionLabel())
+        : "CLICK OFF.";
 }
 
 void quantizeActiveSequencerTrack() {
@@ -933,15 +1144,45 @@ void sequencerKeyHit(std::size_t keyIndex) {
     if (seqIndex == kSynthSeqTrack) {
         synthRoot = synthMidiForKey(keyIndex);
         synthNotes = gSynthPerf.config.notesForRoot(synthRoot);
-        synthPerformanceNoteOn(synthRoot, static_cast<float>(gSeq.velocity) / 127.0f);
     } else {
         auto& samplerTrack = gTracks[seqIndex];
         if (samplerTrack.sample.empty() || keyIndex >= samplerTrack.activeSlices) return;
         samplerTrack.selectedSlice = keyIndex;
-        samplerTrack.sampler.noteOn(keyIndex, static_cast<float>(gSeq.velocity) / 127.0f);
     }
 
-    if (gSeq.running && gSeq.recordArmed) {
+    const bool armedHere = gSeq.armedRecordTrack == seqIndex &&
+        gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off;
+    if (!gSeq.running && !gSeq.countInActive && armedHere &&
+        gSeq.workflow.recordMode() == fm1::SequenceRecordMode::Wait) {
+        startWaitTake(seqIndex);
+    }
+
+    // Always audition the performed event, including during count-in/rehearsal.
+    if (seqIndex == kSynthSeqTrack)
+        synthPerformanceNoteOn(synthRoot, static_cast<float>(gSeq.velocity) / 127.0f);
+    else
+        gTracks[seqIndex].sampler.noteOn(keyIndex, static_cast<float>(gSeq.velocity) / 127.0f);
+
+    // During count-in the keybed is rehearsal-only on every lane. This avoids
+    // accidentally step-writing another lane while a take is counting in.
+    if (!gSeq.running && gSeq.countInActive) {
+        gUi.status = TextFormat("COUNT-IN: %s - %s rehearsal only.", gSeq.workflow.countInLabel(),
+                                sequencerTrackLabel(seqIndex));
+        return;
+    }
+
+    // REC/OVR can be armed and rehearsed before PLAY without silently writing
+    // steps. WAIT is the exception: startWaitTake() above starts transport and
+    // deliberately falls through so this first gesture becomes step 01.
+    if (!gSeq.running && armedHere) {
+        gUi.status = TextFormat("%s %s armed - press PLAY%s.", sequencerTrackLabel(seqIndex),
+                                gSeq.workflow.recordModeLabel(),
+                                gSeq.workflow.recordMode() == fm1::SequenceRecordMode::Wait ? " or hit a key/chop" : "");
+        return;
+    }
+
+    const bool liveRecordActive = gSeq.recordingActive && gSeq.recordingTrack == seqIndex;
+    if (gSeq.running && liveRecordActive) {
         const double patternTick = currentPatternTick(seqIndex);
         std::int16_t timingTicks = 0;
         bool freeTiming = false;
@@ -964,22 +1205,28 @@ void sequencerKeyHit(std::size_t keyIndex) {
             std::size_t count = 0;
             const auto existing = sequence.event(step);
 
-            // Live POLY recording groups notes that land on the same destination
-            // step into one chord event. CHORD mode arrives here already expanded
-            // to its actual pitches, so the sequence never depends on a later
-            // chord-mode setting.
-            if (existing.active && existing.noteCount > 0) {
+            // FM OVR deliberately merges chord tones. During a fresh REC pass
+            // the pattern was cleared at take start, so this same rule groups
+            // near-simultaneous key presses into the chord being performed.
+            // MONO remains last-note-wins for bass and lead lines.
+            const bool monoInput = gSynthPerf.config.mode() == fm1::SynthPlayMode::Mono;
+            if (!monoInput && existing.active && existing.noteCount > 0) {
                 for (std::size_t i = 0; i < existing.noteCount && count < merged.size(); ++i)
                     merged[count++] = existing.notes[i];
             }
             for (std::size_t i = 0; i < synthNotes.count && count < merged.size(); ++i) {
                 const auto note = synthNotes.notes[i];
+                if (monoInput) {
+                    merged[0] = note;
+                    count = 1;
+                    break;
+                }
                 bool duplicate = false;
                 for (std::size_t j = 0; j < count; ++j) if (merged[j] == note) duplicate = true;
                 if (!duplicate) merged[count++] = note;
             }
 
-            const bool keepExistingTiming = existing.active && existing.noteCount > 0;
+            const bool keepExistingTiming = !monoInput && existing.active && existing.noteCount > 0;
             const auto velocity = static_cast<std::uint8_t>(keepExistingTiming
                 ? std::max<int>(existing.velocity, gSeq.velocity) : gSeq.velocity);
             sequence.setPolyEvent(step, merged, count, velocity,
@@ -987,16 +1234,22 @@ void sequencerKeyHit(std::size_t keyIndex) {
                                   keepExistingTiming ? existing.timingTicks : timingTicks,
                                   keepExistingTiming ? existing.freeTiming : freeTiming,
                                   keepExistingTiming ? existing.rawTick : rawTick);
-            gUi.status = TextFormat("REC %s FM: %i note%s -> step %02i.", recordModeLabel(gSeq.recordMode),
+            gUi.status = TextFormat("%s %s %s: %i note%s -> step %02i.", gSeq.workflow.recordModeLabel(),
+                                    recordModeLabel(gSeq.recordMode), sequencerTrackLabel(seqIndex),
                                     static_cast<int>(count), count == 1 ? "" : "s", static_cast<int>(step + 1));
         } else {
+            // A/B/C store one chop per step, so OVR replaces only the touched
+            // destination step while every other event in the lane is kept.
             sequence.setEvent(step, keyIndex, gSeq.velocity, timingTicks, freeTiming, rawTick);
             if (freeTiming)
-                gUi.status = TextFormat("REC FREE %s: key %02i -> step %02i %+it.", sequencerTrackLabel(seqIndex),
-                                        static_cast<int>(keyIndex + 1), static_cast<int>(step + 1), static_cast<int>(timingTicks));
+                gUi.status = TextFormat("%s FREE %s: S%02i -> step %02i %+it.",
+                                        gSeq.workflow.recordModeLabel(), sequencerTrackLabel(seqIndex),
+                                        static_cast<int>(keyIndex + 1), static_cast<int>(step + 1),
+                                        static_cast<int>(timingTicks));
             else
-                gUi.status = TextFormat("REC %s %s: key %02i -> step %02i.", recordModeLabel(gSeq.recordMode),
-                                        sequencerTrackLabel(seqIndex), static_cast<int>(keyIndex + 1), static_cast<int>(step + 1));
+                gUi.status = TextFormat("%s %s %s: S%02i -> step %02i.", gSeq.workflow.recordModeLabel(),
+                                        recordModeLabel(gSeq.recordMode), sequencerTrackLabel(seqIndex),
+                                        static_cast<int>(keyIndex + 1), static_cast<int>(step + 1));
         }
     } else if (!gSeq.running) {
         if (seqIndex == kSynthSeqTrack) {
@@ -1031,7 +1284,7 @@ void sequencerKeyHit(std::size_t keyIndex) {
             }
         } else {
             sequence.setEvent(step, keyIndex, gSeq.velocity, 0, false);
-            gUi.status = TextFormat("SEQ %s step %02i = key %02i.", sequencerTrackLabel(seqIndex),
+            gUi.status = TextFormat("SEQ %s step %02i = S%02i.", sequencerTrackLabel(seqIndex),
                                     static_cast<int>(step + 1), static_cast<int>(keyIndex + 1));
         }
     }
@@ -1691,11 +1944,12 @@ void audioCallback(void* bufferData, unsigned int frames) {
     while (rendered < frames) {
         unsigned int chunk = frames - rendered;
 
-        const bool localArpClock = !gSeq.running && gSynthPerf.localClockRunning &&
+        const bool localArpClock = !gSeq.running && !gSeq.countInActive && gSynthPerf.localClockRunning &&
             gSynthPerf.config.mode() == fm1::SynthPlayMode::Arp;
         const double tickFrames = gSeq.engine.framesPerTick(kOutputSampleRate);
-        if ((gSeq.running || localArpClock) && tickFrames > 0.0) {
-            const double phase = gSeq.running ? gSeq.phaseFrames : gSynthPerf.localPhaseFrames;
+        if ((gSeq.running || localArpClock || gSeq.countInActive) && tickFrames > 0.0) {
+            const double phase = gSeq.running ? gSeq.phaseFrames
+                : (gSeq.countInActive ? gSeq.countInPhaseFrames : gSynthPerf.localPhaseFrames);
             const double remaining = std::max(0.0, tickFrames - phase);
             const auto framesToBoundary = static_cast<unsigned int>(std::max(1.0, std::ceil(remaining)));
             chunk = std::min(chunk, framesToBoundary);
@@ -1711,6 +1965,17 @@ void audioCallback(void* bufferData, unsigned int frames) {
                 gSeq.phaseFrames -= tickFrames;
                 ++gSeq.globalTick;
                 triggerSequencerTick(gSeq.globalTick);
+            }
+        } else if (gSeq.countInActive && tickFrames > 0.0) {
+            gSeq.countInPhaseFrames += chunk;
+            while (gSeq.countInActive && gSeq.countInPhaseFrames + 1e-9 >= tickFrames) {
+                gSeq.countInPhaseFrames -= tickFrames;
+                ++gSeq.countInTick;
+                if (gSeq.countInTick >= gSeq.workflow.countInTicks()) {
+                    beginArmedTake();
+                } else {
+                    processClickTick(gSeq.countInTick, true);
+                }
             }
         } else if (localArpClock && tickFrames > 0.0) {
             gSynthPerf.localPhaseFrames += chunk;
@@ -1916,9 +2181,7 @@ void drawSynthScreen(Rectangle screen, ScreenPage page) {
     DrawText(gSynth.patchName(), static_cast<int>(screen.x + 70), static_cast<int>(screen.y + 8), 10, kCream);
     DrawText(TextFormat("ALG %02i  FB%i", gSynth.patch().algorithm + 1, gSynth.patch().feedback),
              static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 28), 9, kSynthCyan);
-    const char* performanceLabel = gSynthPerf.config.mode() == fm1::SynthPlayMode::Poly
-        ? (gSynth.monophonic() ? "MONO" : "POLY")
-        : gSynthPerf.config.modeLabel();
+    const char* performanceLabel = gSynthPerf.config.modeLabel();
     DrawText(TextFormat("%s  LV%.0f%%", performanceLabel, gSynth.gain() * 100.0f),
              static_cast<int>(screen.x + screen.width - 78), static_cast<int>(screen.y + 28), 8, kSynthPink);
 
@@ -1974,7 +2237,7 @@ void drawSynthScreen(Rectangle screen, ScreenPage page) {
         }
         DrawText("K1=MODE K2=CHORD K3=RATE K4=GATE  SELECT=ARP PAT", static_cast<int>(screen.x + 8),
                  static_cast<int>(screen.y + screen.height - 27), 6, kScreenDim);
-        DrawText("POLY: hold 2-6 notes + SEL = capture USER chord", static_cast<int>(screen.x + 8),
+        DrawText("Hold 2-6 notes + SEL = capture USER chord", static_cast<int>(screen.x + 8),
                  static_cast<int>(screen.y + screen.height - 15), 6, kSynthCyan);
     } else if (page == ScreenPage::Lfo) {
         DrawText("LFO / GLOBAL MOTION", static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 103), 10, kSynthCyan);
@@ -2398,8 +2661,10 @@ void drawSequencerScreen(Rectangle screen) {
              static_cast<int>(screen.y + 7), 11, kMarker);
 
     const char* grooveLine = sequence.swingApplies()
-        ? TextFormat("%s  SW%.0f  CLK %s", sequence.gridLabel(), sequence.swing(), gSeq.clickEnabled ? "ON" : "OFF")
-        : TextFormat("%s  SW--  CLK %s", sequence.gridLabel(), gSeq.clickEnabled ? "ON" : "OFF");
+        ? TextFormat("%s  SW%.0f  CLK %s %s", sequence.gridLabel(), sequence.swing(),
+                     gSeq.workflow.clickDivisionLabel(), gSeq.clickEnabled ? "ON" : "OFF")
+        : TextFormat("%s  SW--  CLK %s %s", sequence.gridLabel(),
+                     gSeq.workflow.clickDivisionLabel(), gSeq.clickEnabled ? "ON" : "OFF");
     DrawText(grooveLine, static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 25), 9,
              gSeq.clickEnabled ? kMarker : (synthLane ? kSynthPink : kScreenGreen));
     DrawText(TextFormat("LEN %02i  %.2f BEAT  EDIT %02i", static_cast<int>(length), beats,
@@ -2462,19 +2727,38 @@ void drawSequencerScreen(Rectangle screen) {
                         static_cast<int>(gSeq.engine.track(1).length()), static_cast<int>(gSeq.engine.track(2).length()),
                         static_cast<int>(gSeq.engine.track(3).length())), static_cast<int>(screen.x + 8), bottomY, 7,
              synthLane ? kSynthCyan : kScreenGreen);
-    DrawText(TextFormat("VEL %03i  REC %s", static_cast<int>(gSeq.velocity), recordModeLabel(gSeq.recordMode)),
-             static_cast<int>(screen.x + 8), bottomY + 14, 9,
+    const bool laneRecordSelected = (gSeq.armedRecordTrack == seqIndex || gSeq.recordingTrack == seqIndex) &&
+                                    gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off;
+    const char* laneRecordLabel = laneRecordSelected ? gSeq.workflow.recordModeLabel() : "OFF";
+    DrawText(TextFormat("VEL %03i %s  %s  CI %s", static_cast<int>(gSeq.velocity), recordModeLabel(gSeq.recordMode),
+                        laneRecordLabel, gSeq.workflow.countInLabel()),
+             static_cast<int>(screen.x + 8), bottomY + 14, 8,
              gSeq.recordMode == RecordTimingMode::Free ? kMarker : (synthLane ? kSynthPink : kScreenGreen));
 
     const char* mute = sequence.muted() ? "MUTE" : "LIVE";
     DrawText(mute, static_cast<int>(screen.x + screen.width - MeasureText(mute, 10) - 8), bottomY, 10,
              sequence.muted() ? Color{233, 84, 72, 255} : (synthLane ? kSynthCyan : kScreenGreen));
-    const char* transport = gSeq.recordArmed ? "REC" : (gSeq.running ? "PLAY" : "STOP");
-    DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 10) - 8), bottomY + 14, 10,
-             gSeq.recordArmed ? Color{233, 84, 72, 255} : (gSeq.running ? kMarker : (synthLane ? kSynthPink : kScreenGreen)));
 
-    DrawText("PRESETS=GRID ALG=SWING FX=APPLY-Q ARP=CLICK", static_cast<int>(screen.x + 8),
-             static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
+    const char* transport = "STOP";
+    bool recordColour = false;
+    if (gSeq.countInActive) {
+        transport = "COUNT";
+        recordColour = true;
+    } else if (gSeq.recordingActive && gSeq.recordingTrack == seqIndex) {
+        transport = gSeq.workflow.recordModeLabel();
+        recordColour = true;
+    } else if (!gSeq.running && gSeq.armedRecordTrack == seqIndex &&
+               gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off) {
+        transport = gSeq.workflow.recordModeLabel();
+        recordColour = true;
+    } else if (gSeq.running) {
+        transport = "PLAY";
+    }
+    DrawText(transport, static_cast<int>(screen.x + screen.width - MeasureText(transport, 10) - 8), bottomY + 14, 10,
+             recordColour ? Color{233, 84, 72, 255} : (gSeq.running ? kMarker : (synthLane ? kSynthPink : kScreenGreen)));
+
+    DrawText("SELECT=CLK DIV  GLO=COUNT-IN  REC=REC/OVR/WAIT",
+             static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
 }
 
 void setPage(ScreenPage page, const char* status) {
@@ -2486,7 +2770,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.1");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.5.2");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -2583,7 +2867,9 @@ int main(int argc, char** argv) {
         std::size_t mousePianoIndex = 0;
         if (gUi.page != ScreenPage::Home && handlePianoMouse(pianoKeys, mousePianoIndex)) {
             if (gUi.mode == InstrumentMode::Synth) {
-                if (gUi.page == ScreenPage::Seq) {
+                const bool waitStart = !gSeq.running && gSeq.armedRecordTrack == kSynthSeqTrack &&
+                    gSeq.workflow.recordMode() == fm1::SequenceRecordMode::Wait;
+                if (gUi.page == ScreenPage::Seq || waitStart) {
                     if (mousePianoIndex < kMaxSlices) {
                         const int midi = synthMidiForKey(mousePianoIndex);
                         gUi.synthMouseNote = midi;
@@ -2623,7 +2909,9 @@ int main(int argc, char** argv) {
                 if (gUi.mode == InstrumentMode::Synth) {
                     const int midi = synthMidiForKey(i);
                     gUi.synthHeldMidiByKey[i] = midi;
-                    if (gUi.page == ScreenPage::Seq) sequencerKeyHit(i);
+                    const bool waitStart = !gSeq.running && gSeq.armedRecordTrack == kSynthSeqTrack &&
+                        gSeq.workflow.recordMode() == fm1::SequenceRecordMode::Wait;
+                    if (gUi.page == ScreenPage::Seq || waitStart) sequencerKeyHit(i);
                     else synthPerformanceNoteOn(midi, 1.0f);
                 } else if (gUi.page == ScreenPage::Seq) {
                     sequencerKeyHit(i);
@@ -2664,8 +2952,10 @@ int main(int argc, char** argv) {
         }
 
         const int selectDelta = knobDelta(selectC, leftKnobR, mouseWheel);
-        if (selectDelta != 0 && gUi.page != ScreenPage::Seq) {
-            if (gUi.page == ScreenPage::Home) {
+        if (selectDelta != 0) {
+            if (gUi.page == ScreenPage::Seq) {
+                cycleClickDivision(selectDelta);
+            } else if (gUi.page == ScreenPage::Home) {
                 gUi.homeSelection = selectDelta > 0 ? InstrumentMode::Synth : InstrumentMode::Sampler;
                 gUi.status = std::string("HOME: ") + modeLabel(gUi.homeSelection) + " selected - press SEL.";
             } else if (gUi.mode == InstrumentMode::Synth) {
@@ -2822,8 +3112,10 @@ int main(int argc, char** argv) {
                 clearCurrentSequencerStep();
             } else if (gUi.mode == InstrumentMode::Synth) {
                 if (gUi.page == ScreenPage::Global) {
-                    if (gSynthPerf.config.mode() != fm1::SynthPlayMode::Poly && !gSynth.monophonic()) {
-                        gUi.status = "CHORD / ARP requires synth POLY. Switch performance mode to POLY first.";
+                    const auto perfMode = gSynthPerf.config.mode();
+                    if ((perfMode == fm1::SynthPlayMode::Chord || perfMode == fm1::SynthPlayMode::Arp) &&
+                        !gSynth.monophonic()) {
+                        gUi.status = "CHORD / ARP needs the engine in POLY voice mode.";
                     } else {
                         gSynth.setMonophonic(!gSynth.monophonic());
                         gUi.status = gSynth.monophonic() ? "SYNTH MONO." : "SYNTH POLY (12 voices).";
@@ -2848,8 +3140,12 @@ int main(int argc, char** argv) {
             if (gUi.mode == InstrumentMode::Synth) setPage(ScreenPage::Synth, "SYNTH main edit.");
             else setPage(ScreenPage::Edit, "Sample trim / chop edit.");
         }
-        if (buttonPressed(topButtons[5]))
-            setPage(ScreenPage::Global, gUi.mode == InstrumentMode::Synth ? "SYNTH global / voice mode." : "Global sampler settings placeholder.");
+        if (buttonPressed(topButtons[5])) {
+            if (gUi.page == ScreenPage::Seq)
+                cycleCountIn();
+            else
+                setPage(ScreenPage::Global, gUi.mode == InstrumentMode::Synth ? "SYNTH global / voice mode." : "Global sampler settings placeholder.");
+        }
 
         if (buttonPressed(bottomButtons[0])) {
             gUi.homeSelection = gUi.mode;
@@ -2859,7 +3155,7 @@ int main(int argc, char** argv) {
         if (buttonPressed(bottomButtons[2])) {
             if (gUi.page == ScreenPage::Seq) toggleClickTrack();
             else setPage(ScreenPage::Arp, gUi.mode == InstrumentMode::Synth
-                ? "SYNTH PERFORMANCE: POLY / CHORD / ARP."
+                ? "SYNTH PERFORMANCE: POLY / MONO / CHORD / ARP."
                 : "Sampler note repeat / stutter reserved.");
         }
         if (buttonPressed(bottomButtons[3])) {
@@ -2868,11 +3164,7 @@ int main(int argc, char** argv) {
         if (buttonPressed(bottomButtons[4])) toggleGlobalTransport();
         if (buttonPressed(bottomButtons[5])) {
             if (gUi.page == ScreenPage::Seq) {
-                std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
-                gSeq.recordArmed = !gSeq.recordArmed;
-                gUi.status = gSeq.recordArmed
-                    ? TextFormat("SEQ REC armed: %s timing.", recordModeLabel(gSeq.recordMode))
-                    : "SEQ REC disarmed.";
+                cycleRecordActionMode();
             } else if (gUi.mode == InstrumentMode::Sampler) {
                 auto& at = activeTrack();
                 if (at.chopMode != ChopMode::Manual) setChopMode(at, ChopMode::Manual);
@@ -2893,7 +3185,7 @@ int main(int argc, char** argv) {
         }
 
         const auto slices = snapshotSlices(activeTrack());
-        bool seqRunning = false, seqRecordArmed = false, seqMuted = false, seqClick = false;
+        bool seqRunning = false, seqCountInActive = false, seqRecordArmed = false, seqMuted = false, seqClick = false;
         float seqBpm = 90.0f, seqSwing = 50.0f;
         std::size_t seqLength = 16, seqEdit = 0;
         int seqVelocity = 110, seqGridIndex = 1;
@@ -2903,7 +3195,10 @@ int main(int argc, char** argv) {
             const auto seqIndex = activeSequencerTrackIndex();
             const auto& sequence = gSeq.engine.track(seqIndex);
             seqRunning = gSeq.running;
-            seqRecordArmed = gSeq.recordArmed;
+            seqCountInActive = gSeq.countInActive;
+            seqRecordArmed = (gSeq.armedRecordTrack == seqIndex &&
+                              gSeq.workflow.recordMode() != fm1::SequenceRecordMode::Off) ||
+                             (gSeq.recordingActive && gSeq.recordingTrack == seqIndex);
             seqRecordMode = gSeq.recordMode;
             seqMuted = sequence.muted();
             seqClick = gSeq.clickEnabled;
@@ -2930,7 +3225,9 @@ int main(int argc, char** argv) {
         drawKnob(masterC, leftKnobR, "MASTER", gMasterVolume.load());
         float selectNorm = 0.0f;
         if (gUi.page == ScreenPage::Home) selectNorm = gUi.homeSelection == InstrumentMode::Synth ? 1.0f : 0.0f;
-        else if (gUi.page == ScreenPage::Seq) selectNorm = 0.5f;
+        else if (gUi.page == ScreenPage::Seq)
+            selectNorm = static_cast<float>(static_cast<int>(gSeq.workflow.clickDivision())) /
+                         static_cast<float>(std::max(1, static_cast<int>(fm1::ClickDivision::Count) - 1));
         else if (gUi.mode == InstrumentMode::Synth) {
             if (gUi.page == ScreenPage::Env) selectNorm = static_cast<float>(gUi.synthEnvStage) / 3.0f;
             else if (gUi.page == ScreenPage::Arp)
@@ -3098,12 +3395,14 @@ int main(int argc, char** argv) {
         drawButton(topButtons[2], "ENV", gUi.page == ScreenPage::Env);
         drawButton(topButtons[3], "LFO", gUi.page == ScreenPage::Lfo);
         drawButton(topButtons[4], "EDIT", gUi.page == ScreenPage::Edit || gUi.page == ScreenPage::Synth);
-        drawButton(topButtons[5], "GLO", gUi.page == ScreenPage::Global);
+        drawButton(topButtons[5], "GLO", gUi.page == ScreenPage::Global ||
+                   (gUi.page == ScreenPage::Seq &&
+                    gSeq.workflow.countInBars() != fm1::CountInBars::Off));
         drawButton(bottomButtons[0], "HOME", gUi.page == ScreenPage::Home);
         drawButton(bottomButtons[1], "SAVE", false);
         drawButton(bottomButtons[2], "ARP", gUi.page == ScreenPage::Seq ? seqClick : gUi.page == ScreenPage::Arp);
         drawButton(bottomButtons[3], "SEQ", gUi.page == ScreenPage::Seq);
-        drawButton(bottomButtons[4], "PLAY/STOP", seqRunning);
+        drawButton(bottomButtons[4], "PLAY/STOP", seqRunning || seqCountInActive);
         drawButton(bottomButtons[5], "REC", gUi.page == ScreenPage::Seq ? seqRecordArmed
                                                     : (gUi.mode == InstrumentMode::Sampler ? gUi.punchArmed : false), true);
 
@@ -3116,12 +3415,10 @@ int main(int argc, char** argv) {
         if (gUi.page == ScreenPage::Home)
             footer = "HOME: SELECT=MODE  SEL=ENTER  PLAY/STOP=GLOBAL";
         else if (gUi.page == ScreenPage::Seq)
-            footer = gUi.mode == InstrumentMode::Synth
-                ? "SEQ FM: PRESETS=GRID ALG=SWING FX=APPLY-Q ARP=CLICK OCT-=REC MODE"
-                : "SEQ: PRESETS=GRID ALG=SWING FX=APPLY-Q ARP=CLICK OCT-=REC MODE";
+            footer = "SEQ: REC=REC/OVR/WAIT  SELECT=CLICK DIV  GLO=COUNT-IN  OCT-=QNTZ MODE";
         else if (gUi.mode == InstrumentMode::Synth)
             footer = gUi.page == ScreenPage::Arp
-                ? "SYNTH PERF: K1=MODE K2=CHORD K3=ARP RATE K4=GATE SELECT=PAT SEL=CAPTURE"
+                ? "SYNTH PERF: K1=POLY/MONO/CHORD/ARP K2=CHORD K3=ARP RATE K4=GATE SEL=CAPTURE"
                 : "SYNTH: PRESETS=PATCH ALG=ALGORITHM SELECT=OP ENV/LFO=EDIT OCT=RANGE";
         else
             footer = "SELECT=TRIM/CHOP  PRESETS=8/16/24/MAN  OCT-=LINK  OCT+=MONO/POLY  MAN+REC: SEL=UNDO";

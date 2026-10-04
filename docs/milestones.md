@@ -53,3 +53,7 @@ HOME becomes the structural split between SAMPLER and SYNTH while preserving one
 ## v0.5.1 — Synth Performance + Poly Sequencing
 
 Turns the former ARP placeholder into the synth performance area: POLY, one-finger CHORD and clocked ARP modes, user-chord capture, multiple arp patterns/rates and gate. The FM sequencer lane now stores up to six actual MIDI pitches per event, allowing recorded chord progressions while keeping A/B/C sampler event semantics untouched. Chord events remain one timing object for FREE/QNTZ/APPLY-Q so their internal voicing cannot be pulled apart by quantization.
+
+## v0.5.2 — Record Workflow
+
+Adds last-note-priority MONO performance plus a global sequencer recording workflow for A/B/C/FM: REC for a fresh first pass, OVR for nondestructive lane-level overdub, and WAIT for first-key/chop transport start. REC automatically becomes OVR after the armed lane's first pattern cycle. REC/OVR gain optional 1- or 2-bar count-in on every lane, while the procedural click now has independently selectable 1/4, 1/8, 1/16 and triplet subdivisions with hierarchical accents. Record action remains separate from QNTZ/FREE/CURR timing.

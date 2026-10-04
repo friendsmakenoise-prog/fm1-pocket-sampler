@@ -37,7 +37,7 @@ The first five white keys become PRE / GATE / 1SHOT / LOOP / TAIL audition funct
 
 With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbouring chops.
 
-## HOME + SYNTH — v0.5.1
+## HOME + SYNTH — v0.5.2
 
 ### HOME
 
@@ -70,30 +70,30 @@ With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbou
 The v0.5 desktop synth is a playable DX7-style integration core, not yet a bit-exact copy of the stock fixed-point FM-1 engine.
 
 
-### SYNTH PERFORMANCE / ARP page — v0.5.1
+### SYNTH PERFORMANCE / ARP page — v0.5.2
 
 | FM-1 control | Function |
 |---|---|
-| K1 | POLY / CHORD / ARP performance mode |
+| K1 | POLY / MONO / CHORD / ARP performance mode |
 | K2 | Chord shape: SINGLE / MAJOR / MINOR / 7 / MAJ7 / MIN7 / SUS2 / SUS4 / OCT / USER |
 | K3 | Arp rate: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
 | K4 | Gate 10–100% |
 | SELECT | Arp pattern: UP / DOWN / UPDN / RND |
-| SEL | Capture USER chord from 2–6 held notes; capture in POLY mode |
+| SEL | Capture USER chord from 2–6 held notes |
 | ARP | Open this performance page outside SEQ |
 
-ARP uses global BPM and the same 96-PPQN timing base. With transport running it phase-locks to the master clock; while stopped it can run from a local clock at the same BPM. Selecting a chord shape in ARP mode expands each held root before the arp chooses notes, enabling one-finger chord arpeggiation.
+ARP uses global BPM and the same 96-PPQN timing base. With transport running it phase-locks to the master clock; while stopped it can run from a local clock at the same BPM. Selecting a chord shape in ARP mode expands each held root before the arp chooses notes, enabling one-finger chord arpeggiation. MONO is a live last-note-priority performance mode: releasing the newest note returns to the most recently held earlier note, while the FM sequencer itself remains capable of polyphonic chord events.
 
-### Polyphonic FM sequencing — v0.5.1
+### Polyphonic FM sequencing — v0.5.2
 
-FM sequence events can contain up to **6 absolute MIDI notes** with shared velocity, gate and timing. In POLY step-entry, repeated key presses on one selected step add/toggle notes. In CHORD mode, pressing one root writes the expanded chord pitches into the event. Live overdub merges notes that land on the same destination step. APPLY Q moves the whole poly event together rather than quantizing chord tones independently. Sampler A/B/C event storage is unchanged.
+FM sequence events can contain up to **6 absolute MIDI notes** with shared velocity, gate and timing. In POLY step-entry, repeated key presses on one selected step add/toggle notes. In CHORD mode, pressing one root writes the expanded chord pitches into the event. Live FM OVR merges notes that land on the same destination step. REC begins from a cleared FM lane and automatically switches to OVR after its first complete FM-pattern loop. WAIT clears at the moment the first key/chord is played, writes that gesture to step 01 and starts the shared transport. APPLY Q moves the whole poly event together rather than quantizing chord tones independently. Sampler A/B/C remain one-chop-per-step, so OVR replaces only the touched sampler step.
 
-## SEQ page — v0.5.1
+## SEQ page — v0.5.2
 
 | FM-1 control | Sequencer function |
 |---|---|
 | PLAY/STOP | Global transport; starts/stops all sequence tracks from any page |
-| REC | Arm live record/overdub |
+| REC | Any sequence lane: cycle OFF / REC / OVR / WAIT while stopped; while playing, punch OVR on/off on the selected lane |
 | PRESETS | Active track grid: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
 | ALGORITHM | Active track swing 50–75% on straight grids |
 | K1 | Active track length, 1–64 steps |
@@ -104,13 +104,17 @@ FM sequence events can contain up to **6 absolute MIDI notes** with shared veloc
 | OCT+ | Mute/unmute active sequence track |
 | FX | APPLY Q to active track (SEQ context) |
 | ARP | Click on/off (SEQ context) |
+| SELECT | Click subdivision: 1/4 / 1/8 / 1/16 / 1/8T / 1/16T |
+| GLO (SEQ) | Count-in OFF / 1 BAR / 2 BAR; WAIT intentionally ignores count-in |
 | SEL | Clear selected step |
 | final 3 keys | SAMPLER mode: select A/B/C; SYNTH mode uses the FM lane automatically |
 | first 24 keys | Place/audition chop or FM note; during REC+PLAY, record the active lane |
 
 A/B/C/FM share one **96 PPQN** clock, BPM, global PLAY/STOP and click, but each track keeps its own 1–64-step length, grid resolution and swing. Quantized events follow that track's current swing grid dynamically. FREE events retain both their signed display offset and their raw captured 96-PPQN tick until APPLY Q is used; changing the track grid first does not move the raw performance. APPLY Q then moves them to the nearest grid point for that track and clears the old unquantized timing.
 
-The click is synthesized procedurally at quarter-note intervals, with a stronger beat-1 accent every four quarter notes.
+REC/OVR/WAIT is available on A/B/C/FM and is independent from QNTZ/FREE/CURR. REC controls whether the armed lane is replaced for the first pass, OVR preserves the lane while updating touched destinations, WAIT controls key-start, and QNTZ/FREE/CURR still determines where the performed event lands in time. FM OVR merges chord tones; sampler OVR replaces only the touched one-chop step.
+
+The click is synthesized procedurally with a selectable subdivision (1/4, 1/8, 1/16, 1/8T or 1/16T). Beat 1 of each 4/4 bar is strongest, quarter-note beats receive a medium accent and intermediate subdivisions are lighter. Count-in uses the selected click subdivision even when the normal transport click is switched off.
 
 ## Desktop shortcuts
 

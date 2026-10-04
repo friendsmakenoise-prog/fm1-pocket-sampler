@@ -34,6 +34,7 @@ ChordShape shapeFor(ChordType type) noexcept {
 const char* SynthPerformance::modeLabel() const noexcept {
     switch (mode_) {
         case SynthPlayMode::Poly: return "POLY";
+        case SynthPlayMode::Mono: return "MONO";
         case SynthPlayMode::Chord: return "CHORD";
         case SynthPlayMode::Arp: return "ARP";
         case SynthPlayMode::Count: break;
@@ -124,7 +125,7 @@ NoteSet SynthPerformance::chordNotes(int midiNote, ChordType type) const noexcep
 }
 
 NoteSet SynthPerformance::notesForRoot(int midiNote) const noexcept {
-    if (mode_ == SynthPlayMode::Poly) {
+    if (mode_ == SynthPlayMode::Poly || mode_ == SynthPlayMode::Mono) {
         NoteSet one{};
         one.notes[0] = static_cast<std::uint8_t>(std::clamp(midiNote, 0, 127));
         one.count = 1;

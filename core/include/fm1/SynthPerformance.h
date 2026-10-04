@@ -8,7 +8,7 @@
 
 namespace fm1 {
 
-enum class SynthPlayMode : std::uint8_t { Poly = 0, Chord, Arp, Count };
+enum class SynthPlayMode : std::uint8_t { Poly = 0, Mono, Chord, Arp, Count };
 enum class ChordType : std::uint8_t {
     Single = 0,
     Major,
