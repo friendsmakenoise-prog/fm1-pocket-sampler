@@ -105,23 +105,34 @@ Normal FM step events can contain up to **6 absolute MIDI notes** with shared ve
 
 Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. The local `BB-01 PROTOTYPE` WAVs are development-only and are ignored by Git.
 
-### MIXER page — v0.6.2
+### MIXER page — v0.7.2
 
 The five-channel layers always map **K1 / K2 / K3 / K4 / SELECT** to **A / B / C / FM / DR**.
 
 | Control | Mixer function |
 |---|---|
+| first 5 white keys | Toggle performance mute for A / B / C / FM / DR |
 | EDIT | Cycle LEVEL → FILTER → COMP → DUCK → LEVEL |
+| PRESETS (DUCK layer) | Select duck trigger source: Drum Pad 01–16 |
 | FX | Cycle FX1 DELAY SEND → FX2 LOFI SEND → LEVEL |
 | GLO | Open FX MASTER page |
 | K1/K2/K3/K4 | Current-layer value for A/B/C/FM |
 | SELECT | Current-layer value for DR; on FX MASTER = duck release |
 | MASTER | Final output level |
 | PLAY/STOP | Global transport remains available |
-| MASTER | Global output level remains available |
-| K1–K4 / PRESETS / ALGORITHM / OCT± / edit/function buttons | Safe/inactive on HOME; they cannot change the previously active instrument |
 
-FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is event-driven from Drum Pad 01 (kick). On FX MASTER, K1 chooses ROOM/SLAP/synced delay time, K2 delay feedback, K3 lo-fi character and K4 master compression. FX3 state is reserved but intentionally has no processor yet.
+FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is event-driven from the Drum Pad 01–16 source selected with PRESETS on the DUCK layer. On FX MASTER, K1 chooses ROOM/SLAP/synced delay time, K2 delay feedback, K3 lo-fi character and K4 master compression. FX3 state is reserved but intentionally has no processor yet. Performance mute is pre-send: muting a source removes its dry signal and stops new delay/lo-fi feed, but any delay tail already circulating is allowed to decay naturally.
+
+### Page input ownership — v0.7.1
+
+Controls that do not have a visible assignment on the current page are inert rather than falling through to the last-used edit surface. In particular:
+
+- sampler FX/ENV/LFO/ARP/GLO utility pages cannot change trim/chop values or arm MAN capture behind the screen;
+- synth FX/GLOBAL and other pages no longer inherit main-operator K/SELECT/PRESETS/ALGORITHM edits unless that page explicitly owns them;
+- HOME keeps its v0.6.3 safe-navigation rule;
+- MASTER and PLAY/STOP remain deliberately global;
+- navigation buttons may still move to their named page, and the synth keybed remains playable across synth performance/edit pages;
+- undocumented duplicate SEL actions were removed: LINK CHOPS belongs to OCT-, and drum triggering belongs to the pad keybed.
 
 ## SEQ page — v0.6.1
 

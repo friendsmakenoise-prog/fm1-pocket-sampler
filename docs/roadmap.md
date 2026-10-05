@@ -95,7 +95,7 @@
 - [ ] replace local prototype drum audio with cleared/licence-free factory hits
 - [ ] project save/load now that the expanded session structure is settled
 
-## Phase 2.7 — v0.7.x sequencer utilities
+## Phase 2.7 — v0.7.x workflow + performance utilities
 
 - [x] single-level pattern-focused sequencer Undo
 - [x] long-press SEL gesture for Undo
@@ -103,6 +103,9 @@
 - [x] FM printed-ARP tick events follow HALF / DOUBLE
 - [x] whole-pattern DR HALF / DOUBLE across all 16 pad lanes
 - [x] long-press GLO SEQ TOOLS overlay
+- [x] one-touch A/B/C/FM/DR mixer performance mutes on the first five white keys
+- [x] pre-send mute behaviour with existing delay tails preserved
+- [x] page-input ownership audit to block hidden edit fall-through
 - [ ] project save/load
 
 ## Phase 3 — resampling and character

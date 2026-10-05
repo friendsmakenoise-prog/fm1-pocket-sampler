@@ -91,3 +91,12 @@ Makes HOME a strict navigation state instead of merely a visual overlay on the l
 ## v0.7.0 — Sequencer Tools & Undo ⭐
 
 Adds a low-cost pattern workflow layer to the locked groovebox structure. Long-press SEL provides one level of sequencer Undo for destructive musical actions, while long-press GLO opens portable HALF/DOUBLE tools. A/B/C/FM transforms respect the 64-step ceiling and keep FM printed-ARP events aligned; DR transforms all 16 pad lanes together across its 1/2/4-bar structure. Odd-length HALF operations are refused rather than rounded. The feature changes metadata only and does not duplicate sample audio or add DSP load.
+
+## v0.7.1 — Mixer Performance Mutes + Input Safety ⭐
+
+Turns the MIXER keybed into a direct five-channel performance surface: the first five white keys toggle A/B/C/FM/DR mute with one press. Mute is applied before the shared sends, so muted sources stop feeding dry/delay/lo-fi while existing delay tails decay naturally. The same build audits page ownership and removes hidden control fall-through from sampler utility pages and synth pages that do not visibly own main-operator controls. MASTER, global PLAY/STOP and explicit navigation remain intentionally global.
+
+
+## v0.7.2 — Assignable Duck Source ⭐
+
+Makes the existing sidechain-style DUCK routing performance-configurable without adding another page or DSP block. On the MIXER DUCK layer, PRESETS selects Drum Pad 01–16 as the trigger source. The source is stored in portable MixerFx state and is honoured by both live drum hits and sequenced drum playback. Resource cost is effectively negligible.

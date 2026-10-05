@@ -35,6 +35,43 @@ int main() {
         assert(std::abs(out[0] - 0.75f) < 0.0001f);
     }
 
+
+    {
+        fm1::MixerFx fx(1000);
+        fx.channel(1).muted = true;
+        auto in = buffers();
+        in[0].assign(kFrames, 0.25f);
+        in[1].assign(kFrames, 0.50f);
+        std::vector<float> out(kFrames, 0.0f);
+        auto p = pointers(in);
+        fx.process(p, out.data(), out.size(), 120.0f);
+        assert(out[0] > 0.25f); // short de-click fade begins from the current live level
+        assert(std::abs(out.back() - 0.25f) < 0.001f);
+    }
+
+    {
+        // Muting a source stops new dry/send signal but does not kill a delay
+        // repeat that was already circulating in the shared bus.
+        fm1::MixerFx fx(1000);
+        fx.channel(0).delaySend = 1.0f;
+        fx.setDelayMode(fm1::DelayMode::Slap);
+        fx.setDelayFeedback(0.0f);
+        fx.setDelayReturn(1.0f);
+
+        auto in = buffers();
+        in[0][0] = 1.0f;
+        auto p = pointers(in);
+        std::vector<float> first(64, 0.0f);
+        fx.process(p, first.data(), first.size(), 120.0f);
+
+        fx.channel(0).muted = true;
+        auto silent = buffers();
+        auto sp = pointers(silent);
+        std::vector<float> second(128, 0.0f);
+        fx.process(sp, second.data(), second.size(), 120.0f);
+        assert(second[56] > 0.90f); // 120-sample slap: 64 + 56
+    }
+
     {
         fm1::MixerFx fx(1000);
         fx.channel(0).duck = 1.0f;
@@ -47,6 +84,18 @@ int main() {
         fx.process(p, out.data(), out.size(), 120.0f);
         assert(out[0] < 0.20f);
         assert(out[400] > out[0]);
+    }
+
+    {
+        fm1::MixerFx fx(1000);
+        fx.setDuckSourcePad(7);
+        assert(fx.duckSourcePad() == 7);
+        assert(!fx.triggerDuckFromPad(0));
+        assert(fx.duckEnvelope() == 0.0f);
+        assert(fx.triggerDuckFromPad(7));
+        assert(fx.duckEnvelope() == 1.0f);
+        fx.setDuckSourcePad(999);
+        assert(fx.duckSourcePad() == fm1::MixerFx::kDuckSourcePadCount - 1);
     }
 
     {

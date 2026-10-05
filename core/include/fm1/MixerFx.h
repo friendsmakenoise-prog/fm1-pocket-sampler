@@ -18,6 +18,9 @@ enum class DelayMode : std::uint8_t {
 };
 
 struct ChannelFxSettings {
+    // Performance mute happens before the shared FX sends. Existing delay tails
+    // are therefore allowed to decay naturally after a channel is muted.
+    bool muted = false;
     // -1 = dark low-pass, 0 = open/bypass, +1 = progressively steeper high-pass.
     float filter = 0.0f;
     // 0..1 macro amount. Internally controls threshold, ratio and modest makeup.
@@ -34,6 +37,7 @@ struct ChannelFxSettings {
 class MixerFx {
 public:
     static constexpr std::size_t kChannelCount = 5; // A / B / C / FM / DR
+    static constexpr std::size_t kDuckSourcePadCount = 16;
 
     explicit MixerFx(std::uint32_t sampleRate = 44100);
 
@@ -61,7 +65,10 @@ public:
 
     void setDuckReleaseMs(float milliseconds) noexcept;
     [[nodiscard]] float duckReleaseMs() const noexcept { return duckReleaseMs_; }
+    void setDuckSourcePad(std::size_t pad) noexcept;
+    [[nodiscard]] std::size_t duckSourcePad() const noexcept { return duckSourcePad_; }
     void triggerDuck() noexcept;
+    bool triggerDuckFromPad(std::size_t pad) noexcept;
     [[nodiscard]] float duckEnvelope() const noexcept { return duckEnvelope_; }
 
     void reset() noexcept;
@@ -88,6 +95,7 @@ private:
 
     std::uint32_t sampleRate_ = 44100;
     std::array<ChannelFxSettings, kChannelCount> channels_{};
+    std::array<float, kChannelCount> muteGain_{1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     std::array<float, kChannelCount> filterState_{};
     std::array<DynamicsState, kChannelCount> compressorState_{};
     DynamicsState masterState_{};
@@ -108,6 +116,7 @@ private:
 
     float duckEnvelope_ = 0.0f;
     float duckReleaseMs_ = 280.0f;
+    std::size_t duckSourcePad_ = 0;
 };
 
 } // namespace fm1

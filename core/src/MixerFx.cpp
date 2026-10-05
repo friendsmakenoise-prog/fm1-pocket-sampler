@@ -73,8 +73,18 @@ void MixerFx::setDuckReleaseMs(float milliseconds) noexcept {
     duckReleaseMs_ = std::clamp(milliseconds, 40.0f, 1200.0f);
 }
 
+void MixerFx::setDuckSourcePad(std::size_t pad) noexcept {
+    duckSourcePad_ = std::min<std::size_t>(pad, kDuckSourcePadCount - 1);
+}
+
 void MixerFx::triggerDuck() noexcept {
     duckEnvelope_ = 1.0f;
+}
+
+bool MixerFx::triggerDuckFromPad(std::size_t pad) noexcept {
+    if (pad != duckSourcePad_) return false;
+    triggerDuck();
+    return true;
 }
 
 void MixerFx::rebuildDelayBuffer() {
@@ -85,6 +95,7 @@ void MixerFx::rebuildDelayBuffer() {
 }
 
 void MixerFx::reset() noexcept {
+    for (std::size_t c = 0; c < kChannelCount; ++c) muteGain_[c] = channels_[c].muted ? 0.0f : 1.0f;
     filterState_.fill(0.0f);
     compressorState_.fill(DynamicsState{});
     masterState_ = DynamicsState{};
@@ -188,11 +199,17 @@ void MixerFx::process(const std::array<float*, kChannelCount>& inputs,
             filterAlpha[c] = 1.0f - std::exp(-2.0f * kPi * cutoff / static_cast<float>(sampleRate_));
             highPass[c] = true;
         }
-        delayHasSend = delayHasSend || channels_[c].delaySend > 0.0001f;
-        lofiHasSend = lofiHasSend || channels_[c].lofiSend > 0.0001f;
+        const bool audibleOrFading = !channels_[c].muted || muteGain_[c] > 0.0001f;
+        if (audibleOrFading) {
+            delayHasSend = delayHasSend || channels_[c].delaySend > 0.0001f;
+            lofiHasSend = lofiHasSend || channels_[c].lofiSend > 0.0001f;
+        }
     }
 
     const float duckCoeff = std::exp(-1.0f / (0.001f * duckReleaseMs_ * static_cast<float>(sampleRate_)));
+    // Tiny de-click ramp: performance mutes feel immediate without hard-cutting
+    // a non-zero waveform sample. This is deliberately cheap enough for hardware.
+    const float muteCoeff = std::exp(-1.0f / (0.003f * static_cast<float>(sampleRate_)));
     const std::size_t delayFrames = std::clamp<std::size_t>(
         static_cast<std::size_t>(std::lround(delaySeconds(bpm) * static_cast<float>(sampleRate_))),
         1, delayBuffer_.size() - 1);
@@ -220,6 +237,10 @@ void MixerFx::process(const std::array<float*, kChannelCount>& inputs,
             const float duckDepth = clamp01(channels_[c].duck);
             const float duckGain = 1.0f - duckEnvelope_ * duckDepth * 0.88f;
             sample *= std::max(0.08f, duckGain);
+
+            const float muteTarget = channels_[c].muted ? 0.0f : 1.0f;
+            muteGain_[c] = muteCoeff * muteGain_[c] + (1.0f - muteCoeff) * muteTarget;
+            sample *= muteGain_[c];
 
             dry += sample;
             delayInput += sample * clamp01(channels_[c].delaySend);
