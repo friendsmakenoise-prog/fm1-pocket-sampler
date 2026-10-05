@@ -59,6 +59,11 @@ public:
         return userIntervals_;
     }
     [[nodiscard]] std::size_t userIntervalCount() const noexcept { return userIntervalCount_; }
+    void setUserIntervals(const std::array<std::int8_t, NoteSet::kMaxNotes>& intervals,
+                          std::size_t count) noexcept {
+        userIntervals_ = intervals;
+        userIntervalCount_ = count > NoteSet::kMaxNotes ? NoteSet::kMaxNotes : count;
+    }
 
 private:
     [[nodiscard]] NoteSet chordNotes(int midiNote, ChordType type) const noexcept;

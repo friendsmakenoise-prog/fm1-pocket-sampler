@@ -115,3 +115,7 @@ Moves SYNTH PERFORMANCE arp-pattern selection from SELECT to PRESETS and gives t
 ## v0.7.5 — Drum Performance Mutes / Version 7 Complete ⭐
 
 Closes the v0.7 workflow series with a live drum-arrangement surface. OCT+ on DRUM toggles PAD MUTE mode; while active, the first 16 playable keys toggle the 16 independent drum sequencer lanes mute/live instead of auditioning them. Mutes are non-destructive, do not cut existing tails, and are stored in the portable drum lane state so HALF/DOUBLE and recording clears preserve the performance mix. This completes the Version 7 performance/navigation pass.
+
+## v0.8.0 — Phrase Recording + Project Persistence ⭐
+
+Closes the two remaining core workflow gaps. Live non-ARP FM recording now captures real key-held duration: QNTZ/FREE/CURR determine the event start, while release determines phrase length. Step-event gate storage expands to 10–6400% without increasing the event footprint; printed ARP articulation remains 10–200%. SAVE is activated as a project command: tap writes the versioned default `.fm1p` slot and hold reloads it, restoring sequencer/drum, FM, mixer/FX and sampler edit state plus desktop sample-source references.

@@ -151,7 +151,7 @@ Controls that do not have a visible assignment on the current page are inert rat
 | K1 | A/B/C/FM: active track length, 1–64 steps. DR: shared drum-pattern length, 1–4 bars |
 | K2 | Step edit cursor; on DR, step cursor for the selected pad lane; in FM NOTE EDIT, chronological FM event cursor |
 | K3 | Global tempo, 40–240 BPM |
-| K4 | Event velocity; in FM NOTE EDIT, selected-event gate/length 10–200% |
+| K4 | Event velocity; in FM NOTE EDIT, ARP gate 10–200% or step-phrase length 10–6400% |
 | OCT- | Cycle QNTZ / FREE / CURR live-record timing |
 | OCT+ | Mute/unmute active sequence track |
 | FX | APPLY Q to active track (SEQ context) |
@@ -167,7 +167,7 @@ Controls that do not have a visible assignment on the current page are inert rat
 A/B/C/FM/DR share one **96 PPQN** clock, BPM, global PLAY/STOP and click. A/B/C/FM retain independent 1–64-step track length/grid/swing. DR is internally sixteen pad lanes: all pads share a 1–4-bar DR pattern duration, while each pad owns its own grid and swing. This allows multiple pads to fire on the same tick and allows, for example, an 1/8 kick lane under an 1/16 or 1/32 hi-hat lane. APPLY Q on DR affects only the currently selected pad lane. FREE drum hits retain their exact master-clock tick until that pad is quantized.
 
 
-FM ARP recording is intentionally **arp-clocked**: generated notes are stored at their actual 96-PPQN arp ticks rather than being forced onto the currently displayed FM grid. While a held live ARP is actively printing/overdubbing, an already stored printed event on that exact arp clock edge is not double-monitored underneath the live note; this prevents loop-boundary doubling on later passes without changing deliberate >100% gate overlaps during normal playback. The live ARP gate becomes the printed note's initial gate. NOTE EDIT can then extend or shorten individual events from 10–200%; values above 100% overlap the following rhythmic unit.
+FM ARP recording is intentionally **arp-clocked**: generated notes are stored at their actual 96-PPQN arp ticks rather than being forced onto the currently displayed FM grid. While a held live ARP is actively printing/overdubbing, an already stored printed event on that exact arp clock edge is not double-monitored underneath the live note; this prevents loop-boundary doubling on later passes without changing deliberate >100% gate overlaps during normal playback. The live ARP gate becomes the printed note's initial gate. NOTE EDIT keeps printed ARP events at 10–200%. Normal step events can extend to 6400%, and live FM recording writes actual key-held duration into those step events on release.
 
 REC/OVR/WAIT is available on A/B/C/FM/DR and is independent from QNTZ/FREE/CURR. REC controls whether the armed top-level instrument lane is replaced for the first pass, OVR preserves existing material, and WAIT controls key-start. On DR, a fresh REC clears the whole drum pattern when the take begins, while OVR writes only into the pad lanes actually played; simultaneous pads therefore stack instead of replacing one another. QNTZ/FREE/CURR determines where directly performed sampler/FM/drum events land. **Printed ARP events are the deliberate exception:** because the arp is already clock-generated, its exact arp ticks are stored regardless of the visible FM grid or live-input timing mode. FM OVR merges chord tones for direct note/chord input.
 
@@ -224,3 +224,10 @@ On any SEQ page:
 | SEL in SEQ TOOLS | Execute the selected transform |
 
 DOUBLE duplicates the complete current pattern into its new second half. A/B/C/FM stop at 64 steps; DR operates on all 16 pad lanes together and can grow 1→2→4 bars. HALF keeps the first half and is allowed only when the current duration divides cleanly by two: even A/B/C/FM lengths and DR 4→2→1. FM printed-ARP tick events are transformed with the visible FM pattern. HALF/DOUBLE are immediately recoverable with long-press SEL.
+
+### SAVE / LOAD — v0.8.0
+
+- **Tap SAVE** — save the current project to the default project slot.
+- **Hold SAVE** — load the default project slot.
+- SAVE is a deliberate global project command rather than a page-owned edit control.
+- Desktop projects store musical/parameter state plus A/B/C source-file references; the hardware target will map the same project concepts onto its compressed sample bank.

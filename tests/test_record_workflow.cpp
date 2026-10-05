@@ -39,6 +39,12 @@ int main() {
     assert(!fm1::RecordWorkflow::shouldAutoOverdub(fm1::SequenceRecordMode::Overdub, 384, 384));
     assert(!fm1::RecordWorkflow::shouldAutoOverdub(fm1::SequenceRecordMode::Record, 0, 384));
 
+    // v0.8.0: held synth notes retain actual phrase duration rather than the
+    // current fixed arp gate. A 36-tick hold on a 24-tick step is 150%.
+    assert(fm1::RecordWorkflow::heldGatePercent(36.0, 24) == 150);
+    assert(fm1::RecordWorkflow::heldGatePercent(2.0, 24) == fm1::StepEvent::kMinGatePercent);
+    assert(fm1::RecordWorkflow::heldGatePercent(999999.0, 24) == fm1::StepEvent::kMaxGatePercent);
+
     assert(std::strcmp(workflow.clickDivisionLabel(), "1/16T") == 0);
     std::cout << "record workflow tests passed\n";
     return 0;

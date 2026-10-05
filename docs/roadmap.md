@@ -74,7 +74,7 @@
 - [ ] pitch bend / mod wheel / sustain integration
 - [x] basic sequencer note gate length (shared per FM chord event)
 - [x] live ARP print to tick-resolution FM events
-- [x] per-event gate editing from FM SEQ (10–200%)
+- [x] per-event gate editing from FM SEQ (ARP 10–200%; step phrases up to 6400%)
 - [x] SEQ round-trip navigation to last SAMPLER/SYNTH working page
 - [x] live ARP print monitor de-duplication on later passes
 
@@ -107,7 +107,8 @@
 - [x] pre-send mute behaviour with existing delay tails preserved
 - [x] page-input ownership audit to block hidden edit fall-through
 - [x] global FX shortcut: FX1 → FX2 → exact return page/view outside SEQ
-- [ ] project save/load
+- [x] project save/load — versioned desktop state file with source-audio references
+- [x] true held-note FM phrase recording (key-down start + key-up duration)
 
 ## Phase 3 — resampling and character
 

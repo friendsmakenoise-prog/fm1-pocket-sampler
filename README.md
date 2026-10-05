@@ -22,28 +22,13 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.7.5 — Drum Performance Mutes / Version 7 Complete
+## Current milestone: v0.8.0 — Phrase Recording + Project Persistence
 
-v0.7.5 closes the Version 7 workflow pass with a dedicated **DRUM PAD MUTE** performance surface. On the normal DRUM page, **OCT+** toggles PAD MUTE mode. While active, the first 16 playable keys stop auditioning pads and instead toggle the corresponding 16 drum sequencer lanes live. Muting is non-destructive: the pattern remains intact, existing sample/cymbal tails keep ringing, and leaving PAD MUTE mode restores normal pad audition.
+v0.8.0 closes the remaining core workflow gaps rather than adding another sound feature. **Normal FM live recording now captures how long the player actually holds a key/chord**: QNTZ/FREE/CURR still decide the note start, while key release writes the performed duration back into the event. Step-based FM events can therefore span up to the full 64-step pattern (10–6400% gate). Printed ARP events deliberately keep their separate 10–200% articulation range.
 
-Lane mute state is stored in the portable drum sequencer core and survives pattern HALF/DOUBLE and destructive REC clears, so it behaves like performance state rather than sequence data. Sequencer Undo restores drum pattern data while preserving the current live mute mix. Manual pad audition remains available whenever PAD MUTE mode is off, even if that lane is currently muted in sequencer playback.
+The physical **SAVE** control is now active. **Tap SAVE** writes the current project to the desktop default slot `~/Documents/FM1 Projects/FM1_Last_Project.fm1p`; **hold SAVE** reloads it. The project stores sequence/drum patterns and mutes, FM patch/performance state, mixer/FX/duck state, sampler chop/slice settings, tempo/click settings and the A/B/C sample-source paths. The desktop file references those source audio files rather than embedding large float audio; the eventual hardware project format can point at the native compressed sample bank instead.
 
-v0.7.4 Performance Control Refinement, v0.7.3 Quick FX Return, v0.7.2 assignable duck source, v0.7.1 mixer performance mutes/input safety and v0.7.0 Sequencer Tools + Undo all remain intact.
-
-The v0.6.2 Mixer FX + Dynamics feature set remains the sound engine underneath these workflow improvements:
-
-- per-track **FILTER** macro for A/B/C/FM/DR: left = low-pass, centre = open, right = high-pass
-- per-track **COMP** macro plus an independent **master compressor**
-- per-track **DUCK** depth driven by an assignable Drum Pad 01–16 trigger source, with globally adjustable attack/release
-- **FX1 DELAY** shared send with ROOM / SLAP / tempo divisions and feedback
-- **FX2 LOFI** shared parallel bit-depth/sample-rate reduction send
-- **FX3** remains deliberately reserved for a later hardware-budget decision
-- zero send amounts bypass the corresponding shared processor; no dedicated reverb is carried in the target design
-- the click remains outside the music FX/master-compressor path so recording guidance stays predictable
-
-The supplied prototype drum WAVs remain **local development only**. They are included in local test packages but ignored by Git so they cannot be accidentally committed to the public repository. Replace them with cleared/licence-free factory hits before any public firmware distribution.
-
-**Important engine note:** v0.5.0 establishes the complete UI/audio/sequencer architecture with a lightweight DX7-compatible preview core. Its 32 algorithm-routing topology follows the Apache-licensed Google msfa lineage identified in the stock FM-1, but this desktop core is **not yet a bit-exact port of the stock fixed-point synth**. That gives us a playable integration target now without pretending the hardware DSP port is already finished. Patch/SysEx fidelity and the hardware fixed-point core remain later validation work.
+The v0.7.5 drum performance-mute checkpoint and all Version 7 workflow features remain intact: single-level Undo, HALF/DOUBLE, mixer mutes, per-pad drum mutes, assignable duck source, Quick FX return, input-safety routing and the 10 ms / 120 ms default duck envelope.
 
 ### HOME / instrument split
 
@@ -98,6 +83,17 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 8. Mixer mute is pre-send with a tiny de-click ramp: muted sources fade out over only a few milliseconds and stop feeding dry/delay/lo-fi, but delay tails already sounding are not chopped off.
 9. The physical **MASTER** remains final output level. FX3 is reserved rather than consuming CPU/RAM simply because a third slot exists.
 
+## Internal note data vs MIDI
+
+The FM sequencer is **MIDI-compatible in the musical sense, but it is not storing a Standard MIDI File or raw MIDI message stream**. FM pitches are stored as 0–127 MIDI note numbers with velocity, 96-PPQN timing and gate/duration. A/B/C store chop/slice indices, while DR stores pad-lane trigger ticks and velocities. A/B/C/FM/DR are internal instrument tracks, not MIDI channel bytes. This keeps the project representation compact and lets it carry sampler/FX state that MIDI cannot describe; MIDI import/export or external channel mapping can be layered on later without changing the core event model.
+
+## Project save / load
+
+- **Tap SAVE** — write the current project to the desktop default slot.
+- **Hold SAVE** — reload that slot. Loading stops transport first.
+- Saved state includes sequence events, FM held-note durations, drum lane data/mutes, mixer mutes/FX/duck settings, FM patch/performance settings, tempo/click configuration and sampler chop/slice state.
+- A/B/C audio itself is not duplicated into the `.fm1p` file in the desktop prototype; the project stores each loaded source path and reloads it. If a source file has moved, the rest of the project still loads and reports the missing source.
+
 ## Sequencer quick start
 
 1. Load/chop samples on A, B and/or C as normal.
@@ -107,7 +103,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 5. On A/B/C/FM, **K1** sets sequence length; on DR, **K1** sets the shared pattern length from 1–4 bars. **K2** chooses a step/event position. Drum pad lanes can therefore use different subdivisions inside the same bar structure.
 6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then press **REC** on any sequence lane to cycle `REC / OVR / WAIT`.
 7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
-8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Tap **GLO** to cycle count-in OFF / 1 BAR / 2 BAR. Tap **SEL** to clear the currently selected step; **hold SEL** to undo the last protected sequence edit. **Hold GLO** for SEQ TOOLS, turn SELECT to choose HALF/DOUBLE, then tap SEL to execute. On the FM lane, press **EDIT** for NOTE EDIT; K2 selects events and K4 changes their length from 10–200%.
+8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Tap **GLO** to cycle count-in OFF / 1 BAR / 2 BAR. Tap **SEL** to clear the currently selected step; **hold SEL** to undo the last protected sequence edit. **Hold GLO** for SEQ TOOLS, turn SELECT to choose HALF/DOUBLE, then tap SEL to execute. On the FM lane, press **EDIT** for NOTE EDIT; K2 selects events and K4 changes their length. Printed ARP events remain 10–200%; phrase-recorded step events can extend to 6400% (the full 64-step pattern).
 
 Sequencer controls:
 
@@ -116,7 +112,7 @@ Sequencer controls:
 - **K1** — A/B/C/FM length (1–64 steps); DR shared pattern length (1–4 bars)
 - **K2** — edit step; in FM NOTE EDIT, select recorded FM event
 - **K3** — BPM
-- **K4** — velocity; in FM NOTE EDIT, selected-event gate/length 10–200%
+- **K4** — velocity; in FM NOTE EDIT, selected-event gate/length (ARP 10–200%, step phrases 10–6400%)
 - **OCT-** — cycle `QNTZ` / `FREE` / `CURR` live-record timing
 - **OCT+** — mute active sequence track
 - **FX** — APPLY Q to the active sequence track
@@ -160,7 +156,7 @@ A/B/C/FM keep independent track lengths/grids/swing while BPM, PLAY/STOP and cli
 
 When SYNTH PERFORMANCE is in `ARP`, live FM recording no longer writes the source root/chord as the sequence event. Each generated arp note is printed at its exact 96-PPQN tick, using the arp rate as its rhythmic unit and the live arp gate as its starting note length. The printed stream is stored independently of the visible FM step grid, so a 1/32 arp does not collapse merely because the lane is currently displayed at 1/16.
 
-On **FM SEQ**, press **EDIT** to enter NOTE EDIT. K2 walks through all active FM events in chronological order (normal step events plus printed arp events) and K4 edits the selected event's gate from 10–200%. Above 100% intentionally overlaps the next rhythmic unit for legato/groove. Press EDIT again to return to normal K2=STEP / K4=VEL operation.
+On **FM SEQ**, press **EDIT** to enter NOTE EDIT. K2 walks through all active FM events in chronological order (normal step events plus printed arp events). K4 edits printed ARP articulation from 10–200%; normal step events can extend from 10–6400% so phrase-recorded notes can span the entire maximum pattern. Above 100% intentionally overlaps following rhythmic units. Press EDIT again to return to normal K2=STEP / K4=VEL operation.
 
 
 ### v0.5.4 workflow lock
@@ -226,7 +222,7 @@ Desktop QWERTY mapping follows the displayed F-based bed:
 - **SEL** — capture USER chord from 2–6 currently held notes
 - FM sequence steps can hold up to **6 notes**; quantize treats the chord as one timed event
 - in ARP + live record, generated notes print at exact arp ticks rather than storing the source root/chord
-- on FM SEQ, **EDIT** toggles NOTE EDIT; K2 selects events and K4 edits 10–200% gate/length
+- on FM SEQ, **EDIT** toggles NOTE EDIT; K2 selects events and K4 edits ARP articulation or long step-phrase duration
 
 ## macOS quick start
 

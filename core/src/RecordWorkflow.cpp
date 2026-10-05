@@ -1,5 +1,8 @@
 #include "fm1/RecordWorkflow.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace fm1 {
 namespace {
 
@@ -80,6 +83,15 @@ bool RecordWorkflow::shouldAutoOverdub(SequenceRecordMode mode,
                                         std::uint64_t patternTicks) noexcept {
     return mode == SequenceRecordMode::Record && patternTicks > 0 && transportTick > 0 &&
            (transportTick % patternTicks) == 0;
+}
+
+std::uint16_t RecordWorkflow::heldGatePercent(double heldTicks, std::uint32_t unitTicks) noexcept {
+    if (unitTicks == 0) return StepEvent::kMinGatePercent;
+    const double percent = std::max(0.0, heldTicks) * 100.0 / static_cast<double>(unitTicks);
+    const int rounded = static_cast<int>(std::lround(percent));
+    return static_cast<std::uint16_t>(std::clamp(rounded,
+        static_cast<int>(StepEvent::kMinGatePercent),
+        static_cast<int>(StepEvent::kMaxGatePercent)));
 }
 
 } // namespace fm1

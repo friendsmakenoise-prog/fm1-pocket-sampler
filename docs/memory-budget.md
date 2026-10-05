@@ -156,3 +156,7 @@ The duck attack stage adds one attack-time value plus a tiny amount of envelope 
 ## v0.7.5 drum performance-mute cost
 
 The 16 drum-lane performance mutes add one boolean state per `DrumLane` in the current portable representation. An embedded build can pack the same information into a 16-bit mask (2 bytes) if desired. Playback adds one mute check per drum lane before scanning its stored events. No audio buffer, envelope, codec state or additional voice is allocated, so the hardware impact is effectively negligible.
+
+## v0.8.0 phrase/persistence cost
+
+True phrase recording does **not** add per-event RAM: it reuses the existing 16-bit FM `gatePercent` field, expanding its allowed range from 200% to 6400%. Runtime key-held capture needs only small temporary per-note bookkeeping and can be reduced/packed on firmware. Project SAVE/LOAD is cold-path storage work rather than audio-DSP load; the desktop serializer is intentionally not part of the audio callback. Even the deliberately simple v0.8 desktop binary layout is roughly **~22 KiB worst-case** for fully populated sequence/drum metadata, synth/mixer/sampler edit state and short source paths, excluding sample audio. A firmware-specific packed layout can be smaller. On hardware, project state should be written outside the real-time audio path, with sample audio kept in the compressed bank rather than duplicated as decompressed PCM.

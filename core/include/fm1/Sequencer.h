@@ -17,14 +17,18 @@ enum class GridResolution : std::uint8_t {
 
 struct StepEvent {
     static constexpr std::size_t kMaxPolyNotes = 6;
+    static constexpr std::uint16_t kMinGatePercent = 10;
+    // 6400% = 64 visible steps. This lets recorded phrases span the entire
+    // maximum pattern while keeping the compact 16-bit gate representation.
+    static constexpr std::uint16_t kMaxGatePercent = 6400;
 
     bool active = false;
     std::uint8_t sliceIndex = 0;
     std::uint8_t velocity = 127;
     std::array<std::uint8_t, kMaxPolyNotes> notes{};
     std::uint8_t noteCount = 0;
-    // 100% = one lane step. v0.5.3 allows >100% so FM notes can overlap
-    // the following event for legato/groove editing.
+    // 100% = one lane step. Printed ARP events use 10-200%; v0.8.0 step
+    // events can reach 6400% so live FM recording retains held-note phrases.
     std::uint16_t gatePercent = 75;
     // FREE-recorded events retain both a display-friendly signed offset and
     // the raw transport tick captured at performance time. The raw tick means

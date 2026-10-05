@@ -102,11 +102,13 @@ int main() {
     arpLane.clearAll();
     assert(arpLane.size() == 0);
 
-    // Step events share the same 10-200% note-length range.
+    // v0.8.0 phrase recording expands step-event note length to a full 64-step pattern.
     seq.track(3).setPolyEvent(6, chord, 4, 100, 175);
     assert(seq.track(3).event(6).gatePercent == 175);
     seq.track(3).setEventGatePercent(6, 999);
-    assert(seq.track(3).event(6).gatePercent == 200);
+    assert(seq.track(3).event(6).gatePercent == 999);
+    seq.track(3).setEventGatePercent(6, 99999);
+    assert(seq.track(3).event(6).gatePercent == fm1::StepEvent::kMaxGatePercent);
 
     // v0.4.2: grid is track-local. Changing C for hi-hats must not touch A/B.
     seq.setGrid(0, fm1::GridResolution::Eighth);

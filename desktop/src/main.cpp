@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <cstdlib>
 #include <iomanip>
 #include <limits>
 #include <mutex>
@@ -110,6 +112,7 @@ struct TrackState {
     AuditionMode auditionMode = AuditionMode::None;
     bool auditionGateHeld = false;
     std::string sourceName = "EMPTY";
+    std::string sourcePath;
 };
 
 struct UiState {
@@ -197,6 +200,14 @@ struct PendingSynthNoteOff {
     std::uint64_t offTick = 0;
 };
 
+struct PendingSynthPhraseCapture {
+    bool active = false;
+    std::size_t step = 0;
+    std::uint32_t serial = 0;
+    double startTransportTick = 0.0;
+    std::uint32_t unitTicks = 24;
+};
+
 struct SynthPerformanceState {
     fm1::SynthPerformance config;
     std::array<bool, 128> heldRoots{};
@@ -235,6 +246,10 @@ struct SequencerUndoState {
 SequencerUndoState gSeqUndo;
 SynthPerformanceState gSynthPerf;
 std::array<PendingSynthNoteOff, 32> gSynthSeqNoteOffs{};
+std::array<PendingSynthPhraseCapture, 128> gSynthPhraseCaptures{};
+std::array<std::uint32_t, fm1::SequenceTrack::kMaxSteps> gSynthPhraseSerialByStep{};
+std::array<std::uint16_t, fm1::SequenceTrack::kMaxSteps> gSynthPhraseMaxGateByStep{};
+std::uint32_t gNextSynthPhraseSerial = 1;
 
 const std::array<int, kMaxSlices> kTriggerKeys = {
     // Mirrors the FM-1's F-based chromatic keybed on a two-row QWERTY layout.
@@ -956,6 +971,73 @@ double currentPatternTick(std::size_t trackIndex) {
     return tick;
 }
 
+void beginSynthPhraseCapture(int rootMidi, std::size_t step, bool shareActivePolyStep) {
+    rootMidi = std::clamp(rootMidi, 0, 127);
+    step = std::min<std::size_t>(step, fm1::SequenceTrack::kMaxSteps - 1);
+
+    std::uint32_t serial = 0;
+    if (shareActivePolyStep) {
+        const auto currentSerial = gSynthPhraseSerialByStep[step];
+        for (const auto& other : gSynthPhraseCaptures) {
+            if (other.active && other.step == step && other.serial == currentSerial) {
+                serial = currentSerial;
+                break;
+            }
+        }
+    }
+    if (serial == 0) {
+        serial = gNextSynthPhraseSerial++;
+        if (gNextSynthPhraseSerial == 0) gNextSynthPhraseSerial = 1;
+        gSynthPhraseSerialByStep[step] = serial;
+        gSynthPhraseMaxGateByStep[step] = fm1::StepEvent::kMinGatePercent;
+    }
+
+    auto& pending = gSynthPhraseCaptures[static_cast<std::size_t>(rootMidi)];
+    pending.active = true;
+    pending.step = step;
+    pending.serial = serial;
+    pending.startTransportTick = transportTickPosition();
+    pending.unitTicks = std::max<std::uint32_t>(1, gSeq.engine.track(kSynthSeqTrack).ticksPerStep());
+}
+
+void finishSynthPhraseCaptureAt(int rootMidi, double endTransportTick) {
+    rootMidi = std::clamp(rootMidi, 0, 127);
+    auto& pending = gSynthPhraseCaptures[static_cast<std::size_t>(rootMidi)];
+    if (!pending.active) return;
+    pending.active = false;
+
+    if (pending.step >= fm1::SequenceTrack::kMaxSteps ||
+        gSynthPhraseSerialByStep[pending.step] != pending.serial) return;
+
+    auto& track = gSeq.engine.track(kSynthSeqTrack);
+    if (!track.event(pending.step).active) return;
+    const double heldTicks = std::max(1.0, endTransportTick - pending.startTransportTick);
+    const auto gate = fm1::RecordWorkflow::heldGatePercent(heldTicks, pending.unitTicks);
+    auto& sharedGate = gSynthPhraseMaxGateByStep[pending.step];
+    sharedGate = std::max(sharedGate, gate);
+    track.setEventGatePercent(pending.step, sharedGate);
+    if (gUi.mode == InstrumentMode::Synth && gUi.page == ScreenPage::Seq) {
+        gUi.status = TextFormat("FM PHRASE %s: %.2f steps (%i%%).",
+                                synthNoteLabel(rootMidi).c_str(),
+                                static_cast<double>(sharedGate) / 100.0,
+                                static_cast<int>(sharedGate));
+    }
+}
+
+void finishSynthPhraseCapture(int rootMidi) {
+    finishSynthPhraseCaptureAt(rootMidi, transportTickPosition());
+}
+
+void finishAllSynthPhraseCaptures() {
+    const double endTick = transportTickPosition();
+    for (std::size_t note = 0; note < gSynthPhraseCaptures.size(); ++note)
+        if (gSynthPhraseCaptures[note].active) finishSynthPhraseCaptureAt(static_cast<int>(note), endTick);
+}
+
+void cancelAllSynthPhraseCaptures() {
+    for (auto& pending : gSynthPhraseCaptures) pending.active = false;
+}
+
 void triggerClick(int accentLevel, bool force = false) {
     if (!force && !gSeq.clickEnabled) return;
     gSeq.clickFramesTotal = std::max(1U, static_cast<unsigned int>(kOutputSampleRate * 0.028));
@@ -1141,6 +1223,7 @@ void silenceForTransportStart(bool clearHeld = true) {
     resetSynthPerformanceVoices(clearHeld);
     gSynth.panic();
     for (auto& pending : gSynthSeqNoteOffs) pending.active = false;
+    cancelAllSynthPhraseCaptures();
     gUi.auditionKeyCode = 0;
     gUi.auditionFromMouse = false;
     gSeq.clickFramesRemaining = 0;
@@ -1213,6 +1296,9 @@ void startWaitTake(std::size_t track) {
 
 void stopGlobalTransport(bool resetPosition = true) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    // If a recorded synth phrase is still being held when STOP is pressed,
+    // close it at the punch-out position before transport time is reset.
+    finishAllSynthPhraseCaptures();
     gSeq.running = false;
     gSeq.recordingActive = false;
     gSeq.recordingTrack = kNoSeqTrack;
@@ -1477,12 +1563,19 @@ void nudgeSynthSeqGate(int delta) {
     const auto& ref = refs[gUi.synthSeqEventCursor];
     int gate = 75;
     if (ref.tickEvent) {
+        // Printed arps remain an articulation control: 10-200% of the arp unit.
         auto& event = gSeq.engine.synthTickLane().eventMutable(ref.index);
         gate = std::clamp(static_cast<int>(event.gatePercent) + delta * 5, 10, 200);
         event.gatePercent = static_cast<std::uint16_t>(gate);
     } else {
+        // Phrase-recorded step events can span the full 64-step pattern. Use
+        // progressively larger increments so long notes remain practical to edit.
         const auto& current = gSeq.engine.track(kSynthSeqTrack).event(ref.index);
-        gate = std::clamp(static_cast<int>(current.gatePercent) + delta * 5, 10, 200);
+        const int currentGate = static_cast<int>(current.gatePercent);
+        const int increment = currentGate < 200 ? 5 : (currentGate < 800 ? 25 : 100);
+        gate = std::clamp(currentGate + delta * increment,
+                          static_cast<int>(fm1::StepEvent::kMinGatePercent),
+                          static_cast<int>(fm1::StepEvent::kMaxGatePercent));
         gSeq.engine.track(kSynthSeqTrack).setEventGatePercent(ref.index, gate);
     }
     gUi.status = TextFormat("FM NOTE %02i GATE %i%%.", static_cast<int>(gUi.synthSeqEventCursor + 1), gate);
@@ -1652,6 +1745,7 @@ void cycleRecordActionMode() {
 
     if (gSeq.running) {
         if (gSeq.recordingActive) {
+            if (gSeq.recordingTrack == kSynthSeqTrack) finishAllSynthPhraseCaptures();
             gSeq.recordingActive = false;
             gSeq.recordingTrack = kNoSeqTrack;
             gSeq.armedRecordTrack = kNoSeqTrack;
@@ -1896,10 +1990,15 @@ void sequencerKeyHit(std::size_t keyIndex) {
             const auto velocity = static_cast<std::uint8_t>(keepExistingTiming
                 ? std::max<int>(existing.velocity, gSeq.velocity) : gSeq.velocity);
             sequence.setPolyEvent(step, merged, count, velocity,
-                                  static_cast<std::uint8_t>(gSynthPerf.config.gatePercent()),
+                                  static_cast<std::uint16_t>(gSynthPerf.config.gatePercent()),
                                   keepExistingTiming ? existing.timingTicks : timingTicks,
                                   keepExistingTiming ? existing.freeTiming : freeTiming,
                                   keepExistingTiming ? existing.rawTick : rawTick);
+            // v0.8.0 phrase capture: key-down writes/merges the event, while
+            // key-up later replaces the placeholder gate with actual held
+            // duration. Poly/chord notes that genuinely overlap in one compact
+            // step event share the longest held duration; MONO remains last-note-wins.
+            beginSynthPhraseCapture(synthRoot, step, !monoInput);
             gUi.status = TextFormat("%s %s %s: %i note%s -> step %02i.", gSeq.workflow.recordModeLabel(),
                                     recordModeLabel(gSeq.recordMode), sequencerTrackLabel(seqIndex),
                                     static_cast<int>(count), count == 1 ? "" : "s", static_cast<int>(step + 1));
@@ -2948,12 +3047,38 @@ void audioCallback(void* bufferData, unsigned int frames) {
         output[frame] = std::clamp(output[frame] * gMasterVolume.load(), -1.0f, 1.0f);
 }
 
-std::string loadSampleIntoActiveTrack(const std::string& path) {
+void clearSampleTrack(std::size_t trackIndex) {
+    if (trackIndex >= kTrackCount) return;
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    auto& t = gTracks[trackIndex];
+    stopPreview(t);
+    t.sample = fm1::SampleBuffer{};
+    t.sampler.setSample(&t.sample);
+    t.activeSlices = 16;
+    t.chopMode = ChopMode::Equal16;
+    t.manualMarkers.clear();
+    t.masterStart = 0;
+    t.masterEnd = 0;
+    t.selectedSlice = 0;
+    t.viewStart = 0;
+    t.viewEnd = 0;
+    t.previewPosition = 0.0;
+    t.previewStart = 0;
+    t.previewEnd = 0;
+    t.manualPunchStarted = false;
+    t.manualNextKey = 0;
+    t.manualCueKey = kMaxSlices;
+    t.sourceName = "EMPTY";
+    t.sourcePath.clear();
+    for (std::size_t slice = 0; slice < kMaxSlices; ++slice) t.sampler.setSlice(slice, fm1::Slice{});
+}
+
+bool loadSampleIntoTrack(std::size_t trackIndex, const std::string& path, std::string* error = nullptr) {
+    if (trackIndex >= kTrackCount) return false;
     try {
         auto loaded = loadWithRaylib(path);
-        auto& t = activeTrack();
+        auto& t = gTracks[trackIndex];
         const auto frames = loaded.frames();
-        const auto rate = loaded.sampleRate;
         std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
         t.sample = std::move(loaded);
         t.sampler.setSample(&t.sample);
@@ -2973,22 +3098,664 @@ std::string loadSampleIntoActiveTrack(const std::string& path) {
         t.previewEnd = frames;
         t.viewStart = 0;
         t.viewEnd = frames;
+        std::error_code ec;
+        const auto absolute = std::filesystem::absolute(std::filesystem::path(path), ec);
+        t.sourcePath = ec ? path : absolute.lexically_normal().string();
         t.sourceName = fileNameOnly(path);
         rebuildChops(t);
+        if (error) error->clear();
+        return true;
+    } catch (const std::exception& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+
+std::string loadSampleIntoActiveTrack(const std::string& path) {
+    const auto trackIndex = gUi.activeTrack;
+    std::string error;
+    if (!loadSampleIntoTrack(trackIndex, path, &error))
+        return std::string("Could not load audio: ") + error;
+
+    auto& t = gTracks[trackIndex];
+    gUi.mode = InstrumentMode::Sampler;
+    gUi.homeSelection = InstrumentMode::Sampler;
+    gUi.editStage = EditStage::Trim;
+    gUi.page = ScreenPage::Edit;
+    gUi.punchArmed = false;
+
+    std::ostringstream message;
+    message << "Loaded " << t.sourceName << " into SAMPLE " << trackLetter(trackIndex)
+            << "  " << t.sample.sampleRate << "Hz  " << std::fixed << std::setprecision(2)
+            << (t.sample.sampleRate == 0 ? 0.0 : static_cast<double>(t.sample.frames()) / t.sample.sampleRate) << "s";
+    return message.str();
+}
+
+struct SavedSamplerTrack {
+    std::string sourcePath;
+    std::size_t activeSlices = 16;
+    ChopMode chopMode = ChopMode::Equal16;
+    std::vector<std::size_t> manualMarkers;
+    std::size_t masterStart = 0;
+    std::size_t masterEnd = 0;
+    std::size_t selectedSlice = 0;
+    bool mono = true;
+    bool linkChops = true;
+    float globalSemitones = 0.0f;
+    float globalGain = 1.0f;
+    std::array<fm1::Slice, kMaxSlices> slices{};
+};
+
+struct ProjectSnapshot {
+    float masterVolume = 0.82f;
+    std::size_t activeTrack = 0;
+    int synthOctave = 0;
+    RecordTimingMode recordTiming = RecordTimingMode::Quantized;
+    bool clickEnabled = false;
+    fm1::CountInBars countIn = fm1::CountInBars::Off;
+    fm1::ClickDivision clickDivision = fm1::ClickDivision::Eighth;
+
+    fm1::Sequencer sequencer{};
+    fm1::DrumPattern drums{};
+
+    std::size_t synthFactoryPatch = 0;
+    fm1::FmSynth::Patch synthPatch{};
+    float synthGain = 0.55f;
+    bool synthMonophonic = false;
+    fm1::SynthPlayMode synthPlayMode = fm1::SynthPlayMode::Poly;
+    fm1::ChordType chordType = fm1::ChordType::Single;
+    fm1::ArpPattern arpPattern = fm1::ArpPattern::Up;
+    fm1::GridResolution arpGrid = fm1::GridResolution::Sixteenth;
+    int arpGate = 75;
+    std::array<std::int8_t, fm1::NoteSet::kMaxNotes> userIntervals{};
+    std::size_t userIntervalCount = 0;
+
+    std::array<fm1::ChannelFxSettings, fm1::MixerFx::kChannelCount> mixerChannels{};
+    float masterCompressor = 0.0f;
+    fm1::DelayMode delayMode = fm1::DelayMode::Eighth;
+    float delayFeedback = 0.32f;
+    float delayReturn = 0.62f;
+    float lofiCharacter = 0.62f;
+    float lofiReturn = 0.70f;
+    float duckAttackMs = 10.0f;
+    float duckReleaseMs = 120.0f;
+    std::size_t duckSourcePad = 0;
+
+    std::array<SavedSamplerTrack, kTrackCount> samplerTracks{};
+    std::array<fm1::Slice, kDrumPadCount> drumSlices{};
+    float drumGlobalGain = 0.90f;
+    std::size_t selectedDrumPad = 0;
+};
+
+constexpr std::array<char, 8> kProjectMagic{'F','M','1','P','R','J','0','1'};
+constexpr std::uint32_t kProjectFileVersion = 1;
+
+template <typename T>
+bool writeProjectValue(std::ostream& out, const T& value) {
+    out.write(reinterpret_cast<const char*>(&value), static_cast<std::streamsize>(sizeof(T)));
+    return static_cast<bool>(out);
+}
+
+template <typename T>
+bool readProjectValue(std::istream& in, T& value) {
+    in.read(reinterpret_cast<char*>(&value), static_cast<std::streamsize>(sizeof(T)));
+    return static_cast<bool>(in);
+}
+
+bool writeProjectBool(std::ostream& out, bool value) {
+    const std::uint8_t stored = value ? 1U : 0U;
+    return writeProjectValue(out, stored);
+}
+
+bool readProjectBool(std::istream& in, bool& value) {
+    std::uint8_t stored = 0;
+    if (!readProjectValue(in, stored)) return false;
+    value = stored != 0;
+    return true;
+}
+
+bool writeProjectSize(std::ostream& out, std::size_t value) {
+    return writeProjectValue(out, static_cast<std::uint64_t>(value));
+}
+
+bool readProjectSize(std::istream& in, std::size_t& value, std::uint64_t maximum = std::numeric_limits<std::uint64_t>::max()) {
+    std::uint64_t stored = 0;
+    if (!readProjectValue(in, stored) || stored > maximum) return false;
+    value = static_cast<std::size_t>(stored);
+    return true;
+}
+
+bool writeProjectString(std::ostream& out, const std::string& value) {
+    if (value.size() > 65535U) return false;
+    const auto length = static_cast<std::uint32_t>(value.size());
+    if (!writeProjectValue(out, length)) return false;
+    out.write(value.data(), static_cast<std::streamsize>(value.size()));
+    return static_cast<bool>(out);
+}
+
+bool readProjectString(std::istream& in, std::string& value) {
+    std::uint32_t length = 0;
+    if (!readProjectValue(in, length) || length > 65535U) return false;
+    value.assign(length, '\0');
+    if (length > 0) in.read(value.data(), static_cast<std::streamsize>(length));
+    return static_cast<bool>(in);
+}
+
+bool writeSlice(std::ostream& out, const fm1::Slice& slice) {
+    return writeProjectSize(out, slice.startFrame) &&
+           writeProjectSize(out, slice.endFrame) &&
+           writeProjectValue(out, slice.gain) &&
+           writeProjectValue(out, slice.semitones) &&
+           writeProjectValue(out, static_cast<std::uint8_t>(slice.mode)) &&
+           writeProjectValue(out, slice.chokeGroup);
+}
+
+bool readSlice(std::istream& in, fm1::Slice& slice) {
+    std::uint8_t mode = 0;
+    if (!readProjectSize(in, slice.startFrame) || !readProjectSize(in, slice.endFrame) ||
+        !readProjectValue(in, slice.gain) || !readProjectValue(in, slice.semitones) ||
+        !readProjectValue(in, mode) || !readProjectValue(in, slice.chokeGroup)) return false;
+    if (mode > static_cast<std::uint8_t>(fm1::PlaybackMode::Loop)) return false;
+    slice.mode = static_cast<fm1::PlaybackMode>(mode);
+    return true;
+}
+
+bool writeStepEvent(std::ostream& out, const fm1::StepEvent& event) {
+    if (!writeProjectBool(out, event.active) || !writeProjectValue(out, event.sliceIndex) ||
+        !writeProjectValue(out, event.velocity) || !writeProjectValue(out, event.noteCount)) return false;
+    for (auto note : event.notes) if (!writeProjectValue(out, note)) return false;
+    return writeProjectValue(out, event.gatePercent) &&
+           writeProjectValue(out, event.timingTicks) &&
+           writeProjectValue(out, event.rawTick) &&
+           writeProjectBool(out, event.freeTiming);
+}
+
+bool readStepEvent(std::istream& in, fm1::StepEvent& event) {
+    if (!readProjectBool(in, event.active) || !readProjectValue(in, event.sliceIndex) ||
+        !readProjectValue(in, event.velocity) || !readProjectValue(in, event.noteCount)) return false;
+    if (event.noteCount > fm1::StepEvent::kMaxPolyNotes) return false;
+    for (auto& note : event.notes) if (!readProjectValue(in, note)) return false;
+    if (!readProjectValue(in, event.gatePercent) || !readProjectValue(in, event.timingTicks) ||
+        !readProjectValue(in, event.rawTick) || !readProjectBool(in, event.freeTiming)) return false;
+    event.gatePercent = static_cast<std::uint16_t>(std::clamp<int>(event.gatePercent,
+        fm1::StepEvent::kMinGatePercent, fm1::StepEvent::kMaxGatePercent));
+    return true;
+}
+
+bool writeSequencer(std::ostream& out, const fm1::Sequencer& sequencer) {
+    if (!writeProjectValue(out, sequencer.bpm())) return false;
+    for (std::size_t trackIndex = 0; trackIndex < fm1::Sequencer::kTrackCount; ++trackIndex) {
+        const auto& track = sequencer.track(trackIndex);
+        if (!writeProjectSize(out, track.length()) ||
+            !writeProjectValue(out, static_cast<std::uint8_t>(track.grid())) ||
+            !writeProjectValue(out, track.swing()) || !writeProjectBool(out, track.muted())) return false;
+        for (std::size_t step = 0; step < fm1::SequenceTrack::kMaxSteps; ++step)
+            if (!writeStepEvent(out, track.event(step))) return false;
+    }
+    const auto& tickLane = sequencer.synthTickLane();
+    if (!writeProjectSize(out, tickLane.size())) return false;
+    for (std::size_t i = 0; i < tickLane.size(); ++i) {
+        const auto& event = tickLane.event(i);
+        if (!writeProjectBool(out, event.active) || !writeProjectValue(out, event.tick) ||
+            !writeProjectValue(out, event.unitTicks) || !writeProjectValue(out, event.gatePercent) ||
+            !writeProjectValue(out, event.velocity) || !writeProjectValue(out, event.noteCount)) return false;
+        for (auto note : event.notes) if (!writeProjectValue(out, note)) return false;
+    }
+    return true;
+}
+
+bool readSequencer(std::istream& in, fm1::Sequencer& sequencer) {
+    float bpm = 90.0f;
+    if (!readProjectValue(in, bpm)) return false;
+    sequencer.setBpm(bpm);
+    for (std::size_t trackIndex = 0; trackIndex < fm1::Sequencer::kTrackCount; ++trackIndex) {
+        std::size_t length = 16;
+        std::uint8_t grid = 0;
+        float swing = 50.0f;
+        bool muted = false;
+        if (!readProjectSize(in, length, fm1::SequenceTrack::kMaxSteps) || !readProjectValue(in, grid) ||
+            !readProjectValue(in, swing) || !readProjectBool(in, muted)) return false;
+        if (grid >= static_cast<std::uint8_t>(fm1::GridResolution::Count) || length == 0) return false;
+        auto& track = sequencer.track(trackIndex);
+        track.clearAll();
+        track.setLength(length);
+        track.setGrid(static_cast<fm1::GridResolution>(grid));
+        track.setSwing(swing);
+        track.setMuted(muted);
+        for (std::size_t step = 0; step < fm1::SequenceTrack::kMaxSteps; ++step) {
+            fm1::StepEvent event{};
+            if (!readStepEvent(in, event)) return false;
+            if (!event.active) continue;
+            if (event.noteCount > 0)
+                track.setPolyEvent(step, event.notes, event.noteCount, event.velocity, event.gatePercent,
+                                   event.timingTicks, event.freeTiming, event.rawTick);
+            else {
+                track.setEvent(step, event.sliceIndex, event.velocity, event.timingTicks, event.freeTiming, event.rawTick);
+                track.setEventGatePercent(step, event.gatePercent);
+            }
+        }
+    }
+    auto& tickLane = sequencer.synthTickLane();
+    tickLane.clearAll();
+    std::size_t tickCount = 0;
+    if (!readProjectSize(in, tickCount, fm1::TickNoteLane::kMaxEvents)) return false;
+    for (std::size_t i = 0; i < tickCount; ++i) {
+        fm1::TickNoteEvent event{};
+        if (!readProjectBool(in, event.active) || !readProjectValue(in, event.tick) ||
+            !readProjectValue(in, event.unitTicks) || !readProjectValue(in, event.gatePercent) ||
+            !readProjectValue(in, event.velocity) || !readProjectValue(in, event.noteCount)) return false;
+        if (event.noteCount > fm1::StepEvent::kMaxPolyNotes) return false;
+        for (auto& note : event.notes) if (!readProjectValue(in, note)) return false;
+        if (event.active && !tickLane.upsert(event.tick, event.unitTicks, event.notes, event.noteCount,
+                                             event.velocity, event.gatePercent)) return false;
+    }
+    return true;
+}
+
+bool writeDrumPattern(std::ostream& out, const fm1::DrumPattern& drums) {
+    if (!writeProjectSize(out, drums.bars())) return false;
+    for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) {
+        const auto& lane = drums.lane(pad);
+        if (!writeProjectValue(out, static_cast<std::uint8_t>(lane.grid())) ||
+            !writeProjectValue(out, lane.swing()) || !writeProjectBool(out, lane.muted()) ||
+            !writeProjectSize(out, lane.size())) return false;
+        for (std::size_t i = 0; i < lane.size(); ++i) {
+            const auto& event = lane.event(i);
+            if (!writeProjectBool(out, event.active) || !writeProjectValue(out, event.tick) ||
+                !writeProjectValue(out, event.velocity)) return false;
+        }
+    }
+    return true;
+}
+
+bool readDrumPattern(std::istream& in, fm1::DrumPattern& drums) {
+    std::size_t bars = 1;
+    if (!readProjectSize(in, bars, fm1::DrumPattern::kMaxBars) || bars < fm1::DrumPattern::kMinBars) return false;
+    drums.setBars(bars);
+    drums.clearAll();
+    const auto period = drums.patternTicks();
+    for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) {
+        std::uint8_t grid = 0;
+        float swing = 50.0f;
+        bool muted = false;
+        std::size_t count = 0;
+        if (!readProjectValue(in, grid) || !readProjectValue(in, swing) || !readProjectBool(in, muted) ||
+            !readProjectSize(in, count, fm1::DrumLane::kMaxEvents)) return false;
+        if (grid >= static_cast<std::uint8_t>(fm1::GridResolution::Count)) return false;
+        auto& lane = drums.lane(pad);
+        lane.setGrid(static_cast<fm1::GridResolution>(grid));
+        lane.setSwing(swing);
+        lane.setMuted(muted);
+        for (std::size_t i = 0; i < count; ++i) {
+            bool active = false;
+            std::uint16_t tick = 0;
+            std::uint8_t velocity = 127;
+            if (!readProjectBool(in, active) || !readProjectValue(in, tick) || !readProjectValue(in, velocity)) return false;
+            if (active && !lane.upsertTick(tick, velocity, period)) return false;
+        }
+    }
+    return true;
+}
+
+std::filesystem::path projectSlotPath() {
+    const char* home = std::getenv("HOME");
+    std::filesystem::path directory = home && *home
+        ? std::filesystem::path(home) / "Documents" / "FM1 Projects"
+        : std::filesystem::current_path() / "FM1 Projects";
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    return directory / "FM1_Last_Project.fm1p";
+}
+
+ProjectSnapshot captureProjectSnapshot() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    ProjectSnapshot snapshot{};
+    snapshot.masterVolume = gMasterVolume.load();
+    snapshot.activeTrack = gUi.activeTrack;
+    snapshot.synthOctave = gUi.synthOctave;
+    snapshot.recordTiming = gSeq.recordMode;
+    snapshot.clickEnabled = gSeq.clickEnabled;
+    snapshot.countIn = gSeq.workflow.countInBars();
+    snapshot.clickDivision = gSeq.workflow.clickDivision();
+    snapshot.sequencer = gSeq.engine;
+    snapshot.drums = gSeq.drums;
+
+    snapshot.synthFactoryPatch = gSynth.factoryPatchIndex();
+    snapshot.synthPatch = gSynth.patch();
+    snapshot.synthGain = gSynth.gain();
+    snapshot.synthMonophonic = gSynth.monophonic();
+    snapshot.synthPlayMode = gSynthPerf.config.mode();
+    snapshot.chordType = gSynthPerf.config.chordType();
+    snapshot.arpPattern = gSynthPerf.config.arpPattern();
+    snapshot.arpGrid = gSynthPerf.config.arpGrid();
+    snapshot.arpGate = gSynthPerf.config.gatePercent();
+    snapshot.userIntervals = gSynthPerf.config.userIntervals();
+    snapshot.userIntervalCount = gSynthPerf.config.userIntervalCount();
+
+    for (std::size_t c = 0; c < fm1::MixerFx::kChannelCount; ++c)
+        snapshot.mixerChannels[c] = gMixerFx.channel(c);
+    snapshot.masterCompressor = gMixerFx.masterCompressor();
+    snapshot.delayMode = gMixerFx.delayMode();
+    snapshot.delayFeedback = gMixerFx.delayFeedback();
+    snapshot.delayReturn = gMixerFx.delayReturn();
+    snapshot.lofiCharacter = gMixerFx.lofiCharacter();
+    snapshot.lofiReturn = gMixerFx.lofiReturn();
+    snapshot.duckAttackMs = gMixerFx.duckAttackMs();
+    snapshot.duckReleaseMs = gMixerFx.duckReleaseMs();
+    snapshot.duckSourcePad = gMixerFx.duckSourcePad();
+
+    for (std::size_t trackIndex = 0; trackIndex < kTrackCount; ++trackIndex) {
+        const auto& t = gTracks[trackIndex];
+        auto& saved = snapshot.samplerTracks[trackIndex];
+        saved.sourcePath = t.sourcePath;
+        saved.activeSlices = t.activeSlices;
+        saved.chopMode = t.chopMode;
+        saved.manualMarkers = t.manualMarkers;
+        saved.masterStart = t.masterStart;
+        saved.masterEnd = t.masterEnd;
+        saved.selectedSlice = t.selectedSlice;
+        saved.mono = t.mono;
+        saved.linkChops = t.linkChops;
+        saved.globalSemitones = t.sampler.globalSemitones();
+        saved.globalGain = t.sampler.globalGain();
+        for (std::size_t slice = 0; slice < kMaxSlices; ++slice) saved.slices[slice] = t.sampler.slice(slice);
+    }
+    for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) snapshot.drumSlices[pad] = gDrums.sampler.slice(pad);
+    snapshot.drumGlobalGain = gDrums.sampler.globalGain();
+    snapshot.selectedDrumPad = gDrums.selectedPad;
+    return snapshot;
+}
+
+bool writeProjectSnapshot(const std::filesystem::path& path, const ProjectSnapshot& snapshot, std::string& error) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) { error = "could not open project file for writing"; return false; }
+    out.write(kProjectMagic.data(), static_cast<std::streamsize>(kProjectMagic.size()));
+    if (!writeProjectValue(out, kProjectFileVersion) ||
+        !writeProjectValue(out, snapshot.masterVolume) || !writeProjectSize(out, snapshot.activeTrack) ||
+        !writeProjectValue(out, snapshot.synthOctave) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.recordTiming)) ||
+        !writeProjectBool(out, snapshot.clickEnabled) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.countIn)) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.clickDivision)) ||
+        !writeSequencer(out, snapshot.sequencer) || !writeDrumPattern(out, snapshot.drums)) {
+        error = "could not write sequencer state"; return false;
+    }
+
+    if (!writeProjectSize(out, snapshot.synthFactoryPatch) || !writeProjectString(out, snapshot.synthPatch.name) ||
+        !writeProjectValue(out, snapshot.synthPatch.algorithm) || !writeProjectValue(out, snapshot.synthPatch.feedback) ||
+        !writeProjectValue(out, snapshot.synthPatch.lfoRate) || !writeProjectValue(out, snapshot.synthPatch.lfoDepth) ||
+        !writeProjectValue(out, snapshot.synthPatch.transpose)) { error = "could not write synth state"; return false; }
+    for (const auto& op : snapshot.synthPatch.op) {
+        if (!writeProjectValue(out, op.outputLevel) || !writeProjectValue(out, op.coarse) ||
+            !writeProjectValue(out, op.fine) || !writeProjectValue(out, op.detune)) return false;
+        for (auto rate : op.rates) if (!writeProjectValue(out, rate)) return false;
+        for (auto level : op.levels) if (!writeProjectValue(out, level)) return false;
+    }
+    if (!writeProjectValue(out, snapshot.synthGain) || !writeProjectBool(out, snapshot.synthMonophonic) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.synthPlayMode)) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.chordType)) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.arpPattern)) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.arpGrid)) ||
+        !writeProjectValue(out, snapshot.arpGate) || !writeProjectSize(out, snapshot.userIntervalCount)) return false;
+    for (auto interval : snapshot.userIntervals) if (!writeProjectValue(out, interval)) return false;
+
+    for (const auto& channel : snapshot.mixerChannels) {
+        if (!writeProjectBool(out, channel.muted) || !writeProjectValue(out, channel.filter) ||
+            !writeProjectValue(out, channel.compressor) || !writeProjectValue(out, channel.duck) ||
+            !writeProjectValue(out, channel.delaySend) || !writeProjectValue(out, channel.lofiSend) ||
+            !writeProjectValue(out, channel.fxSend3)) return false;
+    }
+    if (!writeProjectValue(out, snapshot.masterCompressor) ||
+        !writeProjectValue(out, static_cast<std::uint8_t>(snapshot.delayMode)) ||
+        !writeProjectValue(out, snapshot.delayFeedback) || !writeProjectValue(out, snapshot.delayReturn) ||
+        !writeProjectValue(out, snapshot.lofiCharacter) || !writeProjectValue(out, snapshot.lofiReturn) ||
+        !writeProjectValue(out, snapshot.duckAttackMs) || !writeProjectValue(out, snapshot.duckReleaseMs) ||
+        !writeProjectSize(out, snapshot.duckSourcePad)) return false;
+
+    for (const auto& saved : snapshot.samplerTracks) {
+        if (!writeProjectString(out, saved.sourcePath) || !writeProjectSize(out, saved.activeSlices) ||
+            !writeProjectValue(out, static_cast<std::int32_t>(saved.chopMode)) ||
+            !writeProjectSize(out, saved.manualMarkers.size())) return false;
+        for (auto marker : saved.manualMarkers) if (!writeProjectSize(out, marker)) return false;
+        if (!writeProjectSize(out, saved.masterStart) || !writeProjectSize(out, saved.masterEnd) ||
+            !writeProjectSize(out, saved.selectedSlice) || !writeProjectBool(out, saved.mono) ||
+            !writeProjectBool(out, saved.linkChops) || !writeProjectValue(out, saved.globalSemitones) ||
+            !writeProjectValue(out, saved.globalGain)) return false;
+        for (const auto& slice : saved.slices) if (!writeSlice(out, slice)) return false;
+    }
+    for (const auto& slice : snapshot.drumSlices) if (!writeSlice(out, slice)) return false;
+    if (!writeProjectValue(out, snapshot.drumGlobalGain) || !writeProjectSize(out, snapshot.selectedDrumPad)) return false;
+    if (!out) { error = "project write failed"; return false; }
+    return true;
+}
+
+bool readProjectSnapshot(const std::filesystem::path& path, ProjectSnapshot& snapshot, std::string& error) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) { error = "no saved project in the default slot"; return false; }
+    std::array<char, 8> magic{};
+    in.read(magic.data(), static_cast<std::streamsize>(magic.size()));
+    std::uint32_t version = 0;
+    if (!in || magic != kProjectMagic || !readProjectValue(in, version) || version != kProjectFileVersion) {
+        error = "project file is not a compatible FM-1 v0.8 project"; return false;
+    }
+    std::uint8_t recordTiming = 0, countIn = 0, clickDivision = 0;
+    if (!readProjectValue(in, snapshot.masterVolume) || !readProjectSize(in, snapshot.activeTrack, kTrackCount - 1) ||
+        !readProjectValue(in, snapshot.synthOctave) || !readProjectValue(in, recordTiming) ||
+        !readProjectBool(in, snapshot.clickEnabled) || !readProjectValue(in, countIn) ||
+        !readProjectValue(in, clickDivision)) { error = "project header is truncated"; return false; }
+    if (recordTiming > static_cast<std::uint8_t>(RecordTimingMode::CurrentStep) ||
+        countIn >= static_cast<std::uint8_t>(fm1::CountInBars::Count) ||
+        clickDivision >= static_cast<std::uint8_t>(fm1::ClickDivision::Count)) {
+        error = "project header contains invalid control state"; return false;
+    }
+    snapshot.recordTiming = static_cast<RecordTimingMode>(recordTiming);
+    snapshot.countIn = static_cast<fm1::CountInBars>(countIn);
+    snapshot.clickDivision = static_cast<fm1::ClickDivision>(clickDivision);
+    if (!readSequencer(in, snapshot.sequencer) || !readDrumPattern(in, snapshot.drums)) {
+        error = "project sequencer data is invalid"; return false;
+    }
+
+    if (!readProjectSize(in, snapshot.synthFactoryPatch, fm1::FmSynth::kFactoryPatchCount - 1) ||
+        !readProjectString(in, snapshot.synthPatch.name) || !readProjectValue(in, snapshot.synthPatch.algorithm) ||
+        !readProjectValue(in, snapshot.synthPatch.feedback) || !readProjectValue(in, snapshot.synthPatch.lfoRate) ||
+        !readProjectValue(in, snapshot.synthPatch.lfoDepth) || !readProjectValue(in, snapshot.synthPatch.transpose)) {
+        error = "project synth data is invalid"; return false;
+    }
+    for (auto& op : snapshot.synthPatch.op) {
+        if (!readProjectValue(in, op.outputLevel) || !readProjectValue(in, op.coarse) ||
+            !readProjectValue(in, op.fine) || !readProjectValue(in, op.detune)) return false;
+        for (auto& rate : op.rates) if (!readProjectValue(in, rate)) return false;
+        for (auto& level : op.levels) if (!readProjectValue(in, level)) return false;
+    }
+    std::uint8_t playMode = 0, chordType = 0, arpPattern = 0, arpGrid = 0;
+    if (!readProjectValue(in, snapshot.synthGain) || !readProjectBool(in, snapshot.synthMonophonic) ||
+        !readProjectValue(in, playMode) || !readProjectValue(in, chordType) ||
+        !readProjectValue(in, arpPattern) || !readProjectValue(in, arpGrid) ||
+        !readProjectValue(in, snapshot.arpGate) ||
+        !readProjectSize(in, snapshot.userIntervalCount, fm1::NoteSet::kMaxNotes)) return false;
+    if (playMode >= static_cast<std::uint8_t>(fm1::SynthPlayMode::Count) ||
+        chordType >= static_cast<std::uint8_t>(fm1::ChordType::Count) ||
+        arpPattern >= static_cast<std::uint8_t>(fm1::ArpPattern::Count) ||
+        arpGrid >= static_cast<std::uint8_t>(fm1::GridResolution::Count)) return false;
+    snapshot.synthPlayMode = static_cast<fm1::SynthPlayMode>(playMode);
+    snapshot.chordType = static_cast<fm1::ChordType>(chordType);
+    snapshot.arpPattern = static_cast<fm1::ArpPattern>(arpPattern);
+    snapshot.arpGrid = static_cast<fm1::GridResolution>(arpGrid);
+    for (auto& interval : snapshot.userIntervals) if (!readProjectValue(in, interval)) return false;
+
+    for (auto& channel : snapshot.mixerChannels) {
+        if (!readProjectBool(in, channel.muted) || !readProjectValue(in, channel.filter) ||
+            !readProjectValue(in, channel.compressor) || !readProjectValue(in, channel.duck) ||
+            !readProjectValue(in, channel.delaySend) || !readProjectValue(in, channel.lofiSend) ||
+            !readProjectValue(in, channel.fxSend3)) return false;
+    }
+    std::uint8_t delayMode = 0;
+    if (!readProjectValue(in, snapshot.masterCompressor) || !readProjectValue(in, delayMode) ||
+        !readProjectValue(in, snapshot.delayFeedback) || !readProjectValue(in, snapshot.delayReturn) ||
+        !readProjectValue(in, snapshot.lofiCharacter) || !readProjectValue(in, snapshot.lofiReturn) ||
+        !readProjectValue(in, snapshot.duckAttackMs) || !readProjectValue(in, snapshot.duckReleaseMs) ||
+        !readProjectSize(in, snapshot.duckSourcePad, fm1::MixerFx::kDuckSourcePadCount - 1)) return false;
+    if (delayMode >= static_cast<std::uint8_t>(fm1::DelayMode::Count)) return false;
+    snapshot.delayMode = static_cast<fm1::DelayMode>(delayMode);
+
+    for (auto& saved : snapshot.samplerTracks) {
+        std::int32_t chopMode = 0;
+        std::size_t markerCount = 0;
+        if (!readProjectString(in, saved.sourcePath) || !readProjectSize(in, saved.activeSlices, kMaxSlices) ||
+            !readProjectValue(in, chopMode) || !readProjectSize(in, markerCount, kMaxSlices + 1)) return false;
+        if (saved.activeSlices == 0 || chopMode < static_cast<int>(ChopMode::Equal8) || chopMode > static_cast<int>(ChopMode::Manual)) return false;
+        saved.chopMode = static_cast<ChopMode>(chopMode);
+        saved.manualMarkers.resize(markerCount);
+        for (auto& marker : saved.manualMarkers) if (!readProjectSize(in, marker)) return false;
+        if (!readProjectSize(in, saved.masterStart) || !readProjectSize(in, saved.masterEnd) ||
+            !readProjectSize(in, saved.selectedSlice, kMaxSlices - 1) || !readProjectBool(in, saved.mono) ||
+            !readProjectBool(in, saved.linkChops) || !readProjectValue(in, saved.globalSemitones) ||
+            !readProjectValue(in, saved.globalGain)) return false;
+        for (auto& slice : saved.slices) if (!readSlice(in, slice)) return false;
+    }
+    for (auto& slice : snapshot.drumSlices) if (!readSlice(in, slice)) return false;
+    if (!readProjectValue(in, snapshot.drumGlobalGain) ||
+        !readProjectSize(in, snapshot.selectedDrumPad, kDrumPadCount - 1)) return false;
+    if (!in) { error = "project file is truncated"; return false; }
+    return true;
+}
+
+std::string saveProjectToDefaultSlot() {
+    if (gSeq.recordingActive || gSeq.countInActive)
+        return "SAVE: stop/cancel recording first so held phrases close cleanly.";
+    const auto snapshot = captureProjectSnapshot();
+    const auto path = projectSlotPath();
+    std::string error;
+    if (!writeProjectSnapshot(path, snapshot, error)) {
+        if (error.empty()) error = "project write failed";
+        return std::string("SAVE FAILED: ") + error + ".";
+    }
+    return std::string("PROJECT SAVED: ") + path.filename().string() + " (hold SAVE to load).";
+}
+
+std::string loadProjectFromDefaultSlot() {
+    ProjectSnapshot snapshot{};
+    std::string error;
+    const auto path = projectSlotPath();
+    if (!readProjectSnapshot(path, snapshot, error)) {
+        if (error.empty()) error = "project read failed";
+        return std::string("LOAD FAILED: ") + error + ".";
+    }
+
+    stopGlobalTransport(true);
+    for (std::size_t trackIndex = 0; trackIndex < kTrackCount; ++trackIndex) clearSampleTrack(trackIndex);
+    std::size_t missingSamples = 0;
+    for (std::size_t trackIndex = 0; trackIndex < kTrackCount; ++trackIndex) {
+        const auto& saved = snapshot.samplerTracks[trackIndex];
+        if (saved.sourcePath.empty()) continue;
+        std::string loadError;
+        if (!loadSampleIntoTrack(trackIndex, saved.sourcePath, &loadError)) ++missingSamples;
+    }
+
+    {
+        std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+        gMasterVolume.store(std::clamp(snapshot.masterVolume, 0.0f, 1.0f));
+        gUi.activeTrack = std::min<std::size_t>(snapshot.activeTrack, kTrackCount - 1);
+        gUi.synthOctave = std::clamp(snapshot.synthOctave, -2, 2);
+        gSeq.recordMode = snapshot.recordTiming;
+        gSeq.clickEnabled = snapshot.clickEnabled;
+        gSeq.workflow.setCountInBars(snapshot.countIn);
+        gSeq.workflow.setClickDivision(snapshot.clickDivision);
+        gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Off);
+        gSeq.engine = snapshot.sequencer;
+        gSeq.drums = snapshot.drums;
+        gSeq.editStep.fill(0);
+        gSeq.drumEditStep.fill(0);
+        gSeqUndo.valid = false;
+        cancelAllSynthPhraseCaptures();
+
+        gSynth.setFactoryPatch(snapshot.synthFactoryPatch);
+        gSynth.patch() = snapshot.synthPatch;
+        gSynth.setGain(snapshot.synthGain);
+        gSynth.setMonophonic(snapshot.synthMonophonic);
+        gSynthPerf.config.setMode(snapshot.synthPlayMode);
+        gSynthPerf.config.setChordType(snapshot.chordType);
+        gSynthPerf.config.setArpPattern(snapshot.arpPattern);
+        gSynthPerf.config.setArpGrid(snapshot.arpGrid);
+        gSynthPerf.config.setGatePercent(snapshot.arpGate);
+        gSynthPerf.config.setUserIntervals(snapshot.userIntervals, snapshot.userIntervalCount);
+        resetSynthPerformanceVoices(true);
+
+        for (std::size_t c = 0; c < fm1::MixerFx::kChannelCount; ++c) gMixerFx.channel(c) = snapshot.mixerChannels[c];
+        gMixerFx.setMasterCompressor(snapshot.masterCompressor);
+        gMixerFx.setDelayMode(snapshot.delayMode);
+        gMixerFx.setDelayFeedback(snapshot.delayFeedback);
+        gMixerFx.setDelayReturn(snapshot.delayReturn);
+        gMixerFx.setLofiCharacter(snapshot.lofiCharacter);
+        gMixerFx.setLofiReturn(snapshot.lofiReturn);
+        gMixerFx.setDuckAttackMs(snapshot.duckAttackMs);
+        gMixerFx.setDuckReleaseMs(snapshot.duckReleaseMs);
+        gMixerFx.setDuckSourcePad(snapshot.duckSourcePad);
+        gMixerFx.reset();
+
+        for (std::size_t trackIndex = 0; trackIndex < kTrackCount; ++trackIndex) {
+            auto& t = gTracks[trackIndex];
+            const auto& saved = snapshot.samplerTracks[trackIndex];
+            if (!saved.sourcePath.empty()) {
+                t.sourcePath = saved.sourcePath;
+                t.sourceName = fileNameOnly(saved.sourcePath);
+            }
+            t.activeSlices = saved.activeSlices;
+            t.chopMode = saved.chopMode;
+            t.manualMarkers = saved.manualMarkers;
+            t.masterStart = std::min(saved.masterStart, t.sample.frames());
+            t.masterEnd = std::min(saved.masterEnd, t.sample.frames());
+            if (!t.sample.empty() && t.masterEnd <= t.masterStart) t.masterEnd = t.sample.frames();
+            t.selectedSlice = std::min(saved.selectedSlice, saved.activeSlices - 1);
+            t.mono = saved.mono;
+            t.linkChops = saved.linkChops;
+            t.sampler.setMonophonic(t.mono);
+            t.sampler.setGlobalSemitones(saved.globalSemitones);
+            t.sampler.setGlobalGain(saved.globalGain);
+            for (std::size_t sliceIndex = 0; sliceIndex < kMaxSlices; ++sliceIndex) {
+                auto slice = saved.slices[sliceIndex];
+                if (!t.sample.empty()) {
+                    slice.startFrame = std::min(slice.startFrame, t.sample.frames());
+                    slice.endFrame = std::min(slice.endFrame, t.sample.frames());
+                } else {
+                    slice = fm1::Slice{};
+                }
+                t.sampler.setSlice(sliceIndex, slice);
+            }
+            t.viewStart = 0;
+            t.viewEnd = t.sample.frames();
+            t.previewStart = t.masterStart;
+            t.previewEnd = t.masterEnd;
+            t.manualPunchStarted = false;
+            t.manualNextKey = 0;
+            t.manualCueKey = kMaxSlices;
+        }
+        if (gDrums.loaded) {
+            for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) {
+                auto slice = snapshot.drumSlices[pad];
+                slice.startFrame = std::min(slice.startFrame, gDrums.sampleBank.frames());
+                slice.endFrame = std::min(slice.endFrame, gDrums.sampleBank.frames());
+                gDrums.sampler.setSlice(pad, slice);
+            }
+            gDrums.sampler.setGlobalGain(snapshot.drumGlobalGain);
+            gDrums.selectedPad = snapshot.selectedDrumPad;
+        }
+
         gUi.mode = InstrumentMode::Sampler;
         gUi.homeSelection = InstrumentMode::Sampler;
-        gUi.editStage = EditStage::Trim;
         gUi.page = ScreenPage::Edit;
+        gUi.editStage = EditStage::Trim;
         gUi.punchArmed = false;
-
-        std::ostringstream message;
-        message << "Loaded " << t.sourceName << " into SAMPLE " << trackLetter(gUi.activeTrack)
-                << "  " << rate << "Hz  " << std::fixed << std::setprecision(2)
-                << (rate == 0 ? 0.0 : static_cast<double>(frames) / rate) << "s";
-        return message.str();
-    } catch (const std::exception& e) {
-        return std::string("Could not load audio: ") + e.what();
+        gUi.seqToolsOpen = false;
+        gUi.fxQuickActive = false;
+        gUi.drumPadMuteMode = false;
     }
+
+    std::ostringstream message;
+    message << "PROJECT LOADED: " << path.filename().string();
+    if (missingSamples > 0) message << " - " << missingSamples << " sample source" << (missingSamples == 1 ? "" : "s") << " missing";
+    message << ".";
+    return message.str();
 }
 
 bool pointInCircle(Vector2 point, Vector2 centre, float radius) {
@@ -4248,7 +5015,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.5");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.8.0");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -4267,6 +5034,7 @@ int main(int argc, char** argv) {
     bool bootComplete = false;
     ButtonHoldState seqSelHold{};
     ButtonHoldState seqGloHold{};
+    ButtonHoldState saveHold{};
 
     while (!WindowShouldClose()) {
         const double elapsed = GetTime() - bootStart;
@@ -4407,6 +5175,7 @@ int main(int argc, char** argv) {
             }
         }
         if (gUi.mode == InstrumentMode::Synth && gUi.synthMouseNote >= 0 && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            finishSynthPhraseCapture(gUi.synthMouseNote);
             synthPerformanceNoteOff(gUi.synthMouseNote);
             gUi.synthMouseNote = -1;
         }
@@ -4454,7 +5223,10 @@ int main(int argc, char** argv) {
             }
             if (gUi.mode == InstrumentMode::Synth && IsKeyReleased(kTriggerKeys[i])) {
                 const int midi = gUi.synthHeldMidiByKey[i];
-                if (midi >= 0) synthPerformanceNoteOff(midi);
+                if (midi >= 0) {
+                    finishSynthPhraseCapture(midi);
+                    synthPerformanceNoteOff(midi);
+                }
                 gUi.synthHeldMidiByKey[i] = -1;
             }
         }
@@ -4767,7 +5539,11 @@ int main(int argc, char** argv) {
             gUi.homeSelection = gUi.mode;
             setPage(ScreenPage::Home, "HOME: choose SAMPLER / SYNTH / DRUM / MIXER.");
         }
-        if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[1])) gUi.status = "SAVE reserved for project save - we're getting close. :)";
+        const auto saveGesture = buttonGesture(bottomButtons[1], saveHold);
+        if (saveGesture == ButtonGesture::LongPress)
+            gUi.status = loadProjectFromDefaultSlot();
+        else if (saveGesture == ButtonGesture::ShortPress)
+            gUi.status = saveProjectToDefaultSlot();
         if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(bottomButtons[2])) {
             if (gUi.page == ScreenPage::Seq) toggleClickTrack();
             else if (gUi.mode == InstrumentMode::Synth)
@@ -4988,7 +5764,7 @@ int main(int argc, char** argv) {
             const bool fmNoteEdit = activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit;
             if (fmNoteEdit) {
                 const int gate = selectedSynthSeqGatePercent();
-                n4 = static_cast<float>(gate - 10) / 190.0f;
+                n4 = std::clamp(static_cast<float>(gate - 10) / 190.0f, 0.0f, 1.0f);
                 k2Label = "K2 EVENT";
                 k4Label = "K4 GATE";
             } else {

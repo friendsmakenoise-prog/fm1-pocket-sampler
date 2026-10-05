@@ -39,6 +39,11 @@ public:
     [[nodiscard]] static bool shouldAutoOverdub(SequenceRecordMode mode,
                                                  std::uint64_t transportTick,
                                                  std::uint64_t patternTicks) noexcept;
+    // Convert an actually-held note duration into the sequencer's compact
+    // gate representation. The result is intentionally capped at one maximum
+    // 64-step pattern (6400%) because the next loop retriggers the event.
+    [[nodiscard]] static std::uint16_t heldGatePercent(double heldTicks,
+                                                       std::uint32_t unitTicks) noexcept;
 
 private:
     SequenceRecordMode recordMode_ = SequenceRecordMode::Off;

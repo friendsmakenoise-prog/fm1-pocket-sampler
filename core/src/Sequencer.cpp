@@ -148,7 +148,7 @@ void SequenceTrack::setPolyEvent(
     event = StepEvent{};
     event.active = true;
     event.velocity = std::clamp<std::uint8_t>(velocity, 1, 127);
-    event.gatePercent = static_cast<std::uint16_t>(std::clamp<int>(gatePercent, 10, 200));
+    event.gatePercent = static_cast<std::uint16_t>(std::clamp<int>(gatePercent, StepEvent::kMinGatePercent, StepEvent::kMaxGatePercent));
     event.noteCount = static_cast<std::uint8_t>(std::min<std::size_t>(noteCount, StepEvent::kMaxPolyNotes));
     for (std::size_t i = 0; i < event.noteCount; ++i)
         event.notes[i] = static_cast<std::uint8_t>(std::min<int>(notes[i], 127));
@@ -164,7 +164,7 @@ void SequenceTrack::setPolyEvent(
 
 void SequenceTrack::setEventGatePercent(std::size_t step, int percent) noexcept {
     if (step >= kMaxSteps || !events_[step].active) return;
-    events_[step].gatePercent = static_cast<std::uint16_t>(std::clamp(percent, 10, 200));
+    events_[step].gatePercent = static_cast<std::uint16_t>(std::clamp(percent, static_cast<int>(StepEvent::kMinGatePercent), static_cast<int>(StepEvent::kMaxGatePercent)));
 }
 
 void SequenceTrack::setEventVelocity(std::size_t step, int velocity) noexcept {
