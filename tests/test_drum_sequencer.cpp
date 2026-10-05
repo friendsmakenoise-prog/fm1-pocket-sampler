@@ -22,6 +22,19 @@ int main() {
     assert(kick.event(0).tick == 0);
     assert(hat.event(0).tick == 0);
 
+    // v0.7.5: each drum lane has a non-destructive performance mute.
+    assert(!kick.muted());
+    kick.toggleMuted();
+    assert(kick.muted());
+    kick.setMuted(false);
+    assert(!kick.muted());
+    drums.lane(0).setMuted(true);
+    drums.lane(5).setMuted(true);
+    assert(drums.muteMask() == static_cast<std::uint16_t>((1U << 0) | (1U << 5)));
+    drums.setMuteMask(static_cast<std::uint16_t>(1U << 2));
+    assert(!drums.lane(0).muted() && drums.lane(2).muted() && !drums.lane(5).muted());
+    drums.setMuteMask(0);
+
     // Per-pad grids are independent.
     hat.setGrid(fm1::GridResolution::ThirtySecond);
     assert(hat.ticksPerStep() == 12);
@@ -81,6 +94,19 @@ int main() {
     assert(toolsKick.size() == 1 && toolsKick.event(0).tick == 24);
     assert(toolsHat.size() == 1 && toolsHat.event(0).tick == 12);
     assert(!toolsDrums.halvePattern());
+
+    // Performance mute state survives pattern transforms and destructive REC clears.
+    toolsKick.setMuted(true);
+    assert(toolsKick.muted());
+    toolsDrums.setBars(2);
+    assert(toolsDrums.doublePattern());
+    assert(toolsKick.muted());
+    assert(toolsDrums.halvePattern());
+    assert(toolsKick.muted());
+    toolsDrums.clearAll();
+    assert(toolsKick.size() == 0);
+    assert(toolsKick.muted());
+    toolsKick.setMuted(false);
 
     // Three-bar patterns are valid manually but do not have a clean HALF.
     toolsDrums.setBars(3);

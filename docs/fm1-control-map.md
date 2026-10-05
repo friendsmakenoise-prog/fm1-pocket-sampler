@@ -90,11 +90,12 @@ ARP uses global BPM and the same 96-PPQN timing base. With transport running it 
 
 Normal FM step events can contain up to **6 absolute MIDI notes** with shared velocity, gate and timing. Printed ARP notes use a separate fixed-capacity tick-resolution lane so their rhythmic division is independent of the visible step grid. In POLY step-entry, repeated key presses on one selected step add/toggle notes. In CHORD mode, pressing one root writes the expanded chord pitches into the event. Live FM OVR merges notes that land on the same destination step. REC begins from a cleared FM lane and automatically switches to OVR after its first complete FM-pattern loop. WAIT clears at the moment the first key/chord is played and starts the shared transport. In POLY/MONO/CHORD that first gesture becomes the opening step event; in ARP the first generated arp note is printed at tick zero. APPLY Q moves the whole poly event together rather than quantizing chord tones independently. Sampler A/B/C remain one-chop-per-step, so OVR replaces only the touched sampler step.
 
-### DRUM page — v0.6.x
+### DRUM page — v0.7.5
 
 | FM-1 control | Drum function |
 |---|---|
-| first 16 keys | Trigger pads 01–16 |
+| first 16 keys | Normal: trigger pads 01–16. PAD MUTE mode: toggle sequencer lane mute/live for pads 01–16 |
+| OCT+ | Toggle PAD MUTE performance mode on/off |
 | SELECT | Select pad without triggering |
 | K1 | Selected pad level |
 | K2 | Selected pad tune |
@@ -103,7 +104,7 @@ Normal FM step events can contain up to **6 absolute MIDI notes** with shared ve
 | SEQ | Enter dedicated DR lane; press again from SEQ to return to DRUM |
 | PLAY/STOP | Global transport / panic |
 
-Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. The local `BB-01 PROTOTYPE` WAVs are development-only and are ignored by Git.
+Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. PAD MUTE is non-destructive and affects sequencer triggers only: muted lanes keep their events, existing tails continue, and manual audition works normally once PAD MUTE mode is exited. Sequencer Undo preserves the current live mute mix. The local `BB-01 PROTOTYPE` WAVs are development-only and are ignored by Git.
 
 ### MIXER page — v0.7.4
 

@@ -110,3 +110,8 @@ Repurposes the mostly-placeholder FX button into a hardware-style temporary perf
 ## v0.7.4 — Performance Control Refinement ⭐
 
 Moves SYNTH PERFORMANCE arp-pattern selection from SELECT to PRESETS and gives the shared duck envelope a real adjustable attack stage. FX MASTER uses PRESETS for duck attack and ALGORITHM for duck release, with musical defaults of 10 ms / 120 ms. The change adds only tiny envelope state and no audio buffer; existing quick-FX, mute, assignable duck-source and sequencer-tool workflows are preserved.
+
+
+## v0.7.5 — Drum Performance Mutes / Version 7 Complete ⭐
+
+Closes the v0.7 workflow series with a live drum-arrangement surface. OCT+ on DRUM toggles PAD MUTE mode; while active, the first 16 playable keys toggle the 16 independent drum sequencer lanes mute/live instead of auditioning them. Mutes are non-destructive, do not cut existing tails, and are stored in the portable drum lane state so HALF/DOUBLE and recording clears preserve the performance mix. This completes the Version 7 performance/navigation pass.

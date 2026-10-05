@@ -137,6 +137,7 @@ struct UiState {
     int synthMouseNote = -1;
     int synthOctave = 0;
     bool synthSeqNoteEdit = false;
+    bool drumPadMuteMode = false;
     bool seqToolsOpen = false;
     SeqTool seqTool = SeqTool::Half;
     MixerView mixerView = MixerView::Level;
@@ -564,6 +565,7 @@ void enterInstrumentMode(InstrumentMode mode) {
     } else if (mode == InstrumentMode::Drum) {
         gUi.page = ScreenPage::Drum;
         gUi.drumSeqReturnPage = ScreenPage::Drum;
+        gUi.drumPadMuteMode = false;
         gUi.status = gDrums.loaded ? "DRUM: BB-01 PROTOTYPE - 16 one-shots."
                                    : std::string("DRUM KIT ERROR: ") + gDrums.loadError;
     } else if (mode == InstrumentMode::Mixer) {
@@ -1043,6 +1045,7 @@ void triggerSequencerTick(std::uint64_t globalTick) {
             // pad can therefore fire on the same master-clock tick.
             for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) {
                 const auto& lane = gSeq.drums.lane(pad);
+                if (lane.muted()) continue;
                 for (std::size_t i = 0; i < lane.size(); ++i) {
                     const auto& event = lane.event(i);
                     if (!event.active || event.tick != patternTick) continue;
@@ -1304,7 +1307,11 @@ void undoLastSequencerEdit() {
     const auto track = gSeqUndo.trackIndex;
     const char* label = gSeqUndo.label;
     if (gSeqUndo.drumPattern) {
+        // Drum pad mutes are live performance state, not sequence edit history.
+        // Undo restores pattern data while preserving the current 16-lane mute mix.
+        const auto liveMuteMask = gSeq.drums.muteMask();
         gSeq.drums = gSeqUndo.drums;
+        gSeq.drums.setMuteMask(liveMuteMask);
         gSeq.drumEditStep = gSeqUndo.drumEditStep;
     } else if (track < fm1::Sequencer::kTrackCount) {
         gSeq.engine.track(track) = gSeqUndo.track;
@@ -1970,6 +1977,16 @@ void triggerDrumPad(std::size_t index, float velocity = 1.0f) {
     gDrums.selectedPad = index;
     playDrumVoice(index, velocity);
     gUi.status = TextFormat("DRUM P%02i %s.", static_cast<int>(index + 1), kDrumPadLabels[index]);
+}
+
+void toggleDrumLaneMute(std::size_t index) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    if (index >= kDrumPadCount) return;
+    gDrums.selectedPad = index;
+    auto& lane = gSeq.drums.lane(index);
+    lane.toggleMuted();
+    gUi.status = TextFormat("DRUM P%02i %s %s.", static_cast<int>(index + 1), kDrumPadLabels[index],
+                            lane.muted() ? "MUTED" : "LIVE");
 }
 
 void selectDrumPad(int delta) {
@@ -3495,28 +3512,37 @@ void drawPiano(const std::vector<PianoKeyVisual>& keys, const TrackState& t) {
     }
 
     if (gUi.mode == InstrumentMode::Drum) {
+        const bool muteSurface = gUi.page == ScreenPage::Drum && gUi.drumPadMuteMode;
         for (const auto& key : keys) {
             const bool assigned = key.index < kDrumPadCount;
-            // In DR SEQ the keybed selects/plays one of sixteen independent
-            // trigger lanes, so highlight the currently focused pad rather than
-            // whichever hit happened to occupy the edit cell.
             const bool selected = assigned && key.index == gDrums.selectedPad;
+            const bool muted = assigned && gSeq.drums.lane(key.index).muted();
             Color fill = assigned ? (key.upper ? Color{113, 62, 34, 255} : Color{142, 76, 37, 255})
                                   : (key.upper ? Color{76, 49, 38, 255} : Color{91, 55, 43, 255});
-            if (selected) fill = Color{85, 57, 24, 255};
+            Color outline = selected ? kDrumGold : Color{121, 57, 31, 255};
+            if (muteSurface && assigned) {
+                fill = muted ? Color{55, 39, 34, 255} : Color{78, 73, 35, 255};
+                outline = muted ? kDrumRed : kDrumGold;
+            } else if (selected) {
+                fill = Color{85, 57, 24, 255};
+            }
             DrawRectangleRounded(key.rect, 0.46f, 10, fill);
-            DrawRectangleRoundedLinesEx(key.rect, 0.46f, 10, selected ? 2.0f : 1.0f,
-                                        selected ? kDrumGold : Color{121, 57, 31, 255});
+            DrawRectangleRoundedLinesEx(key.rect, 0.46f, 10,
+                                        (selected || (muteSurface && assigned)) ? 2.0f : 1.0f, outline);
             if (assigned) {
                 const char* label = TextFormat("%02i", static_cast<int>(key.index + 1));
                 DrawText(label, static_cast<int>(key.rect.x + 4.0f),
                          static_cast<int>(key.rect.y + key.rect.height - 13.0f), 9,
-                         selected ? kDrumGold : kCream);
+                         (muteSurface && muted) ? kDrumRed : (selected ? kDrumGold : kCream));
+                if (muted) DrawText("M", static_cast<int>(key.rect.x + key.rect.width - 12.0f),
+                                    static_cast<int>(key.rect.y + 5.0f), 9, kDrumRed);
             }
         }
-        DrawText(gUi.page == ScreenPage::Seq ? "SEQ DR - KEY = PAD LANE" : "DRUM PADS 01-16",
-                 static_cast<int>(keys.back().rect.x - 124.0f),
-                 static_cast<int>(keys.back().rect.y + keys.back().rect.height + 18.0f), 10, kCream);
+        const char* drumKeybedLabel = gUi.page == ScreenPage::Seq ? "SEQ DR - KEY = PAD LANE"
+            : (muteSurface ? "DRUM PAD MUTES 01-16 - TOGGLE" : "DRUM PADS 01-16");
+        DrawText(drumKeybedLabel, static_cast<int>(keys.back().rect.x - 170.0f),
+                 static_cast<int>(keys.back().rect.y + keys.back().rect.height + 18.0f), 10,
+                 muteSurface ? kDrumGold : kCream);
         return;
     }
 
@@ -3640,8 +3666,9 @@ void drawDrumScreen(Rectangle screen) {
     DrawRectangleRec(screen, Color{20, 18, 13, 255});
     DrawRectangleLinesEx(screen, 2.0f, Color{119, 83, 33, 255});
     DrawText("DRUM // BB-01", static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 7), 12, kCream);
-    DrawText(gDrums.loaded ? "16 HIT" : "NO KIT", static_cast<int>(screen.x + screen.width - 58),
-             static_cast<int>(screen.y + 8), 9, gDrums.loaded ? kDrumGold : kDrumRed);
+    const char* drumModeLabel = !gDrums.loaded ? "NO KIT" : (gUi.drumPadMuteMode ? "PAD MUTE" : "16 HIT");
+    DrawText(drumModeLabel, static_cast<int>(screen.x + screen.width - MeasureText(drumModeLabel, 9) - 8),
+             static_cast<int>(screen.y + 8), 9, !gDrums.loaded ? kDrumRed : kDrumGold);
 
     const float gap = 4.0f;
     const float gridX = screen.x + 8.0f;
@@ -3653,17 +3680,25 @@ void drawDrumScreen(Rectangle screen) {
         const int row = static_cast<int>(pad / 4);
         const Rectangle cell{gridX + col * (cellW + gap), gridY + row * (cellH + gap), cellW, cellH};
         const bool selected = pad == gDrums.selectedPad;
+        const bool muted = gSeq.drums.lane(pad).muted();
         const bool hat = pad == 5 || pad == 6 || pad == 7;
-        DrawRectangleRounded(cell, 0.16f, 4, selected ? Color{76, 47, 20, 255} : Color{39, 31, 22, 255});
-        DrawRectangleRoundedLinesEx(cell, 0.16f, 4, selected ? 2.0f : 1.0f,
-                                    selected ? kDrumGold : (hat ? Color{128, 75, 47, 255} : Color{82, 63, 42, 255}));
+        Color fill = selected ? Color{76, 47, 20, 255} : Color{39, 31, 22, 255};
+        Color outline = selected ? kDrumGold : (hat ? Color{128, 75, 47, 255} : Color{82, 63, 42, 255});
+        if (muted) {
+            fill = Color{45, 31, 29, 255};
+            outline = kDrumRed;
+        }
+        DrawRectangleRounded(cell, 0.16f, 4, fill);
+        DrawRectangleRoundedLinesEx(cell, 0.16f, 4, (selected || muted) ? 2.0f : 1.0f, outline);
         DrawText(TextFormat("%02i", static_cast<int>(pad + 1)), static_cast<int>(cell.x + 4),
-                 static_cast<int>(cell.y + 4), 7, selected ? kDrumGold : kScreenDim);
+                 static_cast<int>(cell.y + 4), 7, muted ? kDrumRed : (selected ? kDrumGold : kScreenDim));
         const char* label = kDrumPadLabels[pad];
         const int fs = std::strlen(label) > 7 ? 6 : 7;
         DrawText(label, static_cast<int>(cell.x + 5), static_cast<int>(cell.y + 19), fs,
-                 selected ? kCream : Color{203, 184, 148, 255});
-        if (hat) DrawCircleV(Vector2{cell.x + cell.width - 7.0f, cell.y + 7.0f}, 2.2f, kDrumRed);
+                 muted ? Color{190, 91, 75, 255} : (selected ? kCream : Color{203, 184, 148, 255}));
+        if (muted) DrawText("M", static_cast<int>(cell.x + cell.width - 11.0f),
+                            static_cast<int>(cell.y + 4.0f), 8, kDrumRed);
+        else if (hat) DrawCircleV(Vector2{cell.x + cell.width - 7.0f, cell.y + 7.0f}, 2.2f, kDrumRed);
     }
 
     if (gDrums.loaded) {
@@ -3676,14 +3711,17 @@ void drawDrumScreen(Rectangle screen) {
         DrawText(TextFormat("P%02i %-8s  LV%.0f%%  T%+.0f", static_cast<int>(pad + 1), kDrumPadLabels[pad],
                             slice.gain * 100.0f, slice.semitones), static_cast<int>(screen.x + 8),
                  static_cast<int>(screen.y + 201), 8, kCream);
-        DrawText(TextFormat("START %.0f%%  END %.0f%%  %s", startPc, endPc,
-                            slice.chokeGroup ? "CHOKE 1" : "FREE"), static_cast<int>(screen.x + 8),
-                 static_cast<int>(screen.y + 216), 8, slice.chokeGroup ? kDrumRed : kDrumGold);
+        DrawText(TextFormat("START %.0f%%  END %.0f%%  %s  %s", startPc, endPc,
+                            slice.chokeGroup ? "CHOKE 1" : "FREE",
+                            gSeq.drums.lane(pad).muted() ? "MUTED" : "LIVE"), static_cast<int>(screen.x + 8),
+                 static_cast<int>(screen.y + 216), 8,
+                 gSeq.drums.lane(pad).muted() ? kDrumRed : (slice.chokeGroup ? kDrumRed : kDrumGold));
     } else {
         DrawText(gDrums.loadError.c_str(), static_cast<int>(screen.x + 8), static_cast<int>(screen.y + 202), 7, kDrumRed);
     }
-    DrawText("SELECT=PAD  K1=LEVEL K2=TUNE K3=START K4=END", static_cast<int>(screen.x + 8),
-             static_cast<int>(screen.y + screen.height - 15), 7, kScreenDim);
+    DrawText(gUi.drumPadMuteMode ? "PAD MUTE: KEYS 01-16=TOGGLE  OCT+=EXIT"
+                                 : "SELECT=PAD K1=LEVEL K2=TUNE K3=START K4=END OCT+=PAD MUTE",
+             static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 15), 7, kScreenDim);
 }
 
 void drawMixerScreen(Rectangle screen) {
@@ -4210,7 +4248,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.4");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.5");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -4346,6 +4384,7 @@ int main(int argc, char** argv) {
                     const bool waitStart = !gSeq.running && gSeq.armedRecordTrack == kDrumSeqTrack &&
                         gSeq.workflow.recordMode() == fm1::SequenceRecordMode::Wait;
                     if (gUi.page == ScreenPage::Seq || waitStart) sequencerKeyHit(mousePianoIndex);
+                    else if (gUi.page == ScreenPage::Drum && gUi.drumPadMuteMode) toggleDrumLaneMute(mousePianoIndex);
                     else triggerDrumPad(mousePianoIndex);
                 }
             } else if (gUi.mode == InstrumentMode::Sampler) {
@@ -4395,6 +4434,7 @@ int main(int argc, char** argv) {
                         const bool waitStart = !gSeq.running && gSeq.armedRecordTrack == kDrumSeqTrack &&
                             gSeq.workflow.recordMode() == fm1::SequenceRecordMode::Wait;
                         if (gUi.page == ScreenPage::Seq || waitStart) sequencerKeyHit(i);
+                        else if (gUi.page == ScreenPage::Drum && gUi.drumPadMuteMode) toggleDrumLaneMute(i);
                         else triggerDrumPad(i);
                     }
                 } else if (gUi.mode == InstrumentMode::Sampler) {
@@ -4585,6 +4625,11 @@ int main(int argc, char** argv) {
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
                 gUi.synthOctave = std::min(2, gUi.synthOctave + 1);
                 gUi.status = TextFormat("SYNTH OCTAVE %+i.", gUi.synthOctave);
+            } else if (gUi.mode == InstrumentMode::Drum && gUi.page == ScreenPage::Drum) {
+                gUi.drumPadMuteMode = !gUi.drumPadMuteMode;
+                gUi.status = gUi.drumPadMuteMode
+                    ? "DRUM PAD MUTE ON: keys 01-16 toggle sequencer lanes."
+                    : "DRUM PAD MUTE OFF: keys 01-16 audition pads.";
             } else if (gUi.page == ScreenPage::Edit && gUi.mode == InstrumentMode::Sampler) {
                 t.mono = !t.mono;
                 t.sampler.setMonophonic(t.mono);
@@ -4875,11 +4920,15 @@ int main(int argc, char** argv) {
         const bool samplerPanel = gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit;
         drawButton(octMinus, "OCT-", gUi.page == ScreenPage::Seq ? seqRecordMode == RecordTimingMode::Quantized
                                                                  : (samplerPanel && activeTrack().linkChops));
-        drawButton(octPlus, "OCT+", gUi.page == ScreenPage::Seq ? seqMuted : (samplerPanel && activeTrack().mono));
+        drawButton(octPlus, "OCT+", gUi.page == ScreenPage::Seq ? seqMuted
+            : (gUi.mode == InstrumentMode::Drum && gUi.page == ScreenPage::Drum ? gUi.drumPadMuteMode
+               : (samplerPanel && activeTrack().mono)));
         const char* octMinusLabel = gUi.page == ScreenPage::Seq ? recordModeLabel(seqRecordMode)
             : (synthPanel ? "OCTAVE" : (samplerPanel ? "LINK" : "--"));
         const char* octPlusLabel = gUi.page == ScreenPage::Seq ? "MUTE"
-            : (synthPanel ? TextFormat("%+i", gUi.synthOctave) : (samplerPanel ? (activeTrack().mono ? "MONO" : "POLY") : "--"));
+            : (synthPanel ? TextFormat("%+i", gUi.synthOctave)
+               : (gUi.mode == InstrumentMode::Drum && gUi.page == ScreenPage::Drum ? "P.MUTE"
+                  : (samplerPanel ? (activeTrack().mono ? "MONO" : "POLY") : "--")));
         DrawText(octMinusLabel, static_cast<int>(octMinus.x + 13.0f * scale), static_cast<int>(octMinus.y + 36.0f * scale),
                  std::max(8, static_cast<int>(9.0f * scale)), kPanelInk);
         DrawText(octPlusLabel, static_cast<int>(octPlus.x + 13.0f * scale), static_cast<int>(octPlus.y + 36.0f * scale),
@@ -5133,7 +5182,9 @@ int main(int argc, char** argv) {
             else
                 footer = "SYNTH: PRESETS=PATCH ALG=ALGORITHM SELECT=OP ENV/LFO=EDIT OCT=RANGE";
         } else if (gUi.mode == InstrumentMode::Drum)
-            footer = "DRUM: 16 ONE-SHOTS  SELECT=PAD K1=LEVEL K2=TUNE K3=START K4=END  SEQ=PATTERN";
+            footer = gUi.drumPadMuteMode && gUi.page == ScreenPage::Drum
+                ? "DRUM PAD MUTE: KEYS 01-16=TOGGLE LANES  OCT+=EXIT  TAILS KEEP RINGING"
+                : "DRUM: 16 ONE-SHOTS  OCT+=PAD MUTE  SELECT=PAD K1=LEVEL K2=TUNE K3=START K4=END";
         else if (gUi.mode == InstrumentMode::Mixer)
             footer = gUi.fxQuickActive
                 ? "QUICK FX: FX=NEXT/RETURN  K1=A K2=B K3=C K4=FM SELECT=DR  WHITE KEYS=MUTE"

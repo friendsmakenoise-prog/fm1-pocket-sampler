@@ -27,6 +27,12 @@ public:
 
     void clearAll() noexcept;
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
+
+    // Performance mute: keeps the lane pattern intact while suppressing
+    // sequenced triggers. Manual pad audition remains a UI/runtime choice.
+    void setMuted(bool muted) noexcept { muted_ = muted; }
+    void toggleMuted() noexcept { muted_ = !muted_; }
+    [[nodiscard]] bool muted() const noexcept { return muted_; }
     [[nodiscard]] const DrumHitEvent& event(std::size_t index) const noexcept;
 
     bool upsertTick(std::uint16_t tick, std::uint8_t velocity, std::uint64_t patternTicks) noexcept;
@@ -64,6 +70,7 @@ private:
     std::size_t size_ = 0;
     GridResolution grid_ = GridResolution::Sixteenth;
     float swingPercent_ = 50.0f;
+    bool muted_ = false;
 };
 
 class DrumPattern {
@@ -79,6 +86,8 @@ public:
 
     [[nodiscard]] DrumLane& lane(std::size_t pad) noexcept;
     [[nodiscard]] const DrumLane& lane(std::size_t pad) const noexcept;
+    [[nodiscard]] std::uint16_t muteMask() const noexcept;
+    void setMuteMask(std::uint16_t mask) noexcept;
 
     void clearAll() noexcept;
     [[nodiscard]] bool canDoublePattern() const noexcept;

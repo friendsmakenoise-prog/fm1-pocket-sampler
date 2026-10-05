@@ -278,6 +278,18 @@ const DrumLane& DrumPattern::lane(std::size_t pad) const noexcept {
     return lanes_[std::min<std::size_t>(pad, kPadCount - 1)];
 }
 
+std::uint16_t DrumPattern::muteMask() const noexcept {
+    std::uint16_t mask = 0;
+    for (std::size_t pad = 0; pad < lanes_.size(); ++pad)
+        if (lanes_[pad].muted()) mask |= static_cast<std::uint16_t>(1U << pad);
+    return mask;
+}
+
+void DrumPattern::setMuteMask(std::uint16_t mask) noexcept {
+    for (std::size_t pad = 0; pad < lanes_.size(); ++pad)
+        lanes_[pad].setMuted((mask & static_cast<std::uint16_t>(1U << pad)) != 0);
+}
+
 void DrumPattern::clearAll() noexcept {
     for (auto& laneValue : lanes_) laneValue.clearAll();
 }

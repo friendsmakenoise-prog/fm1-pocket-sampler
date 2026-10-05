@@ -22,13 +22,13 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.7.4 — Performance Control Refinement
+## Current milestone: v0.7.5 — Drum Performance Mutes / Version 7 Complete
 
-v0.7.4 tidies two performance-control assignments and adds a real adjustable duck attack stage. On **SYNTH PERFORMANCE / ARP**, the arp pattern (`UP / DOWN / UPDN / RND`) moves from SELECT to **PRESETS**, which better matches a pattern/preset-style choice and leaves SELECT free on that page.
+v0.7.5 closes the Version 7 workflow pass with a dedicated **DRUM PAD MUTE** performance surface. On the normal DRUM page, **OCT+** toggles PAD MUTE mode. While active, the first 16 playable keys stop auditioning pads and instead toggle the corresponding 16 drum sequencer lanes live. Muting is non-destructive: the pattern remains intact, existing sample/cymbal tails keep ringing, and leaving PAD MUTE mode restores normal pad audition.
 
-On **MIXER → FX MASTER**, **PRESETS** now controls duck attack and **ALGORITHM** controls duck release. The portable mixer engine now carries both timing parameters, defaulting to **10 ms attack / 120 ms release**. Attack is a true ramp into the duck envelope rather than a display-only value. K1–K4 remain delay mode / delay feedback / lo-fi character / master compression.
+Lane mute state is stored in the portable drum sequencer core and survives pattern HALF/DOUBLE and destructive REC clears, so it behaves like performance state rather than sequence data. Sequencer Undo restores drum pattern data while preserving the current live mute mix. Manual pad audition remains available whenever PAD MUTE mode is off, even if that lane is currently muted in sequencer playback.
 
-v0.7.3 Quick FX Return, v0.7.2 assignable duck source, v0.7.1 performance mutes + input safety and v0.7.0 Sequencer Tools + Undo all remain intact. The existing K4 ARP gate range/behaviour is unchanged in this build.
+v0.7.4 Performance Control Refinement, v0.7.3 Quick FX Return, v0.7.2 assignable duck source, v0.7.1 mixer performance mutes/input safety and v0.7.0 Sequencer Tools + Undo all remain intact.
 
 The v0.6.2 Mixer FX + Dynamics feature set remains the sound engine underneath these workflow improvements:
 
@@ -80,10 +80,11 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 
 1. Press **HOME**, choose **DRUM**, then press **SEL**.
 2. The first 16 playable keys trigger the 16 one-shot pads.
-3. **SELECT** chooses a pad without triggering it.
-4. **K1** edits pad level, **K2** tune, **K3** start and **K4** end.
-5. Pads 06/07/08 are one hi-hat choke group, so a new hat closes the previous one.
-6. Press **SEQ** for DR. Each pad is its own trigger lane: hit a drum key to focus/play that pad, **PRESETS** changes that pad's grid, **ALGORITHM** changes that pad's swing, **K1** sets the shared DR pattern length in bars, and **K2** moves through that pad's steps. Kick, hat, snare, shaker etc. can all fire on the same clock tick. Press **SEQ again** to return to DRUM.
+3. Press **OCT+** to enter **PAD MUTE** mode. The same 16 keys now toggle the corresponding drum sequencer lanes mute/live; press OCT+ again to return to normal pad audition.
+4. Pad mutes are performance-only: pattern events are not deleted, muted lanes simply stop producing new sequenced hits, and any sample/cymbal tail already playing is left to finish naturally.
+5. **SELECT** chooses a pad without triggering it. **K1** edits pad level, **K2** tune, **K3** start and **K4** end.
+6. Pads 06/07/08 are one hi-hat choke group, so a new hat closes the previous one.
+7. Press **SEQ** for DR. Each pad is its own trigger lane: hit a drum key to focus/play that pad, **PRESETS** changes that pad's grid, **ALGORITHM** changes that pad's swing, **K1** sets the shared DR pattern length in bars, and **K2** moves through that pad's steps. Kick, hat, snare, shaker etc. can all fire on the same clock tick. Press **SEQ again** to return to DRUM.
 
 ## Mixer quick start
 
