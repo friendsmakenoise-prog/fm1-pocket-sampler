@@ -100,3 +100,8 @@ Turns the MIXER keybed into a direct five-channel performance surface: the first
 ## v0.7.2 — Assignable Duck Source ⭐
 
 Makes the existing sidechain-style DUCK routing performance-configurable without adding another page or DSP block. On the MIXER DUCK layer, PRESETS selects Drum Pad 01–16 as the trigger source. The source is stored in portable MixerFx state and is honoured by both live drum hits and sequenced drum playback. Resource cost is effectively negligible.
+
+
+## v0.7.3 — Quick FX Return ⭐
+
+Repurposes the mostly-placeholder FX button into a hardware-style temporary performance route. Outside SEQ, FX now cycles FX1 DELAY SEND → FX2 LOFI SEND → exact return page/view, including the prior mixer strip when the trip began inside MIXER. SEQ keeps FX=APPLY Q. The shortcut changes only UI routing/state and leaves the shared FX engine, transport and synth performance running underneath.

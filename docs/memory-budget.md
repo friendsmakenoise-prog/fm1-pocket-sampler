@@ -142,3 +142,8 @@ The five mixer performance mutes add five boolean channel-state flags plus five 
 ## v0.7.2 assignable duck-source cost
 
 Duck-source selection adds one bounded Drum Pad index (01–16) to portable mixer state and one integer comparison when a drum voice is triggered. It allocates no audio buffer, does not increase the duck DSP path, and has no meaningful effect on the hardware budget.
+
+
+## v0.7.3 quick-FX navigation cost
+
+The FX1 → FX2 → return shortcut stores only a temporary instrument/page/mixer-view return target plus one active flag. It allocates no audio buffers, adds no DSP processor and does not duplicate effect state. Hardware cost is negligible control metadata.

@@ -22,13 +22,15 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.7.2 — Assignable Duck Source
+## Current milestone: v0.7.3 — Quick FX Return
 
-v0.7.2 makes the MIXER duck trigger assignable instead of hard-wired to Drum Pad 01. On the **DUCK** mixer layer, turn **PRESETS** to choose Drum Pad 01–16 as the sidechain source. The display and status line show the selected pad number/name, and the assignment applies equally to live pad hits and sequenced drum events because both pass through the same portable trigger path.
+v0.7.3 turns the physical **FX** button into a consistent temporary performance shortcut everywhere outside SEQ. From any working Sampler, Synth, Drum or Mixer page, press **FX** for **FX1 DELAY SEND**, press again for **FX2 LOFI SEND**, then press once more to return to the exact instrument/page you came from. If the trip began inside MIXER, the previous mixer strip is restored too. The shortcut does not call the normal instrument-switch path, so synth performance/transport state can continue underneath it.
 
-v0.7.1 performance mutes + input safety remain intact. The first five white keys map directly to **A / B / C / FM / DR**; one tap toggles that source between LIVE and MUTE on every mixer layer, including FX MASTER. Mute uses a tiny de-click ramp before the shared delay/lo-fi sends, so it still feels immediate without hard-cutting a waveform peak. A newly muted source stops feeding the effects while delay repeats already in the shared buffer are allowed to decay naturally. Controls continue to edit only the page that visibly owns them.
+On the **SEQ** page, FX deliberately keeps its established **APPLY Q** function; SEQ workflow is unchanged. The old generic Sampler/Synth FX placeholder route is retired rather than competing with the useful shared mixer sends.
 
-v0.7.0 Sequencer Tools + Undo remains intact: **hold SEL** for single-level musical Undo; **hold GLO** for HALF/DOUBLE SEQ TOOLS. Undo remains pattern-focused and protects step entry/clear, APPLY Q, REC/OVR/WAIT takes and HALF/DOUBLE. The v0.6.2 Mixer FX + Dynamics feature set also remains unchanged apart from the new performance mute gate:
+v0.7.2 assignable duck source remains intact: on the MIXER **DUCK** layer, turn **PRESETS** to choose Drum Pad 01–16 as the sidechain source. v0.7.1 performance mutes + input safety also remain intact, including one-touch A/B/C/FM/DR mixer mutes and strict page ownership for controls. v0.7.0 Sequencer Tools + Undo remains unchanged.
+
+The v0.6.2 Mixer FX + Dynamics feature set remains the sound engine underneath these workflow improvements:
 
 - per-track **FILTER** macro for A/B/C/FM/DR: left = low-pass, centre = open, right = high-pass
 - per-track **COMP** macro plus an independent **master compressor**
@@ -89,7 +91,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 2. The first five white keys are immediate performance mutes for **A / B / C / FM / DR**. Tap once to mute; tap again to bring the channel back live.
 3. On every five-channel mixer layer, **K1 / K2 / K3 / K4 / SELECT** address A / B / C / FM / DR respectively.
 4. **EDIT** cycles `LEVEL → FILTER → COMP → DUCK → LEVEL`. FILTER is bipolar: left = LP, centre = OPEN, right = HP.
-5. **FX** cycles `FX1 DELAY SEND → FX2 LOFI SEND → LEVEL`. A send at zero bypasses that processor when no tail remains.
+5. **FX** is a temporary performance shortcut: from any non-SEQ working page it opens `FX1 DELAY SEND → FX2 LOFI SEND → RETURN`, restoring the exact page/view you came from. A send at zero bypasses that processor when no tail remains.
 6. **GLO** opens FX MASTER: K1 delay mode, K2 delay feedback, K3 lo-fi character, K4 master compression, SELECT duck release.
 7. On the **DUCK** layer, turn **PRESETS** to choose Drum Pad 01–16 as the sidechain source; duck depth remains independent for A/B/C/FM/DR.
 8. Mixer mute is pre-send with a tiny de-click ramp: muted sources fade out over only a few milliseconds and stop feeding dry/delay/lo-fi, but delay tails already sounding are not chopped off.

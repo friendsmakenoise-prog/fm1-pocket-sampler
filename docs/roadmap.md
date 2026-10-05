@@ -106,6 +106,7 @@
 - [x] one-touch A/B/C/FM/DR mixer performance mutes on the first five white keys
 - [x] pre-send mute behaviour with existing delay tails preserved
 - [x] page-input ownership audit to block hidden edit fall-through
+- [x] global FX shortcut: FX1 → FX2 → exact return page/view outside SEQ
 - [ ] project save/load
 
 ## Phase 3 — resampling and character

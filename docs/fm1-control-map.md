@@ -105,7 +105,7 @@ Normal FM step events can contain up to **6 absolute MIDI notes** with shared ve
 
 Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. The local `BB-01 PROTOTYPE` WAVs are development-only and are ignored by Git.
 
-### MIXER page — v0.7.2
+### MIXER page — v0.7.3
 
 The five-channel layers always map **K1 / K2 / K3 / K4 / SELECT** to **A / B / C / FM / DR**.
 
@@ -114,12 +114,14 @@ The five-channel layers always map **K1 / K2 / K3 / K4 / SELECT** to **A / B / C
 | first 5 white keys | Toggle performance mute for A / B / C / FM / DR |
 | EDIT | Cycle LEVEL → FILTER → COMP → DUCK → LEVEL |
 | PRESETS (DUCK layer) | Select duck trigger source: Drum Pad 01–16 |
-| FX | Cycle FX1 DELAY SEND → FX2 LOFI SEND → LEVEL |
+| FX | Temporary shortcut: FX1 DELAY SEND → FX2 LOFI SEND → return to exact previous page/view |
 | GLO | Open FX MASTER page |
 | K1/K2/K3/K4 | Current-layer value for A/B/C/FM |
 | SELECT | Current-layer value for DR; on FX MASTER = duck release |
 | MASTER | Final output level |
 | PLAY/STOP | Global transport remains available |
+
+Outside SEQ, the FX shortcut remembers the exact instrument/page (and mixer strip when relevant), so e.g. SYNTH ENV → FX1 → FX2 → SYNTH ENV. On SEQ, FX remains APPLY Q. The retired generic Sampler/Synth FX placeholder is no longer part of normal navigation.
 
 FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is event-driven from the Drum Pad 01–16 source selected with PRESETS on the DUCK layer. On FX MASTER, K1 chooses ROOM/SLAP/synced delay time, K2 delay feedback, K3 lo-fi character and K4 master compression. FX3 state is reserved but intentionally has no processor yet. Performance mute is pre-send: muting a source removes its dry signal and stops new delay/lo-fi feed, but any delay tail already circulating is allowed to decay naturally.
 

@@ -64,7 +64,7 @@ std::atomic<float> gMasterVolume{0.82f};
 
 enum class ChopMode : int { Equal8 = 0, Equal16, Equal24, Manual };
 enum class InstrumentMode : int { Sampler = 0, Synth, Drum, Mixer, Count };
-enum class ScreenPage : int { Home = 0, Edit, Synth, Drum, Mixer, Fx, Env, Lfo, Arp, Seq, Global };
+enum class ScreenPage : int { Home = 0, Edit, Synth, Drum, Mixer, Env, Lfo, Arp, Seq, Global };
 enum class EditStage : int { Trim = 0, Chop };
 enum class AuditionMode : int { None = 0, Pre, Gate, OneShot, Loop, Tail };
 enum class MixerView : int { Level = 0, Filter, Compressor, Duck, DelaySend, LofiSend, MasterFx };
@@ -140,6 +140,13 @@ struct UiState {
     bool seqToolsOpen = false;
     SeqTool seqTool = SeqTool::Half;
     MixerView mixerView = MixerView::Level;
+    // FX is a temporary performance view outside SEQ: remember the exact
+    // instrument/page (and mixer strip when relevant) so FX1 -> FX2 returns
+    // exactly where the performer came from.
+    bool fxQuickActive = false;
+    InstrumentMode fxReturnMode = InstrumentMode::Sampler;
+    ScreenPage fxReturnPage = ScreenPage::Edit;
+    MixerView fxReturnMixerView = MixerView::Level;
     std::size_t synthSeqEventCursor = 0;
     std::array<int, kMaxSlices> synthHeldMidiByKey = [] { std::array<int, kMaxSlices> a{}; a.fill(-1); return a; }();
     std::string status = "HOME: choose SAMPLER / SYNTH / DRUM / MIXER.";
@@ -541,6 +548,7 @@ void synthPerformanceNoteOff(int midiNote) {
 }
 
 void enterInstrumentMode(InstrumentMode mode) {
+    gUi.fxQuickActive = false;
     if (gUi.mode == InstrumentMode::Synth && mode != InstrumentMode::Synth) resetSynthPerformanceVoices(true);
     gUi.mode = mode;
     gUi.homeSelection = mode;
@@ -2144,6 +2152,9 @@ void nudgeDuckSourcePad(int delta) {
 }
 
 void cycleMixerStripView() {
+    // Deliberately moving into a normal mixer strip cancels any temporary FX
+    // return target so a later FX press cannot jump somewhere unexpected.
+    gUi.fxQuickActive = false;
     switch (gUi.mixerView) {
         case MixerView::Level: gUi.mixerView = MixerView::Filter; break;
         case MixerView::Filter: gUi.mixerView = MixerView::Compressor; break;
@@ -2160,15 +2171,8 @@ void cycleMixerStripView() {
     }
 }
 
-void cycleMixerSendView() {
-    if (gUi.mixerView == MixerView::DelaySend) gUi.mixerView = MixerView::LofiSend;
-    else if (gUi.mixerView == MixerView::LofiSend) gUi.mixerView = MixerView::Level;
-    else gUi.mixerView = MixerView::DelaySend;
-    gUi.page = ScreenPage::Mixer;
-    gUi.status = std::string("MIXER ") + mixerViewLabel(gUi.mixerView) + ": zero sends bypass the processor.";
-}
-
 void openMixerMasterFx() {
+    gUi.fxQuickActive = false;
     gUi.mixerView = MixerView::MasterFx;
     gUi.page = ScreenPage::Mixer;
     gUi.status = "FX MASTER: K1 delay time K2 feedback K3 lo-fi K4 master comp SELECT duck release.";
@@ -4104,7 +4108,6 @@ const char* screenPageLabel(ScreenPage page) {
         case ScreenPage::Synth: return "SYNTH";
         case ScreenPage::Drum: return "DRUM";
         case ScreenPage::Mixer: return "MIXER";
-        case ScreenPage::Fx: return "FX";
         case ScreenPage::Env: return "ENV";
         case ScreenPage::Lfo: return "LFO";
         case ScreenPage::Arp: return "ARP";
@@ -4115,6 +4118,57 @@ const char* screenPageLabel(ScreenPage page) {
     return "PAGE";
 }
 
+void startQuickMixerFx() {
+    if (gUi.page == ScreenPage::Home || gUi.page == ScreenPage::Seq) return;
+    gUi.fxQuickActive = true;
+    gUi.fxReturnMode = gUi.mode;
+    gUi.fxReturnPage = gUi.page;
+    gUi.fxReturnMixerView = gUi.mixerView;
+
+    // This is a temporary performance surface, not an instrument-mode change:
+    // do not call enterInstrumentMode(), because synth notes/arp state should
+    // continue underneath it and HOME selection should remain untouched.
+    gUi.mode = InstrumentMode::Mixer;
+    gUi.page = ScreenPage::Mixer;
+    gUi.mixerView = MixerView::DelaySend;
+    gUi.status = TextFormat("FX1 DELAY SEND: FX -> FX2 -> BACK TO %s %s.",
+                            modeLabel(gUi.fxReturnMode), screenPageLabel(gUi.fxReturnPage));
+}
+
+void cycleQuickMixerFx() {
+    if (!gUi.fxQuickActive) {
+        startQuickMixerFx();
+        return;
+    }
+
+    if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
+        gUi.mixerView == MixerView::DelaySend) {
+        gUi.mixerView = MixerView::LofiSend;
+        gUi.status = TextFormat("FX2 LOFI SEND: FX -> BACK TO %s %s.",
+                                modeLabel(gUi.fxReturnMode), screenPageLabel(gUi.fxReturnPage));
+        return;
+    }
+
+    if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
+        gUi.mixerView == MixerView::LofiSend) {
+        const auto returnMode = gUi.fxReturnMode;
+        const auto returnPage = gUi.fxReturnPage;
+        const auto returnMixerView = gUi.fxReturnMixerView;
+        gUi.fxQuickActive = false;
+        gUi.mode = returnMode;
+        gUi.page = returnPage;
+        if (returnMode == InstrumentMode::Mixer) gUi.mixerView = returnMixerView;
+        gUi.status = TextFormat("BACK TO %s %s.", modeLabel(returnMode), screenPageLabel(returnPage));
+        return;
+    }
+
+    // If some other control deliberately moved away from the temporary send
+    // pages, treat the next FX press as a fresh visit rather than keeping a
+    // stale hidden return target.
+    gUi.fxQuickActive = false;
+    startQuickMixerFx();
+}
+
 ScreenPage seqReturnPageForCurrentMode() {
     if (gUi.mode == InstrumentMode::Synth) return gUi.synthSeqReturnPage;
     if (gUi.mode == InstrumentMode::Drum) return gUi.drumSeqReturnPage;
@@ -4122,6 +4176,9 @@ ScreenPage seqReturnPageForCurrentMode() {
 }
 
 void setPage(ScreenPage page, const char* status) {
+    // Any explicit page navigation abandons the temporary FX excursion. The
+    // FX helper restores its own return page directly when the cycle completes.
+    gUi.fxQuickActive = false;
     // Remember the page we were actually working on before entering SEQ.
     if (page == ScreenPage::Seq && gUi.page != ScreenPage::Seq && gUi.page != ScreenPage::Home) {
         if (gUi.mode == InstrumentMode::Synth) gUi.synthSeqReturnPage = gUi.page;
@@ -4141,7 +4198,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.2");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.3");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -4562,11 +4619,7 @@ int main(int argc, char** argv) {
 
         if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(topButtons[0])) {
             if (gUi.page == ScreenPage::Seq) quantizeActiveSequencerTrack();
-            else if (gUi.mode == InstrumentMode::Mixer)
-                cycleMixerSendView();
-            else if (gUi.mode == InstrumentMode::Drum)
-                gUi.status = "DRUM FX: route it from the MIXER FX send pages.";
-            else setPage(ScreenPage::Fx, gUi.mode == InstrumentMode::Synth ? "SYNTH FX reserved for later." : "Sampler FX reserved for later.");
+            else cycleQuickMixerFx();
         }
         if (gUi.page == ScreenPage::Seq) {
             const auto selGesture = buttonGesture(topButtons[1], seqSelHold);
@@ -4832,9 +4885,6 @@ int main(int argc, char** argv) {
             drawDrumScreen(screen);
         } else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer) {
             drawMixerScreen(screen);
-        } else if (gUi.page == ScreenPage::Fx) {
-            drawPlaceholderScreen(screen, "FX", gUi.mode == InstrumentMode::Synth ? "FM drive / chorus / delay" : "Filter / drive / delay",
-                                  "planned for later build");
         } else if (gUi.page == ScreenPage::Env) {
             drawPlaceholderScreen(screen, "ENV", "Sampler envelope", "planned for later build");
         } else if (gUi.page == ScreenPage::Lfo) {
@@ -5016,7 +5066,8 @@ int main(int argc, char** argv) {
                                   (gUi.page == ScreenPage::Arp && gSynthPerf.config.chordType() == fm1::ChordType::User))
                                : (gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit ? at.linkChops
                                   : (gUi.mode == InstrumentMode::Drum && gUi.page == ScreenPage::Drum))));
-        drawButton(topButtons[0], "FX", gUi.page == ScreenPage::Fx || (gUi.mode == InstrumentMode::Mixer && (gUi.mixerView == MixerView::DelaySend || gUi.mixerView == MixerView::LofiSend)));
+        drawButton(topButtons[0], "FX", gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
+                   (gUi.mixerView == MixerView::DelaySend || gUi.mixerView == MixerView::LofiSend));
         drawButton(topButtons[1], "SEL", selLit);
         drawButton(topButtons[2], "ENV", gUi.page == ScreenPage::Env);
         drawButton(topButtons[3], "LFO", gUi.page == ScreenPage::Lfo);
@@ -5060,14 +5111,14 @@ int main(int argc, char** argv) {
                 footer = "SYNTH LFO: K1=RATE K2=DEPTH K3=FB K4=S.LEVEL  OCT=RANGE";
             else if (gUi.page == ScreenPage::Global)
                 footer = "SYNTH GLO: SEL=MONO/POLY  KEYBED=PLAY  OCT=RANGE  OTHER EDIT CONTROLS SAFE";
-            else if (gUi.page == ScreenPage::Fx)
-                footer = "SYNTH FX RESERVED: KEYBED=PLAY  OCT=RANGE  OTHER EDIT CONTROLS SAFE";
             else
                 footer = "SYNTH: PRESETS=PATCH ALG=ALGORITHM SELECT=OP ENV/LFO=EDIT OCT=RANGE";
         } else if (gUi.mode == InstrumentMode::Drum)
             footer = "DRUM: 16 ONE-SHOTS  SELECT=PAD K1=LEVEL K2=TUNE K3=START K4=END  SEQ=PATTERN";
         else if (gUi.mode == InstrumentMode::Mixer)
-            footer = "MIXER: WHITE KEYS=MUTE A/B/C/FM/DR  EDIT=STRIP  FX=SENDS  GLO=MASTER";
+            footer = gUi.fxQuickActive
+                ? "QUICK FX: FX=NEXT/RETURN  K1=A K2=B K3=C K4=FM SELECT=DR  WHITE KEYS=MUTE"
+                : "MIXER: WHITE KEYS=MUTE A/B/C/FM/DR  EDIT=STRIP  FX=FX1>FX2>RETURN  GLO=MASTER";
         else if (gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit)
             footer = "SELECT=TRIM/CHOP  PRESETS=8/16/24/MAN  OCT-=LINK  OCT+=MONO/POLY  MAN+REC: SEL=UNDO";
         else
