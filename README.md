@@ -22,19 +22,19 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.7.3 — Quick FX Return
+## Current milestone: v0.7.4 — Performance Control Refinement
 
-v0.7.3 turns the physical **FX** button into a consistent temporary performance shortcut everywhere outside SEQ. From any working Sampler, Synth, Drum or Mixer page, press **FX** for **FX1 DELAY SEND**, press again for **FX2 LOFI SEND**, then press once more to return to the exact instrument/page you came from. If the trip began inside MIXER, the previous mixer strip is restored too. The shortcut does not call the normal instrument-switch path, so synth performance/transport state can continue underneath it.
+v0.7.4 tidies two performance-control assignments and adds a real adjustable duck attack stage. On **SYNTH PERFORMANCE / ARP**, the arp pattern (`UP / DOWN / UPDN / RND`) moves from SELECT to **PRESETS**, which better matches a pattern/preset-style choice and leaves SELECT free on that page.
 
-On the **SEQ** page, FX deliberately keeps its established **APPLY Q** function; SEQ workflow is unchanged. The old generic Sampler/Synth FX placeholder route is retired rather than competing with the useful shared mixer sends.
+On **MIXER → FX MASTER**, **PRESETS** now controls duck attack and **ALGORITHM** controls duck release. The portable mixer engine now carries both timing parameters, defaulting to **10 ms attack / 120 ms release**. Attack is a true ramp into the duck envelope rather than a display-only value. K1–K4 remain delay mode / delay feedback / lo-fi character / master compression.
 
-v0.7.2 assignable duck source remains intact: on the MIXER **DUCK** layer, turn **PRESETS** to choose Drum Pad 01–16 as the sidechain source. v0.7.1 performance mutes + input safety also remain intact, including one-touch A/B/C/FM/DR mixer mutes and strict page ownership for controls. v0.7.0 Sequencer Tools + Undo remains unchanged.
+v0.7.3 Quick FX Return, v0.7.2 assignable duck source, v0.7.1 performance mutes + input safety and v0.7.0 Sequencer Tools + Undo all remain intact. The existing K4 ARP gate range/behaviour is unchanged in this build.
 
 The v0.6.2 Mixer FX + Dynamics feature set remains the sound engine underneath these workflow improvements:
 
 - per-track **FILTER** macro for A/B/C/FM/DR: left = low-pass, centre = open, right = high-pass
 - per-track **COMP** macro plus an independent **master compressor**
-- per-track **DUCK** depth driven by an assignable Drum Pad 01–16 trigger source; release is globally adjustable
+- per-track **DUCK** depth driven by an assignable Drum Pad 01–16 trigger source, with globally adjustable attack/release
 - **FX1 DELAY** shared send with ROOM / SLAP / tempo divisions and feedback
 - **FX2 LOFI** shared parallel bit-depth/sample-rate reduction send
 - **FX3** remains deliberately reserved for a later hardware-budget decision
@@ -73,7 +73,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 2. **K1** chooses `POLY`, `MONO`, `CHORD` or `ARP`.
 3. **K2** chooses the chord shape. `SINGLE` gives a normal held-note arp; choosing a chord gives one-finger chord/arp behaviour.
 4. In `POLY`, hold 2–6 notes and press **SEL** to capture a USER chord shape.
-5. **SELECT** chooses arp pattern (`UP`, `DOWN`, `UPDN`, `RND`), **K3** chooses arp rate and **K4** controls gate.
+5. **PRESETS** chooses arp pattern (`UP`, `DOWN`, `UPDN`, `RND`), **K3** chooses arp rate and **K4** controls gate.
 6. Press **SEQ** from SYNTH to edit the FM lane; press **SEQ again** to jump straight back to PERFORMANCE/ARP. In POLY, repeated keys on the selected step build/toggle a chord; MONO writes/replaces a single note; CHORD writes the expanded chord as actual MIDI notes. In ARP, live recording prints the generated arp notes themselves at the arp's own timing division.
 
 ## Drum quick start
@@ -92,7 +92,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 3. On every five-channel mixer layer, **K1 / K2 / K3 / K4 / SELECT** address A / B / C / FM / DR respectively.
 4. **EDIT** cycles `LEVEL → FILTER → COMP → DUCK → LEVEL`. FILTER is bipolar: left = LP, centre = OPEN, right = HP.
 5. **FX** is a temporary performance shortcut: from any non-SEQ working page it opens `FX1 DELAY SEND → FX2 LOFI SEND → RETURN`, restoring the exact page/view you came from. A send at zero bypasses that processor when no tail remains.
-6. **GLO** opens FX MASTER: K1 delay mode, K2 delay feedback, K3 lo-fi character, K4 master compression, SELECT duck release.
+6. **GLO** opens FX MASTER: PRESETS duck attack, ALGORITHM duck release, K1 delay mode, K2 delay feedback, K3 lo-fi character and K4 master compression.
 7. On the **DUCK** layer, turn **PRESETS** to choose Drum Pad 01–16 as the sidechain source; duck depth remains independent for A/B/C/FM/DR.
 8. Mixer mute is pre-send with a tiny de-click ramp: muted sources fade out over only a few milliseconds and stop feeding dry/delay/lo-fi, but delay tails already sounding are not chopped off.
 9. The physical **MASTER** remains final output level. FX3 is reserved rather than consuming CPU/RAM simply because a third slot exists.
@@ -221,7 +221,7 @@ Desktop QWERTY mapping follows the displayed F-based bed:
 - **K2** — chord shape
 - **K3** — arp rate
 - **K4** — gate
-- **SELECT** — arp pattern
+- **PRESETS** — arp pattern
 - **SEL** — capture USER chord from 2–6 currently held notes
 - FM sequence steps can hold up to **6 notes**; quantize treats the chord as one timed event
 - in ARP + live record, generated notes print at exact arp ticks rather than storing the source root/chord

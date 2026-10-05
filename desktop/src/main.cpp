@@ -2175,7 +2175,7 @@ void openMixerMasterFx() {
     gUi.fxQuickActive = false;
     gUi.mixerView = MixerView::MasterFx;
     gUi.page = ScreenPage::Mixer;
-    gUi.status = "FX MASTER: K1 delay time K2 feedback K3 lo-fi K4 master comp SELECT duck release.";
+    gUi.status = "FX MASTER: PRESETS duck attack / ALGORITHM duck release / K1-K4 shared FX.";
 }
 
 void nudgeMixerMasterFx(std::size_t control, int delta) {
@@ -2197,10 +2197,21 @@ void nudgeMixerMasterFx(std::size_t control, int delta) {
     } else if (control == 3) {
         gMixerFx.setMasterCompressor(gMixerFx.masterCompressor() + static_cast<float>(delta) * 0.05f);
         gUi.status = TextFormat("MASTER COMP %.0f%%.", gMixerFx.masterCompressor() * 100.0f);
-    } else {
-        gMixerFx.setDuckReleaseMs(gMixerFx.duckReleaseMs() + static_cast<float>(delta) * 20.0f);
-        gUi.status = TextFormat("DUCK RELEASE %.0fms.", gMixerFx.duckReleaseMs());
     }
+}
+
+void nudgeMixerDuckAttack(int delta) {
+    if (delta == 0) return;
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gMixerFx.setDuckAttackMs(gMixerFx.duckAttackMs() + static_cast<float>(delta) * 5.0f);
+    gUi.status = TextFormat("DUCK ATTACK %.0fms.", gMixerFx.duckAttackMs());
+}
+
+void nudgeMixerDuckRelease(int delta) {
+    if (delta == 0) return;
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    gMixerFx.setDuckReleaseMs(gMixerFx.duckReleaseMs() + static_cast<float>(delta) * 20.0f);
+    gUi.status = TextFormat("DUCK RELEASE %.0fms.", gMixerFx.duckReleaseMs());
 }
 
 void triggerSlice(std::size_t index) {
@@ -3219,7 +3230,7 @@ void drawSynthScreen(Rectangle screen, ScreenPage page) {
             DrawText(TextFormat("%+i", interval), x, static_cast<int>(screen.y + 157), 8, kCream);
             x += 25;
         }
-        DrawText("K1=MODE K2=CHORD K3=RATE K4=GATE  SELECT=ARP PAT", static_cast<int>(screen.x + 8),
+        DrawText("K1=MODE K2=CHORD K3=RATE K4=GATE  PRESETS=ARP PAT", static_cast<int>(screen.x + 8),
                  static_cast<int>(screen.y + screen.height - 27), 6, kScreenDim);
         DrawText("Hold 2-6 notes + SEL = capture USER chord", static_cast<int>(screen.x + 8),
                  static_cast<int>(screen.y + screen.height - 15), 6, kSynthCyan);
@@ -3693,9 +3704,10 @@ void drawMixerScreen(Rectangle screen) {
         DrawText(TextFormat("K2 FEEDBACK   %.0f%%", gMixerFx.delayFeedback() * 100.0f), x, y + 50, 10, kCream);
         DrawText(TextFormat("K3 LOFI       %.0f%%", gMixerFx.lofiCharacter() * 100.0f), x, y + 72, 10, kCream);
         DrawText(TextFormat("K4 MASTER CMP %.0f%%", gMixerFx.masterCompressor() * 100.0f), x, y + 94, 10, kCream);
-        DrawText(TextFormat("SEL DUCK REL  %.0fms", gMixerFx.duckReleaseMs()), x, y + 116, 10, kCream);
-        DrawText("FX1=DELAY  FX2=LOFI  FX3=RESERVED", x, y + 151, 8, kMarker);
-        DrawText("WHITE KEYS 1-5 = MUTE A/B/C/FM/DR", x, y + 174, 8, kCream);
+        DrawText(TextFormat("PRE DUCK ATK  %.0fms", gMixerFx.duckAttackMs()), x, y + 116, 10, kCream);
+        DrawText(TextFormat("ALG DUCK REL  %.0fms", gMixerFx.duckReleaseMs()), x, y + 136, 10, kCream);
+        DrawText("FX1=DELAY  FX2=LOFI  FX3=RESERVED", x, y + 163, 8, kMarker);
+        DrawText("WHITE KEYS 1-5 = MUTE A/B/C/FM/DR", x, y + 184, 8, kCream);
         DrawText("GLO=MASTER  EDIT=STRIP  FX=SENDS", static_cast<int>(screen.x + 8),
                  static_cast<int>(screen.y + screen.height - 15), 7, kScreenDim);
         return;
@@ -4198,7 +4210,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.3");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.4");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -4437,13 +4449,11 @@ int main(int argc, char** argv) {
                 gUi.status = std::string("HOME: ") + modeLabel(gUi.homeSelection) + " selected - press SEL.";
             } else if (gUi.mode == InstrumentMode::Synth) {
                 if (gUi.page == ScreenPage::Env) selectSynthEnvStage(selectDelta);
-                else if (gUi.page == ScreenPage::Arp) cycleSynthArpPattern(selectDelta);
                 else if (gUi.page == ScreenPage::Synth) selectSynthOperator(selectDelta);
             } else if (gUi.mode == InstrumentMode::Drum && gUi.page == ScreenPage::Drum) {
                 selectDrumPad(selectDelta);
             } else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer) {
-                if (gUi.mixerView == MixerView::MasterFx) nudgeMixerMasterFx(4, selectDelta);
-                else nudgeMixerViewChannel(4, selectDelta);
+                if (gUi.mixerView != MixerView::MasterFx) nudgeMixerViewChannel(4, selectDelta);
             } else if (gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit) {
                 gUi.editStage = gUi.editStage == EditStage::Trim ? EditStage::Chop : EditStage::Trim;
                 centerViewOn(t, selectedFocusFrame(t));
@@ -4456,6 +4466,9 @@ int main(int argc, char** argv) {
             if (gUi.page == ScreenPage::Seq) {
                 if (!gUi.seqToolsOpen) cycleSequencerGrid(presetsDelta);
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page == ScreenPage::Synth) cycleSynthPatch(presetsDelta);
+            else if (gUi.mode == InstrumentMode::Synth && gUi.page == ScreenPage::Arp) cycleSynthArpPattern(presetsDelta);
+            else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
+                     gUi.mixerView == MixerView::MasterFx) nudgeMixerDuckAttack(presetsDelta);
             else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
                      gUi.mixerView == MixerView::Duck) nudgeDuckSourcePad(presetsDelta);
             else if (gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit) cycleChopMode(presetsDelta);
@@ -4467,6 +4480,9 @@ int main(int argc, char** argv) {
                 if (!gUi.seqToolsOpen) nudgeSequencerSwing(algorithmDelta);
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page == ScreenPage::Synth) {
                 nudgeSynthAlgorithm(algorithmDelta);
+            } else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
+                       gUi.mixerView == MixerView::MasterFx) {
+                nudgeMixerDuckRelease(algorithmDelta);
             } else if (gUi.page == ScreenPage::Edit && gUi.mode == InstrumentMode::Sampler && !t.sample.empty()) {
                 zoomView(t, algorithmDelta > 0 ? 0.75 : 1.333333, selectedFocusFrame(t));
                 gUi.status = algorithmDelta > 0 ? "Zoom in (auto-centred)." : "Zoom out (auto-centred).";
@@ -4810,17 +4826,12 @@ int main(int argc, char** argv) {
                   static_cast<float>(std::max(1, static_cast<int>(fm1::ClickDivision::Count) - 1));
         else if (gUi.mode == InstrumentMode::Synth) {
             if (gUi.page == ScreenPage::Env) selectNorm = static_cast<float>(gUi.synthEnvStage) / 3.0f;
-            else if (gUi.page == ScreenPage::Arp)
-                selectNorm = static_cast<float>(static_cast<int>(gSynthPerf.config.arpPattern())) /
-                             static_cast<float>(std::max(1, static_cast<int>(fm1::ArpPattern::Count) - 1));
             else if (gUi.page == ScreenPage::Synth)
                 selectNorm = static_cast<float>(gUi.synthSelectedOperator) / 5.0f;
         } else if (gUi.mode == InstrumentMode::Drum && gUi.page == ScreenPage::Drum) {
             selectNorm = static_cast<float>(gDrums.selectedPad) / static_cast<float>(kDrumPadCount - 1);
         } else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer) {
-            if (gUi.mixerView == MixerView::MasterFx)
-                selectNorm = std::clamp((gMixerFx.duckReleaseMs() - 40.0f) / 1160.0f, 0.0f, 1.0f);
-            else
+            if (gUi.mixerView != MixerView::MasterFx)
                 selectNorm = mixerViewNormalised(4);
         } else if (gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit) {
             selectNorm = gUi.editStage == EditStage::Chop ? 1.0f : 0.0f;
@@ -4834,6 +4845,12 @@ int main(int argc, char** argv) {
         else if (gUi.mode == InstrumentMode::Synth && gUi.page == ScreenPage::Synth)
             presetNorm = static_cast<float>(gSynth.factoryPatchIndex()) /
                          static_cast<float>(fm1::FmSynth::kFactoryPatchCount - 1);
+        else if (gUi.mode == InstrumentMode::Synth && gUi.page == ScreenPage::Arp)
+            presetNorm = static_cast<float>(static_cast<int>(gSynthPerf.config.arpPattern())) /
+                         static_cast<float>(std::max(1, static_cast<int>(fm1::ArpPattern::Count) - 1));
+        else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
+                 gUi.mixerView == MixerView::MasterFx)
+            presetNorm = std::clamp(gMixerFx.duckAttackMs() / 250.0f, 0.0f, 1.0f);
         else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer &&
                  gUi.mixerView == MixerView::Duck)
             presetNorm = static_cast<float>(gMixerFx.duckSourcePad()) /
@@ -4849,6 +4866,8 @@ int main(int argc, char** argv) {
         float algorithmNorm = 0.0f;
         if (gUi.page == ScreenPage::Seq) algorithmNorm = seqSwingNorm;
         else if (gUi.mode == InstrumentMode::Synth && gUi.page == ScreenPage::Synth) algorithmNorm = static_cast<float>(gSynth.patch().algorithm) / 31.0f;
+        else if (gUi.mode == InstrumentMode::Mixer && gUi.page == ScreenPage::Mixer && gUi.mixerView == MixerView::MasterFx)
+            algorithmNorm = std::clamp((gMixerFx.duckReleaseMs() - 40.0f) / 1160.0f, 0.0f, 1.0f);
         else if (gUi.mode == InstrumentMode::Sampler && gUi.page == ScreenPage::Edit) algorithmNorm = zoomNorm;
         drawKnob(algorithmC, leftKnobR, "ALGORITHM", algorithmNorm);
 
@@ -5104,7 +5123,7 @@ int main(int argc, char** argv) {
                     : "SEQ: HOLD SEL=UNDO  HOLD GLO=TOOLS  REC=REC/OVR/WAIT  OCT-=QNTZ MODE");
         else if (gUi.mode == InstrumentMode::Synth) {
             if (gUi.page == ScreenPage::Arp)
-                footer = "SYNTH PERF: K1=POLY/MONO/CHORD/ARP K2=CHORD K3=ARP RATE K4=GATE SEL=CAPTURE";
+                footer = "SYNTH PERF: PRESETS=ARP PAT K1=MODE K2=CHORD K3=RATE K4=GATE SEL=CAPTURE";
             else if (gUi.page == ScreenPage::Env)
                 footer = "SYNTH ENV: SELECT=STAGE K1=RATE K2=LEVEL K3=OP K4=S.LEVEL  OCT=RANGE";
             else if (gUi.page == ScreenPage::Lfo)

@@ -69,6 +69,10 @@ void MixerFx::setLofiReturn(float amount) noexcept {
     lofiReturn_ = clamp01(amount);
 }
 
+void MixerFx::setDuckAttackMs(float milliseconds) noexcept {
+    duckAttackMs_ = std::clamp(milliseconds, 0.0f, 250.0f);
+}
+
 void MixerFx::setDuckReleaseMs(float milliseconds) noexcept {
     duckReleaseMs_ = std::clamp(milliseconds, 40.0f, 1200.0f);
 }
@@ -78,7 +82,17 @@ void MixerFx::setDuckSourcePad(std::size_t pad) noexcept {
 }
 
 void MixerFx::triggerDuck() noexcept {
-    duckEnvelope_ = 1.0f;
+    const auto attackFrames = static_cast<std::uint32_t>(std::lround(
+        0.001f * duckAttackMs_ * static_cast<float>(sampleRate_)));
+    if (attackFrames == 0) {
+        duckEnvelope_ = 1.0f;
+        duckAttackFramesRemaining_ = 0;
+        duckAttackStep_ = 0.0f;
+        return;
+    }
+    duckAttackFramesRemaining_ = std::max<std::uint32_t>(1, attackFrames);
+    duckAttackStep_ = std::max(0.0f, 1.0f - duckEnvelope_) /
+                      static_cast<float>(duckAttackFramesRemaining_);
 }
 
 bool MixerFx::triggerDuckFromPad(std::size_t pad) noexcept {
@@ -105,6 +119,8 @@ void MixerFx::reset() noexcept {
     lofiHeld_ = 0.0f;
     lofiHoldCounter_ = 0;
     duckEnvelope_ = 0.0f;
+    duckAttackFramesRemaining_ = 0;
+    duckAttackStep_ = 0.0f;
 }
 
 float MixerFx::processCompressor(float sample, float amount, DynamicsState& state) noexcept {
@@ -216,6 +232,18 @@ void MixerFx::process(const std::array<float*, kChannelCount>& inputs,
     const bool runDelay = delayHasSend || delayTailFrames_ > 0;
 
     for (std::size_t frame = 0; frame < frames; ++frame) {
+        if (duckAttackFramesRemaining_ > 0) {
+            duckEnvelope_ = std::min(1.0f, duckEnvelope_ + duckAttackStep_);
+            --duckAttackFramesRemaining_;
+            if (duckAttackFramesRemaining_ == 0) {
+                duckEnvelope_ = 1.0f;
+                duckAttackStep_ = 0.0f;
+            }
+        } else {
+            duckEnvelope_ *= duckCoeff;
+            if (duckEnvelope_ < 1e-5f) duckEnvelope_ = 0.0f;
+        }
+
         float dry = 0.0f;
         float delayInput = 0.0f;
         float lofiInput = 0.0f;
@@ -265,8 +293,6 @@ void MixerFx::process(const std::array<float*, kChannelCount>& inputs,
         const float mixed = dry + delayWet * delayReturn_ + lofiWet * lofiReturn_;
         output[frame] += processMasterCompressor(mixed);
 
-        duckEnvelope_ *= duckCoeff;
-        if (duckEnvelope_ < 1e-5f) duckEnvelope_ = 0.0f;
     }
 
     if (!delayHasSend && delayTailFrames_ == 0 && runDelay) {

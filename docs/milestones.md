@@ -105,3 +105,8 @@ Makes the existing sidechain-style DUCK routing performance-configurable without
 ## v0.7.3 — Quick FX Return ⭐
 
 Repurposes the mostly-placeholder FX button into a hardware-style temporary performance route. Outside SEQ, FX now cycles FX1 DELAY SEND → FX2 LOFI SEND → exact return page/view, including the prior mixer strip when the trip began inside MIXER. SEQ keeps FX=APPLY Q. The shortcut changes only UI routing/state and leaves the shared FX engine, transport and synth performance running underneath.
+
+
+## v0.7.4 — Performance Control Refinement ⭐
+
+Moves SYNTH PERFORMANCE arp-pattern selection from SELECT to PRESETS and gives the shared duck envelope a real adjustable attack stage. FX MASTER uses PRESETS for duck attack and ALGORITHM for duck release, with musical defaults of 10 ms / 120 ms. The change adds only tiny envelope state and no audio buffer; existing quick-FX, mute, assignable duck-source and sequencer-tool workflows are preserved.

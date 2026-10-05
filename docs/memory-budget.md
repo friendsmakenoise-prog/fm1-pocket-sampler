@@ -147,3 +147,7 @@ Duck-source selection adds one bounded Drum Pad index (01–16) to portable mixe
 ## v0.7.3 quick-FX navigation cost
 
 The FX1 → FX2 → return shortcut stores only a temporary instrument/page/mixer-view return target plus one active flag. It allocates no audio buffers, adds no DSP processor and does not duplicate effect state. Hardware cost is negligible control metadata.
+
+## v0.7.4 duck attack / control-refinement cost
+
+The duck attack stage adds one attack-time value plus a tiny amount of envelope state (remaining ramp frames and one step value). It does not allocate a buffer and adds only a few arithmetic operations while the attack ramp is active. Moving ARP pattern selection to PRESETS and duck release to ALGORITHM is control routing only. Hardware cost remains negligible relative to sample storage, delay memory and voice DSP.

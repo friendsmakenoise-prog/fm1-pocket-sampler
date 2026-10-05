@@ -72,7 +72,7 @@ With LINK CHOPS enabled, an internal chop boundary is shared by the two neighbou
 The v0.5 desktop synth is a playable DX7-style integration core, not yet a bit-exact copy of the stock fixed-point FM-1 engine.
 
 
-### SYNTH PERFORMANCE / ARP page — v0.5.4
+### SYNTH PERFORMANCE / ARP page — v0.7.4
 
 | FM-1 control | Function |
 |---|---|
@@ -80,7 +80,7 @@ The v0.5 desktop synth is a playable DX7-style integration core, not yet a bit-e
 | K2 | Chord shape: SINGLE / MAJOR / MINOR / 7 / MAJ7 / MIN7 / SUS2 / SUS4 / OCT / USER |
 | K3 | Arp rate: 1/8 / 1/16 / 1/32 / 1/8T / 1/16T |
 | K4 | Gate 10–100% |
-| SELECT | Arp pattern: UP / DOWN / UPDN / RND |
+| PRESETS | Arp pattern: UP / DOWN / UPDN / RND |
 | SEL | Capture USER chord from 2–6 held notes |
 | ARP | Open this performance page outside SEQ |
 
@@ -105,7 +105,7 @@ Normal FM step events can contain up to **6 absolute MIDI notes** with shared ve
 
 Pads 06/07/08 share choke group 1 for closed/open-hat behaviour. The local `BB-01 PROTOTYPE` WAVs are development-only and are ignored by Git.
 
-### MIXER page — v0.7.3
+### MIXER page — v0.7.4
 
 The five-channel layers always map **K1 / K2 / K3 / K4 / SELECT** to **A / B / C / FM / DR**.
 
@@ -116,14 +116,16 @@ The five-channel layers always map **K1 / K2 / K3 / K4 / SELECT** to **A / B / C
 | PRESETS (DUCK layer) | Select duck trigger source: Drum Pad 01–16 |
 | FX | Temporary shortcut: FX1 DELAY SEND → FX2 LOFI SEND → return to exact previous page/view |
 | GLO | Open FX MASTER page |
+| PRESETS (FX MASTER) | Duck attack, 0–250 ms; default 10 ms |
+| ALGORITHM (FX MASTER) | Duck release, 40–1200 ms; default 120 ms |
 | K1/K2/K3/K4 | Current-layer value for A/B/C/FM |
-| SELECT | Current-layer value for DR; on FX MASTER = duck release |
+| SELECT | Current-layer value for DR; unused on FX MASTER |
 | MASTER | Final output level |
 | PLAY/STOP | Global transport remains available |
 
 Outside SEQ, the FX shortcut remembers the exact instrument/page (and mixer strip when relevant), so e.g. SYNTH ENV → FX1 → FX2 → SYNTH ENV. On SEQ, FX remains APPLY Q. The retired generic Sampler/Synth FX placeholder is no longer part of normal navigation.
 
-FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is event-driven from the Drum Pad 01–16 source selected with PRESETS on the DUCK layer. On FX MASTER, K1 chooses ROOM/SLAP/synced delay time, K2 delay feedback, K3 lo-fi character and K4 master compression. FX3 state is reserved but intentionally has no processor yet. Performance mute is pre-send: muting a source removes its dry signal and stops new delay/lo-fi feed, but any delay tail already circulating is allowed to decay naturally.
+FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is event-driven from the Drum Pad 01–16 source selected with PRESETS on the DUCK layer. On FX MASTER, PRESETS sets duck attack, ALGORITHM sets duck release, K1 chooses ROOM/SLAP/synced delay time, K2 delay feedback, K3 lo-fi character and K4 master compression. Duck timing defaults to 10 ms attack / 120 ms release. FX3 state is reserved but intentionally has no processor yet. Performance mute is pre-send: muting a source removes its dry signal and stops new delay/lo-fi feed, but any delay tail already circulating is allowed to decay naturally.
 
 ### Page input ownership — v0.7.1
 

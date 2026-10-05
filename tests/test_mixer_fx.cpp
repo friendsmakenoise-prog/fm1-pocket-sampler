@@ -26,6 +26,8 @@ std::array<float*, fm1::MixerFx::kChannelCount> pointers(
 int main() {
     {
         fm1::MixerFx fx(1000);
+        assert(std::abs(fx.duckAttackMs() - 10.0f) < 0.001f);
+        assert(std::abs(fx.duckReleaseMs() - 120.0f) < 0.001f);
         auto in = buffers();
         in[0][0] = 0.25f;
         in[1][0] = 0.50f;
@@ -75,6 +77,7 @@ int main() {
     {
         fm1::MixerFx fx(1000);
         fx.channel(0).duck = 1.0f;
+        fx.setDuckAttackMs(0.0f);
         fx.setDuckReleaseMs(100.0f);
         fx.triggerDuck();
         auto in = buffers();
@@ -88,6 +91,23 @@ int main() {
 
     {
         fm1::MixerFx fx(1000);
+        fx.channel(0).duck = 1.0f;
+        fx.setDuckAttackMs(10.0f);
+        fx.setDuckReleaseMs(120.0f);
+        fx.triggerDuck();
+        auto in = buffers();
+        in[0].assign(kFrames, 1.0f);
+        std::vector<float> out(kFrames, 0.0f);
+        auto p = pointers(in);
+        fx.process(p, out.data(), out.size(), 120.0f);
+        assert(out[0] > out[8]);      // attack ramps into deeper ducking
+        assert(out[9] < 0.20f);       // 10 ms reaches full duck at 1 kHz
+        assert(out[80] > out[9]);     // release returns toward unity afterwards
+    }
+
+    {
+        fm1::MixerFx fx(1000);
+        fx.setDuckAttackMs(0.0f);
         fx.setDuckSourcePad(7);
         assert(fx.duckSourcePad() == 7);
         assert(!fx.triggerDuckFromPad(0));

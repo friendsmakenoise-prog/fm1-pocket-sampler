@@ -63,6 +63,8 @@ public:
     void setLofiReturn(float amount) noexcept;
     [[nodiscard]] float lofiReturn() const noexcept { return lofiReturn_; }
 
+    void setDuckAttackMs(float milliseconds) noexcept;
+    [[nodiscard]] float duckAttackMs() const noexcept { return duckAttackMs_; }
     void setDuckReleaseMs(float milliseconds) noexcept;
     [[nodiscard]] float duckReleaseMs() const noexcept { return duckReleaseMs_; }
     void setDuckSourcePad(std::size_t pad) noexcept;
@@ -115,7 +117,10 @@ private:
     std::uint32_t lofiHoldCounter_ = 0;
 
     float duckEnvelope_ = 0.0f;
-    float duckReleaseMs_ = 280.0f;
+    float duckAttackMs_ = 10.0f;
+    float duckReleaseMs_ = 120.0f;
+    std::uint32_t duckAttackFramesRemaining_ = 0;
+    float duckAttackStep_ = 0.0f;
     std::size_t duckSourcePad_ = 0;
 };
 
