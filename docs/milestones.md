@@ -86,3 +86,8 @@ Promotes MIXER from level balancing into the shared sound-shaping hub. A/B/C/FM/
 ## v0.6.3 — HOME Input Safety ⭐
 
 Makes HOME a strict navigation state instead of merely a visual overlay on the last active instrument. SELECT/SEL, MASTER and global PLAY/STOP remain live; parameter knobs, octave controls and instrument edit/function buttons are swallowed while HOME is open. This prevents hidden changes to sampler trim/chops, drum-pad parameters, mixer FX/dynamics or other last-used state while choosing the next top-level area.
+
+
+## v0.7.0 — Sequencer Tools & Undo ⭐
+
+Adds a low-cost pattern workflow layer to the locked groovebox structure. Long-press SEL provides one level of sequencer Undo for destructive musical actions, while long-press GLO opens portable HALF/DOUBLE tools. A/B/C/FM transforms respect the 64-step ceiling and keep FM printed-ARP events aligned; DR transforms all 16 pad lanes together across its 1/2/4-bar structure. Odd-length HALF operations are refused rather than rounded. The feature changes metadata only and does not duplicate sample audio or add DSP load.

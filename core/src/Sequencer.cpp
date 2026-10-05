@@ -85,6 +85,41 @@ void TickNoteLane::eraseRange(std::uint16_t beginTick, std::uint16_t endTick) no
     }
 }
 
+bool TickNoteLane::canDoublePattern(std::uint16_t periodTicks) const noexcept {
+    if (periodTicks == 0) return false;
+    std::size_t active = 0;
+    for (std::size_t i = 0; i < size_; ++i) if (events_[i].active && events_[i].tick < periodTicks) ++active;
+    return active <= kMaxEvents / 2;
+}
+
+bool TickNoteLane::doublePattern(std::uint16_t periodTicks) noexcept {
+    if (!canDoublePattern(periodTicks)) return false;
+    std::array<TickNoteEvent, kMaxEvents> next{};
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < size_; ++i) {
+        if (!events_[i].active || events_[i].tick >= periodTicks) continue;
+        next[count++] = events_[i];
+    }
+    const std::size_t firstCount = count;
+    for (std::size_t i = 0; i < firstCount; ++i) {
+        auto copy = next[i];
+        copy.tick = static_cast<std::uint16_t>(copy.tick + periodTicks);
+        next[count++] = copy;
+    }
+    events_ = next;
+    size_ = count;
+    return true;
+}
+
+void TickNoteLane::halvePattern(std::uint16_t newPeriodTicks) noexcept {
+    std::size_t out = 0;
+    for (std::size_t i = 0; i < size_; ++i) {
+        if (events_[i].active && events_[i].tick < newPeriodTicks) events_[out++] = events_[i];
+    }
+    for (std::size_t i = out; i < kMaxEvents; ++i) events_[i] = TickNoteEvent{};
+    size_ = out;
+}
+
 void SequenceTrack::setLength(std::size_t steps) noexcept {
     length_ = std::clamp<std::size_t>(steps, 1, kMaxSteps);
 }
@@ -149,6 +184,32 @@ void SequenceTrack::clearAll() noexcept {
 const StepEvent& SequenceTrack::event(std::size_t step) const noexcept {
     if (step >= kMaxSteps) return kEmptyEvent;
     return events_[step];
+}
+
+bool SequenceTrack::canDoublePattern() const noexcept {
+    return length_ <= kMaxSteps / 2;
+}
+
+bool SequenceTrack::doublePattern() noexcept {
+    if (!canDoublePattern()) return false;
+    const std::size_t oldLength = length_;
+    const auto tickOffset = static_cast<std::uint16_t>(oldLength * ticksPerStep());
+    for (std::size_t i = 0; i < oldLength; ++i) {
+        auto copy = events_[i];
+        if (copy.active && copy.freeTiming) copy.rawTick = static_cast<std::uint16_t>(copy.rawTick + tickOffset);
+        events_[oldLength + i] = copy;
+    }
+    length_ = oldLength * 2;
+    return true;
+}
+
+bool SequenceTrack::halvePattern() noexcept {
+    if (length_ <= 1 || (length_ % 2) != 0) return false;
+    const std::size_t oldLength = length_;
+    const std::size_t newLength = oldLength / 2;
+    for (std::size_t i = newLength; i < oldLength; ++i) events_[i] = StepEvent{};
+    length_ = newLength;
+    return true;
 }
 
 std::uint32_t SequenceTrack::ticksPerStep() const noexcept {
@@ -403,6 +464,38 @@ QuantizeResult Sequencer::quantizeTrack(std::size_t trackIndex) noexcept {
                               event.freeTiming, event.rawTick);
     }
     return result;
+}
+
+
+bool Sequencer::canDoubleTrackPattern(std::size_t trackIndex) const noexcept {
+    if (trackIndex >= kTrackCount || trackIndex == kDrumTrack) return false;
+    const auto& sequence = tracks_[trackIndex];
+    if (!sequence.canDoublePattern()) return false;
+    if (trackIndex == kSynthTrack) {
+        const auto period = static_cast<std::uint16_t>(patternTicks(trackIndex));
+        if (!synthTickLane_.canDoublePattern(period)) return false;
+    }
+    return true;
+}
+
+bool Sequencer::doubleTrackPattern(std::size_t trackIndex) noexcept {
+    if (!canDoubleTrackPattern(trackIndex)) return false;
+    const auto oldPeriod = static_cast<std::uint16_t>(patternTicks(trackIndex));
+    if (!tracks_[trackIndex].doublePattern()) return false;
+    if (trackIndex == kSynthTrack && !synthTickLane_.doublePattern(oldPeriod)) return false;
+    return true;
+}
+
+bool Sequencer::halveTrackPattern(std::size_t trackIndex) noexcept {
+    if (trackIndex >= kTrackCount || trackIndex == kDrumTrack) return false;
+    auto& sequence = tracks_[trackIndex];
+    if (sequence.length() <= 1 || (sequence.length() % 2) != 0) return false;
+    if (!sequence.halvePattern()) return false;
+    if (trackIndex == kSynthTrack) {
+        const auto newPeriod = static_cast<std::uint16_t>(patternTicks(trackIndex));
+        synthTickLane_.halvePattern(newPeriod);
+    }
+    return true;
 }
 
 } // namespace fm1

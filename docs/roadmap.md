@@ -95,6 +95,16 @@
 - [ ] replace local prototype drum audio with cleared/licence-free factory hits
 - [ ] project save/load now that the expanded session structure is settled
 
+## Phase 2.7 — v0.7.x sequencer utilities
+
+- [x] single-level pattern-focused sequencer Undo
+- [x] long-press SEL gesture for Undo
+- [x] portable A/B/C/FM HALF / DOUBLE pattern transforms
+- [x] FM printed-ARP tick events follow HALF / DOUBLE
+- [x] whole-pattern DR HALF / DOUBLE across all 16 pad lanes
+- [x] long-press GLO SEQ TOOLS overlay
+- [ ] project save/load
+
 ## Phase 3 — resampling and character
 
 - [ ] internal resampling/bounce

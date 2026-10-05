@@ -143,7 +143,8 @@ FILTER is bipolar: left = low-pass, centre = open, right = high-pass. DUCK is ev
 | SELECT | Click subdivision: 1/4 / 1/8 / 1/16 / 1/8T / 1/16T |
 | GLO (SEQ) | Count-in OFF / 1 BAR / 2 BAR; WAIT intentionally ignores count-in |
 | EDIT (FM SEQ) | Toggle normal step edit / NOTE EDIT |
-| SEL | Clear selected step |
+| SEL tap | Clear selected step |
+| SEL hold | Undo last protected sequence edit |
 | final 3 keys | SAMPLER mode: select A/B/C; SYNTH uses FM automatically; DRUM uses DR automatically |
 | first 24 keys | Place/audition chop or FM note; DRUM uses the first 16 keys as pads; during REC+PLAY, record the active lane |
 
@@ -191,3 +192,19 @@ PLAY/STOP is no longer context-sensitive. From any page, PLAY starts the shared 
 ## v0.4.2 Per-track grid + swing
 
 A/B/C/FM/DR do not share one quantize grid. PRESETS and ALGORITHM on the SEQ page edit only the currently selected sequence track. BPM, click and PLAY/STOP remain global. This allows combinations such as A=1/16 drums, B=1/8T chops and C=1/32 hi-hats without one track changing the timing basis of the others. APPLY Q and live QNTZ always reference the active track's own grid and swing.
+
+
+### SEQ TOOLS / Undo (v0.7.0)
+
+On any SEQ page:
+
+| Control | Action |
+|---|---|
+| SEL tap | Existing clear-selected-step action |
+| SEL hold | Undo the last protected sequence edit |
+| GLO tap | Existing count-in OFF / 1 BAR / 2 BAR cycle |
+| GLO hold | Open / close SEQ TOOLS |
+| SELECT in SEQ TOOLS | Choose HALF or DOUBLE |
+| SEL in SEQ TOOLS | Execute the selected transform |
+
+DOUBLE duplicates the complete current pattern into its new second half. A/B/C/FM stop at 64 steps; DR operates on all 16 pad lanes together and can grow 1→2→4 bars. HALF keeps the first half and is allowed only when the current duration divides cleanly by two: even A/B/C/FM lengths and DR 4→2→1. FM printed-ARP tick events are transformed with the visible FM pattern. HALF/DOUBLE are immediately recoverable with long-press SEL.

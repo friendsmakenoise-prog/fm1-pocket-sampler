@@ -22,11 +22,11 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.6.3 — HOME Input Safety
+## Current milestone: v0.7.0 — Sequencer Tools & Undo
 
-v0.6.3 is a focused control-routing fix on top of v0.6.2. HOME is now a true safe navigation state: **SELECT / SEL**, **MASTER** and global **PLAY/STOP** remain active, while instrument-edit controls are blocked so turning knobs or pressing edit/function buttons cannot change the last-used Sampler, Synth, Drum or Mixer state behind the menu.
+v0.7.0 adds a compact pattern-workflow layer without increasing the audio-engine burden. On any SEQ page, **hold SEL** for single-level musical Undo. **Hold GLO** opens **SEQ TOOLS**, where SELECT chooses **HALF** or **DOUBLE** and SEL executes. DOUBLE duplicates the current musical pattern into the new second half; HALF keeps the first half and removes the second, with Undo available immediately afterwards. A/B/C/FM remain capped at 64 steps; DR transforms all 16 pad lanes together across its 1 / 2 / 4-bar pattern sizes. Odd A/B/C/FM lengths and the 3-bar DR state refuse HALF rather than silently rounding.
 
-The v0.6.2 Mixer FX + Dynamics feature set remains unchanged:
+Undo is deliberately pattern-focused rather than a DAW-style history stack. It protects step entry/clear, APPLY Q, REC/OVR/WAIT takes and HALF/DOUBLE while leaving ordinary parameter-knob edits lightweight. The v0.6.3 HOME input-safety behaviour and v0.6.2 Mixer FX + Dynamics feature set remain unchanged:
 
 - per-track **FILTER** macro for A/B/C/FM/DR: left = low-pass, centre = open, right = high-pass
 - per-track **COMP** macro plus an independent **master compressor**
@@ -99,7 +99,7 @@ HOME is navigation, not an audio-mode switch. Choosing SAMPLER, SYNTH, DRUM or M
 5. On A/B/C/FM, **K1** sets sequence length; on DR, **K1** sets the shared pattern length from 1–4 bars. **K2** chooses a step/event position. Drum pad lanes can therefore use different subdivisions inside the same bar structure.
 6. For live recording, use **OCT-** to choose `QNTZ`, `FREE` or `CURR`, then press **REC** on any sequence lane to cycle `REC / OVR / WAIT`.
 7. In `FREE`, performed timing is retained. Press **FX** on the SEQ page to **APPLY Q** afterwards; notes move to the nearest current swung grid and their old unquantized timing is removed.
-8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Press **GLO** on any SEQ lane to cycle count-in OFF / 1 BAR / 2 BAR. **SEL** clears the currently selected step. On the FM lane, press **EDIT** for NOTE EDIT; K2 selects events and K4 changes their length from 10–200%.
+8. Press **ARP** on the SEQ page to toggle the click track. Turn **SELECT** to choose click subdivision. Tap **GLO** to cycle count-in OFF / 1 BAR / 2 BAR. Tap **SEL** to clear the currently selected step; **hold SEL** to undo the last protected sequence edit. **Hold GLO** for SEQ TOOLS, turn SELECT to choose HALF/DOUBLE, then tap SEL to execute. On the FM lane, press **EDIT** for NOTE EDIT; K2 selects events and K4 changes their length from 10–200%.
 
 Sequencer controls:
 
@@ -114,14 +114,26 @@ Sequencer controls:
 - **FX** — APPLY Q to the active sequence track
 - **ARP** — click on/off while on SEQ
 - **SELECT (SEQ)** — click subdivision: 1/4 / 1/8 / 1/16 / 1/8T / 1/16T
-- **GLO (SEQ)** — count-in: OFF / 1 BAR / 2 BAR
+- **GLO (SEQ), tap** — count-in: OFF / 1 BAR / 2 BAR
+- **GLO (SEQ), hold** — open/close SEQ TOOLS
+- **SELECT (SEQ TOOLS)** — choose HALF / DOUBLE
+- **SEL (SEQ TOOLS)** — execute selected pattern transform
 - **EDIT (FM SEQ)** — toggle normal step edit / NOTE EDIT
-- **SEL** — clear selected step
+- **SEL, tap** — clear selected step
+- **SEL, hold** — single-level Undo for the last protected sequence edit
 - **PLAY/STOP** — global transport from every page; STOP also silences active audition/sample voices
 - **SEQ** — enter the current instrument's sequencer; press again to return to the last non-SEQ working page
 - **REC (ANY SEQ)** — OFF → REC → OVR → WAIT; REC auto-switches to OVR after the armed lane's first loop
 
 A/B/C/FM keep independent track lengths/grids/swing while BPM, PLAY/STOP and click remain global. DR is intentionally different: its 16 pad lanes share one 1–4-bar pattern duration, but **each pad has its own grid and swing**. A kick can therefore run at 1/8 while a closed hat runs at 1/16 or 1/32, with both landing together wherever their trigger ticks coincide.
+
+
+### v0.7.0 sequencer tools / undo
+
+- **DOUBLE** copies the complete current musical pattern into a second half. A/B/C/FM can double only when the result remains at or below 64 steps. FM printed-ARP tick events are duplicated with the visible step pattern. DR doubles the complete 16-pad pattern 1→2→4 bars.
+- **HALF** keeps the first half and discards the second. A/B/C/FM require an even current length; DR supports 4→2→1 bars. A 3-bar DR pattern deliberately refuses HALF.
+- **Undo** is one level deep and pattern-focused. It snapshots the affected lane/pattern before step entry/clear, APPLY Q, REC/OVR/WAIT and HALF/DOUBLE. Long-press SEL restores that snapshot. It is intentionally not a history of every parameter knob movement.
+- HALF/DOUBLE change event metadata only; they do not duplicate sample audio.
 
 **v0.4.1 transport rule:** PLAY/STOP means the same thing on HOME, EDIT, SEQ and future pages. PLAY starts A/B/C from tick zero; STOP halts the transport, click output, sequencer voices and any currently sounding edit audition. PRE/GATE/1SHOT/LOOP/TAIL and MAN rehearsal remain keybed-driven audition tools.
 

@@ -57,6 +57,35 @@ int main() {
     assert(kick.event(0).tick == 24);
     assert(hat.size() == 128);
 
+    // v0.7.0: pattern DOUBLE/HALF operates on all 16 lanes together.
+    fm1::DrumPattern toolsDrums;
+    auto& toolsKick = toolsDrums.lane(0);
+    auto& toolsHat = toolsDrums.lane(5);
+    toolsKick.setGrid(fm1::GridResolution::Sixteenth);
+    toolsHat.setGrid(fm1::GridResolution::ThirtySecond);
+    assert(toolsKick.upsertTick(24, 120, toolsDrums.patternTicks()));
+    assert(toolsHat.upsertTick(12, 90, toolsDrums.patternTicks()));
+    assert(toolsDrums.canDoublePattern());
+    assert(toolsDrums.doublePattern());
+    assert(toolsDrums.bars() == 2);
+    assert(toolsKick.size() == 2 && toolsKick.event(1).tick == 24 + 384);
+    assert(toolsHat.size() == 2 && toolsHat.event(1).tick == 12 + 384);
+    assert(toolsDrums.doublePattern());
+    assert(toolsDrums.bars() == 4);
+    assert(!toolsDrums.canDoublePattern());
+    assert(!toolsDrums.doublePattern());
+    assert(toolsDrums.halvePattern());
+    assert(toolsDrums.bars() == 2);
+    assert(toolsDrums.halvePattern());
+    assert(toolsDrums.bars() == 1);
+    assert(toolsKick.size() == 1 && toolsKick.event(0).tick == 24);
+    assert(toolsHat.size() == 1 && toolsHat.event(0).tick == 12);
+    assert(!toolsDrums.halvePattern());
+
+    // Three-bar patterns are valid manually but do not have a clean HALF.
+    toolsDrums.setBars(3);
+    assert(!toolsDrums.halvePattern());
+
     drums.clearAll();
     assert(kick.size() == 0 && hat.size() == 0);
 

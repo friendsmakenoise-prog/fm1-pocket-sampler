@@ -230,6 +230,42 @@ DrumQuantizeResult DrumLane::quantize(std::uint64_t patternTicks) noexcept {
     return result;
 }
 
+bool DrumLane::canDoublePattern(std::uint64_t patternTicks) const noexcept {
+    if (patternTicks == 0) return false;
+    std::size_t active = 0;
+    for (std::size_t i = 0; i < size_; ++i)
+        if (events_[i].active && events_[i].tick < patternTicks) ++active;
+    return active <= kMaxEvents / 2;
+}
+
+bool DrumLane::doublePattern(std::uint64_t patternTicks) noexcept {
+    if (!canDoublePattern(patternTicks)) return false;
+    std::array<DrumHitEvent, kMaxEvents> next{};
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < size_; ++i) {
+        if (!events_[i].active || events_[i].tick >= patternTicks) continue;
+        next[count++] = events_[i];
+    }
+    const std::size_t firstCount = count;
+    for (std::size_t i = 0; i < firstCount; ++i) {
+        auto copy = next[i];
+        copy.tick = static_cast<std::uint16_t>(copy.tick + patternTicks);
+        next[count++] = copy;
+    }
+    events_ = next;
+    size_ = count;
+    return true;
+}
+
+void DrumLane::halvePattern(std::uint64_t newPatternTicks) noexcept {
+    std::size_t out = 0;
+    for (std::size_t i = 0; i < size_; ++i) {
+        if (events_[i].active && events_[i].tick < newPatternTicks) events_[out++] = events_[i];
+    }
+    for (std::size_t i = out; i < kMaxEvents; ++i) events_[i] = DrumHitEvent{};
+    size_ = out;
+}
+
 void DrumPattern::setBars(std::size_t bars) noexcept {
     bars_ = std::clamp<std::size_t>(bars, kMinBars, kMaxBars);
 }
@@ -244,6 +280,31 @@ const DrumLane& DrumPattern::lane(std::size_t pad) const noexcept {
 
 void DrumPattern::clearAll() noexcept {
     for (auto& laneValue : lanes_) laneValue.clearAll();
+}
+
+bool DrumPattern::canDoublePattern() const noexcept {
+    if (bars_ * 2 > kMaxBars) return false;
+    const auto period = patternTicks();
+    for (const auto& laneValue : lanes_)
+        if (!laneValue.canDoublePattern(period)) return false;
+    return true;
+}
+
+bool DrumPattern::doublePattern() noexcept {
+    if (!canDoublePattern()) return false;
+    const auto oldPeriod = patternTicks();
+    for (auto& laneValue : lanes_)
+        if (!laneValue.doublePattern(oldPeriod)) return false;
+    bars_ *= 2;
+    return true;
+}
+
+bool DrumPattern::halvePattern() noexcept {
+    if (bars_ <= 1 || (bars_ % 2) != 0) return false;
+    bars_ /= 2;
+    const auto newPeriod = patternTicks();
+    for (auto& laneValue : lanes_) laneValue.halvePattern(newPeriod);
+    return true;
 }
 
 } // namespace fm1

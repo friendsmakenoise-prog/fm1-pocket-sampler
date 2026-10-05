@@ -198,6 +198,47 @@ int main() {
     assert(seq.track(2).event(20).freeTiming);
     assert(seq.track(2).event(20).rawTick == 123);
 
+    // v0.7.0: DOUBLE duplicates the current musical pattern, including
+    // FREE raw timing, while HALF destructively keeps the first half.
+    fm1::Sequencer toolsSeq;
+    toolsSeq.setGrid(0, fm1::GridResolution::Sixteenth);
+    toolsSeq.track(0).setLength(8);
+    toolsSeq.track(0).setEvent(1, 3, 101);
+    toolsSeq.track(0).setEvent(6, 4, 99, 5, true, 149);
+    assert(toolsSeq.canDoubleTrackPattern(0));
+    assert(toolsSeq.doubleTrackPattern(0));
+    assert(toolsSeq.track(0).length() == 16);
+    assert(toolsSeq.track(0).event(9).active && toolsSeq.track(0).event(9).sliceIndex == 3);
+    assert(toolsSeq.track(0).event(14).active && toolsSeq.track(0).event(14).sliceIndex == 4);
+    assert(toolsSeq.track(0).event(14).freeTiming);
+    assert(toolsSeq.track(0).event(14).rawTick == 149 + 8 * 24);
+    assert(toolsSeq.halveTrackPattern(0));
+    assert(toolsSeq.track(0).length() == 8);
+    assert(!toolsSeq.track(0).event(9).active);
+    assert(!toolsSeq.track(0).event(14).active);
+
+    // Odd lengths deliberately refuse HALF rather than guessing whether the
+    // musician intended floor/ceil behaviour.
+    toolsSeq.track(0).setLength(7);
+    assert(!toolsSeq.halveTrackPattern(0));
+
+    // FM printed-ARP events follow the pattern transform as well as step notes.
+    toolsSeq.track(3).clearAll();
+    toolsSeq.synthTickLane().clearAll();
+    toolsSeq.setGrid(3, fm1::GridResolution::Sixteenth);
+    toolsSeq.track(3).setLength(8);
+    toolsSeq.track(3).setPolyEvent(2, chord, 4, 100, 80);
+    assert(toolsSeq.synthTickLane().upsertSingle(12, 12, 60, 100, 50));
+    assert(toolsSeq.doubleTrackPattern(3));
+    assert(toolsSeq.track(3).length() == 16);
+    assert(toolsSeq.track(3).event(10).active);
+    assert(toolsSeq.synthTickLane().size() == 2);
+    assert(toolsSeq.synthTickLane().event(1).tick == 12 + 8 * 24);
+    assert(toolsSeq.halveTrackPattern(3));
+    assert(toolsSeq.track(3).length() == 8);
+    assert(toolsSeq.synthTickLane().size() == 1);
+    assert(toolsSeq.synthTickLane().event(0).tick == 12);
+
     // Hardware-minded clamps.
     seq.track(0).setLength(0);
     seq.track(1).setLength(999);

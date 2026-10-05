@@ -125,3 +125,10 @@ The click is procedural and therefore uses no sample flash. The more relevant ha
 Printed arp notes are still metadata, not audio. The portable core uses one fixed-capacity FM tick lane of **256 events**. In the current C++17 desktop/core layout, `TickNoteEvent` is 16 bytes and the complete `TickNoteLane` is **4,104 bytes (~4.0 KiB)**. That capacity covers the densest currently supported case: a 64-step FM pattern at 1/8 resolution (3072 ticks) filled with 1/32 arp events (256 notes). A firmware build can pack the same fields more tightly if needed.
 
 This does not change the sample-audio flash budget. It is a modest metadata trade-off for preserving arp timing independently of the visible step grid.
+
+
+## v0.7.0 sequencer tools / Undo cost
+
+HALF and DOUBLE operate entirely on sequencer event metadata; they do **not** copy sample audio and add no ongoing DSP load. The transforms are bounded by the existing 64-step A/B/C/FM capacity, 256-event FM printed-ARP lane and four-bar DR limits.
+
+The desktop reference implementation keeps one complete snapshot of the affected sequence lane (or the full DR pattern) for single-level Undo. That is intentionally simple for development. The hardware port should store the same one-level concept in a compact tagged/union representation and pack events tightly rather than reproducing desktop C++ padding. The expected cost remains in the low-kilobyte class and is minor next to sample payloads, delay memory and display buffering.

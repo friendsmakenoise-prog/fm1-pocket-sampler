@@ -52,6 +52,9 @@ public:
     [[nodiscard]] const DrumHitEvent* firstEventInStep(std::size_t step, std::uint64_t patternTicks) const noexcept;
 
     DrumQuantizeResult quantize(std::uint64_t patternTicks) noexcept;
+    [[nodiscard]] bool canDoublePattern(std::uint64_t patternTicks) const noexcept;
+    bool doublePattern(std::uint64_t patternTicks) noexcept;
+    void halvePattern(std::uint64_t newPatternTicks) noexcept;
 
 private:
     [[nodiscard]] static double circularDistance(double a, double b, double period) noexcept;
@@ -78,6 +81,9 @@ public:
     [[nodiscard]] const DrumLane& lane(std::size_t pad) const noexcept;
 
     void clearAll() noexcept;
+    [[nodiscard]] bool canDoublePattern() const noexcept;
+    bool doublePattern() noexcept;
+    bool halvePattern() noexcept;
 
 private:
     std::array<DrumLane, kPadCount> lanes_{};

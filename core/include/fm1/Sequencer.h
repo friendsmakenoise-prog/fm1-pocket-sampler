@@ -70,6 +70,9 @@ public:
                       std::uint16_t gatePercent) noexcept;
     void erase(std::size_t index) noexcept;
     void eraseRange(std::uint16_t beginTick, std::uint16_t endTick) noexcept;
+    [[nodiscard]] bool canDoublePattern(std::uint16_t periodTicks) const noexcept;
+    bool doublePattern(std::uint16_t periodTicks) noexcept;
+    void halvePattern(std::uint16_t newPeriodTicks) noexcept;
 
 private:
     std::array<TickNoteEvent, kMaxEvents> events_{};
@@ -105,6 +108,9 @@ public:
     void clearEvent(std::size_t step) noexcept;
     void clearAll() noexcept;
     [[nodiscard]] const StepEvent& event(std::size_t step) const noexcept;
+    [[nodiscard]] bool canDoublePattern() const noexcept;
+    bool doublePattern() noexcept;
+    bool halvePattern() noexcept;
 
     void setMuted(bool muted) noexcept { muted_ = muted; }
     [[nodiscard]] bool muted() const noexcept { return muted_; }
@@ -168,6 +174,9 @@ public:
                                                 double patternTick) const noexcept;
 
     QuantizeResult quantizeTrack(std::size_t trackIndex) noexcept;
+    [[nodiscard]] bool canDoubleTrackPattern(std::size_t trackIndex) const noexcept;
+    bool doubleTrackPattern(std::size_t trackIndex) noexcept;
+    bool halveTrackPattern(std::size_t trackIndex) noexcept;
 
 private:
     [[nodiscard]] static double circularDistance(double a, double b, double period) noexcept;

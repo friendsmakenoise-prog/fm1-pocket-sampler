@@ -68,6 +68,14 @@ enum class ScreenPage : int { Home = 0, Edit, Synth, Drum, Mixer, Fx, Env, Lfo, 
 enum class EditStage : int { Trim = 0, Chop };
 enum class AuditionMode : int { None = 0, Pre, Gate, OneShot, Loop, Tail };
 enum class MixerView : int { Level = 0, Filter, Compressor, Duck, DelaySend, LofiSend, MasterFx };
+enum class SeqTool : int { Half = 0, Double, Count };
+enum class ButtonGesture : int { None = 0, ShortPress, LongPress };
+
+struct ButtonHoldState {
+    bool tracking = false;
+    bool longFired = false;
+    double pressedAt = 0.0;
+};
 
 struct DrumState {
     fm1::SampleBuffer sampleBank;
@@ -129,6 +137,8 @@ struct UiState {
     int synthMouseNote = -1;
     int synthOctave = 0;
     bool synthSeqNoteEdit = false;
+    bool seqToolsOpen = false;
+    SeqTool seqTool = SeqTool::Half;
     MixerView mixerView = MixerView::Level;
     std::size_t synthSeqEventCursor = 0;
     std::array<int, kMaxSlices> synthHeldMidiByKey = [] { std::array<int, kMaxSlices> a{}; a.fill(-1); return a; }();
@@ -200,6 +210,21 @@ struct SynthPerformanceState {
 };
 
 SequencerState gSeq;
+
+struct SequencerUndoState {
+    bool valid = false;
+    bool drumPattern = false;
+    std::size_t trackIndex = 0;
+    fm1::SequenceTrack track{};
+    fm1::TickNoteLane synthTickLane{};
+    fm1::DrumPattern drums{};
+    std::size_t editStep = 0;
+    std::array<std::size_t, kDrumPadCount> drumEditStep{};
+    std::size_t synthEventCursor = 0;
+    const char* label = "pattern edit";
+};
+
+SequencerUndoState gSeqUndo;
 SynthPerformanceState gSynthPerf;
 std::array<PendingSynthNoteOff, 32> gSynthSeqNoteOffs{};
 
@@ -254,6 +279,9 @@ std::size_t activeSequencerTrackIndex() {
     if (gUi.mode == InstrumentMode::Sampler) return gUi.activeTrack;
     return kNoSeqTrack;
 }
+
+void captureSequencerUndo(std::size_t seqIndex, const char* label);
+void undoLastSequencerEdit();
 
 const char* sequencerTrackLabel(std::size_t index) {
     if (index == kSynthSeqTrack) return "FM";
@@ -1132,6 +1160,7 @@ void beginArmedTake() {
     const std::size_t track = gSeq.armedRecordTrack < fm1::Sequencer::kTrackCount
         ? gSeq.armedRecordTrack : activeSequencerTrackIndex();
     const bool clear = mode == fm1::SequenceRecordMode::Record;
+    captureSequencerUndo(track, mode == fm1::SequenceRecordMode::Record ? "REC take" : "OVR take");
     startGlobalTransportNow(true, track, clear);
     gUi.status = TextFormat("%s %s started - %s timing.", sequencerTrackLabel(track),
                             gSeq.workflow.recordModeLabel(), recordModeLabel(gSeq.recordMode));
@@ -1156,6 +1185,7 @@ void startRecordCountIn(std::size_t track) {
 void startWaitTake(std::size_t track) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     gSeq.armedRecordTrack = track;
+    captureSequencerUndo(track, "WAIT take");
     gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Record);
     // Do not clear held synth roots here: the key/chord which woke WAIT must
     // survive long enough to become the first event at transport tick zero.
@@ -1217,6 +1247,60 @@ void toggleGlobalTransport() {
 
     startGlobalTransportNow(false, kNoSeqTrack, false);
     gUi.status = TextFormat("GLOBAL PLAY %.0f BPM.", gSeq.engine.bpm());
+}
+
+const char* seqToolLabel(SeqTool tool) {
+    switch (tool) {
+        case SeqTool::Half: return "HALF";
+        case SeqTool::Double: return "DOUBLE";
+        case SeqTool::Count: break;
+    }
+    return "HALF";
+}
+
+void captureSequencerUndo(std::size_t seqIndex, const char* label) {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    if (seqIndex >= fm1::Sequencer::kTrackCount) return;
+    gSeqUndo.valid = true;
+    gSeqUndo.drumPattern = seqIndex == kDrumSeqTrack;
+    gSeqUndo.trackIndex = seqIndex;
+    gSeqUndo.label = label;
+    gSeqUndo.synthEventCursor = gUi.synthSeqEventCursor;
+    if (gSeqUndo.drumPattern) {
+        gSeqUndo.drums = gSeq.drums;
+        gSeqUndo.drumEditStep = gSeq.drumEditStep;
+    } else {
+        gSeqUndo.track = gSeq.engine.track(seqIndex);
+        gSeqUndo.editStep = gSeq.editStep[seqIndex];
+        if (seqIndex == kSynthSeqTrack) gSeqUndo.synthTickLane = gSeq.engine.synthTickLane();
+    }
+}
+
+void undoLastSequencerEdit() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    if (gSeq.recordingActive || gSeq.countInActive) {
+        gUi.status = "UNDO: stop/cancel recording first.";
+        return;
+    }
+    if (!gSeqUndo.valid) {
+        gUi.status = "UNDO: nothing to restore yet.";
+        return;
+    }
+    const auto track = gSeqUndo.trackIndex;
+    const char* label = gSeqUndo.label;
+    if (gSeqUndo.drumPattern) {
+        gSeq.drums = gSeqUndo.drums;
+        gSeq.drumEditStep = gSeqUndo.drumEditStep;
+    } else if (track < fm1::Sequencer::kTrackCount) {
+        gSeq.engine.track(track) = gSeqUndo.track;
+        gSeq.editStep[track] = std::min(gSeqUndo.editStep, gSeq.engine.track(track).length() - 1);
+        if (track == kSynthSeqTrack) {
+            gSeq.engine.synthTickLane() = gSeqUndo.synthTickLane;
+            gUi.synthSeqEventCursor = gSeqUndo.synthEventCursor;
+        }
+    }
+    gSeqUndo.valid = false;
+    gUi.status = TextFormat("UNDO %s: %s restored.", label, sequencerTrackLabel(track));
 }
 
 void setSequencerLength(int delta) {
@@ -1382,6 +1466,79 @@ void nudgeSynthSeqGate(int delta) {
     gUi.status = TextFormat("FM NOTE %02i GATE %i%%.", static_cast<int>(gUi.synthSeqEventCursor + 1), gate);
 }
 
+void cycleSeqTool(int delta) {
+    int value = static_cast<int>(gUi.seqTool);
+    const int count = static_cast<int>(SeqTool::Count);
+    value = (value + (delta > 0 ? 1 : -1)) % count;
+    if (value < 0) value += count;
+    gUi.seqTool = static_cast<SeqTool>(value);
+    gUi.status = TextFormat("SEQ TOOLS: %s selected - press SEL.", seqToolLabel(gUi.seqTool));
+}
+
+void executeSelectedSeqTool() {
+    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+    if (gSeq.recordingActive || gSeq.countInActive) {
+        gUi.status = "SEQ TOOLS: stop/cancel recording first.";
+        return;
+    }
+    const auto seqIndex = activeSequencerTrackIndex();
+    if (seqIndex >= fm1::Sequencer::kTrackCount) return;
+
+    if (gUi.seqTool == SeqTool::Half) {
+        bool canHalf = false;
+        if (seqIndex == kDrumSeqTrack)
+            canHalf = gSeq.drums.bars() > 1 && (gSeq.drums.bars() % 2) == 0;
+        else {
+            const auto length = gSeq.engine.track(seqIndex).length();
+            canHalf = length > 1 && (length % 2) == 0;
+        }
+        if (!canHalf) {
+            gUi.status = seqIndex == kDrumSeqTrack
+                ? "HALF unavailable: DR must be 2 or 4 bars."
+                : "HALF unavailable: sequence length must divide cleanly by 2.";
+            return;
+        }
+        captureSequencerUndo(seqIndex, "HALF");
+        const bool ok = seqIndex == kDrumSeqTrack ? gSeq.drums.halvePattern()
+                                                   : gSeq.engine.halveTrackPattern(seqIndex);
+        if (!ok) { gSeqUndo.valid = false; gUi.status = "HALF unavailable."; return; }
+        if (seqIndex == kDrumSeqTrack) {
+            for (std::size_t pad = 0; pad < kDrumPadCount; ++pad) {
+                const auto steps = gSeq.drums.lane(pad).stepsForPattern(gSeq.drums.patternTicks());
+                gSeq.drumEditStep[pad] = std::min(gSeq.drumEditStep[pad], steps - 1);
+            }
+            gUi.status = TextFormat("SEQ DR HALF -> %i BAR%s. Hold SEL to undo.",
+                                    static_cast<int>(gSeq.drums.bars()), gSeq.drums.bars() == 1 ? "" : "S");
+        } else {
+            const auto length = gSeq.engine.track(seqIndex).length();
+            gSeq.editStep[seqIndex] = std::min(gSeq.editStep[seqIndex], length - 1);
+            if (seqIndex == kSynthSeqTrack) gUi.synthSeqEventCursor = 0;
+            gUi.status = TextFormat("SEQ %s HALF -> %02i steps. Hold SEL to undo.",
+                                    sequencerTrackLabel(seqIndex), static_cast<int>(length));
+        }
+    } else {
+        const bool canDouble = seqIndex == kDrumSeqTrack ? gSeq.drums.canDoublePattern()
+                                                          : gSeq.engine.canDoubleTrackPattern(seqIndex);
+        if (!canDouble) {
+            gUi.status = seqIndex == kDrumSeqTrack
+                ? "DOUBLE unavailable: DR is at 4 bars or lane capacity is full."
+                : "DOUBLE unavailable: 64-step/event capacity limit reached.";
+            return;
+        }
+        captureSequencerUndo(seqIndex, "DOUBLE");
+        const bool ok = seqIndex == kDrumSeqTrack ? gSeq.drums.doublePattern()
+                                                   : gSeq.engine.doubleTrackPattern(seqIndex);
+        if (!ok) { gSeqUndo.valid = false; gUi.status = "DOUBLE unavailable."; return; }
+        if (seqIndex == kDrumSeqTrack) {
+            gUi.status = TextFormat("SEQ DR DOUBLE -> %i BARS. Hold SEL to undo.", static_cast<int>(gSeq.drums.bars()));
+        } else {
+            gUi.status = TextFormat("SEQ %s DOUBLE -> %02i steps. Hold SEL to undo.",
+                                    sequencerTrackLabel(seqIndex), static_cast<int>(gSeq.engine.track(seqIndex).length()));
+        }
+    }
+    gUi.seqToolsOpen = false;
+}
+
 void cycleSequencerGrid(int delta) {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
@@ -1479,6 +1636,7 @@ void cycleRecordActionMode() {
             gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Off);
             gUi.status = "Recording OFF - transport keeps playing.";
         } else {
+            captureSequencerUndo(seqIndex, "OVR punch-in");
             gSeq.workflow.setRecordMode(fm1::SequenceRecordMode::Overdub);
             gSeq.recordingActive = true;
             gSeq.recordingTrack = seqIndex;
@@ -1523,6 +1681,7 @@ void toggleClickTrack() {
 void quantizeActiveSequencerTrack() {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
+    captureSequencerUndo(seqIndex, "APPLY Q");
     if (seqIndex == kDrumSeqTrack) {
         const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
         auto& lane = gSeq.drums.lane(pad);
@@ -1543,6 +1702,7 @@ void quantizeActiveSequencerTrack() {
 void clearCurrentSequencerStep() {
     std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
     const auto seqIndex = activeSequencerTrackIndex();
+    captureSequencerUndo(seqIndex, "CLEAR step");
     if (seqIndex == kDrumSeqTrack) {
         const auto pad = std::min<std::size_t>(gDrums.selectedPad, kDrumPadCount - 1);
         auto& lane = gSeq.drums.lane(pad);
@@ -1738,6 +1898,7 @@ void sequencerKeyHit(std::size_t keyIndex) {
                                         eventPrefix, static_cast<int>(keyIndex + 1), static_cast<int>(step + 1));
         }
     } else if (!gSeq.running) {
+        captureSequencerUndo(seqIndex, "STEP entry");
         if (seqIndex == kDrumSeqTrack) {
             const auto pad = std::min<std::size_t>(keyIndex, kDrumPadCount - 1);
             auto& lane = gSeq.drums.lane(pad);
@@ -2785,6 +2946,26 @@ int knobDelta(Vector2 centre, float radius, float mouseWheel) {
 
 bool buttonPressed(Rectangle r) {
     return CheckCollisionPointRec(GetMousePosition(), r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+}
+
+
+ButtonGesture buttonGesture(Rectangle r, ButtonHoldState& state, double holdSeconds = 0.55) {
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), r)) {
+        state.tracking = true;
+        state.longFired = false;
+        state.pressedAt = GetTime();
+    }
+    if (!state.tracking) return ButtonGesture::None;
+    if (!state.longFired && IsMouseButtonDown(MOUSE_BUTTON_LEFT) && GetTime() - state.pressedAt >= holdSeconds) {
+        state.longFired = true;
+        return ButtonGesture::LongPress;
+    }
+    if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+        const bool shortPress = !state.longFired;
+        state = ButtonHoldState{};
+        return shortPress ? ButtonGesture::ShortPress : ButtonGesture::None;
+    }
+    return ButtonGesture::None;
 }
 
 void drawButton(Rectangle r, const char* label, bool active = false, bool rec = false) {
@@ -3835,8 +4016,8 @@ void drawSequencerScreen(Rectangle screen) {
              recordColour ? Color{233, 84, 72, 255}
                           : (gSeq.running ? kMarker : (synthLane ? kSynthPink : (drumLane ? kDrumRed : kScreenGreen))));
 
-    DrawText(synthLane ? "EDIT=NOTE LEN  SELECT=CLK DIV  GLO=COUNT-IN  REC=REC/OVR/WAIT"
-                       : "SELECT=CLK DIV  GLO=COUNT-IN  REC=REC/OVR/WAIT",
+    DrawText(synthLane ? "HOLD SEL=UNDO  HOLD GLO=TOOLS  EDIT=NOTE LEN  REC=REC/OVR/WAIT"
+                       : "HOLD SEL=UNDO  HOLD GLO=TOOLS  SELECT=CLK DIV  REC=REC/OVR/WAIT",
              static_cast<int>(screen.x + 8), static_cast<int>(screen.y + screen.height - 16), 7, kScreenDim);
 }
 
@@ -3874,6 +4055,7 @@ void setPage(ScreenPage page, const char* status) {
         else if (gUi.mode == InstrumentMode::Drum) gUi.drumSeqReturnPage = page;
         else if (gUi.mode == InstrumentMode::Sampler) gUi.samplerSeqReturnPage = page;
     }
+    if (page != ScreenPage::Seq) gUi.seqToolsOpen = false;
     gUi.page = page;
     gUi.status = status;
 }
@@ -3882,7 +4064,7 @@ void setPage(ScreenPage page, const char* status) {
 
 int main(int argc, char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.6.3");
+    InitWindow(kInitialWidth, kInitialHeight, "M-VAVE FM-1 B-Boy Edition v0.7.0");
     SetTargetFPS(60);
 
     for (auto& t : gTracks) t.sampler.setMonophonic(true);
@@ -3899,6 +4081,8 @@ int main(int argc, char** argv) {
 
     const double bootStart = GetTime();
     bool bootComplete = false;
+    ButtonHoldState seqSelHold{};
+    ButtonHoldState seqGloHold{};
 
     while (!WindowShouldClose()) {
         const double elapsed = GetTime() - bootStart;
@@ -4096,7 +4280,8 @@ int main(int argc, char** argv) {
         const int selectDelta = knobDelta(selectC, leftKnobR, mouseWheel);
         if (selectDelta != 0) {
             if (gUi.page == ScreenPage::Seq) {
-                cycleClickDivision(selectDelta);
+                if (gUi.seqToolsOpen) cycleSeqTool(selectDelta);
+                else cycleClickDivision(selectDelta);
             } else if (gUi.page == ScreenPage::Home) {
                 gUi.homeSelection = cycleHomeMode(gUi.homeSelection, selectDelta);
                 gUi.status = std::string("HOME: ") + modeLabel(gUi.homeSelection) + " selected - press SEL.";
@@ -4118,15 +4303,16 @@ int main(int argc, char** argv) {
 
         const int presetsDelta = knobDelta(presetsC, leftKnobR, mouseWheel);
         if (presetsDelta != 0) {
-            if (gUi.page == ScreenPage::Seq) cycleSequencerGrid(presetsDelta);
-            else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) cycleSynthPatch(presetsDelta);
+            if (gUi.page == ScreenPage::Seq) {
+                if (!gUi.seqToolsOpen) cycleSequencerGrid(presetsDelta);
+            } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) cycleSynthPatch(presetsDelta);
             else if (gUi.mode == InstrumentMode::Sampler && gUi.page != ScreenPage::Home) cycleChopMode(presetsDelta);
         }
 
         const int algorithmDelta = knobDelta(algorithmC, leftKnobR, mouseWheel);
         if (algorithmDelta != 0) {
             if (gUi.page == ScreenPage::Seq) {
-                nudgeSequencerSwing(algorithmDelta);
+                if (!gUi.seqToolsOpen) nudgeSequencerSwing(algorithmDelta);
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
                 nudgeSynthAlgorithm(algorithmDelta);
             } else if (gUi.page != ScreenPage::Home && gUi.mode == InstrumentMode::Sampler && !t.sample.empty()) {
@@ -4141,7 +4327,8 @@ int main(int argc, char** argv) {
         const int k3Delta = knobDelta(kC[2], kR, mouseWheel);
         const int k4Delta = knobDelta(kC[3], kR, mouseWheel);
         if (gUi.page == ScreenPage::Seq) {
-            if (k1Delta != 0) setSequencerLength(k1Delta);
+            if (!gUi.seqToolsOpen) {
+                if (k1Delta != 0) setSequencerLength(k1Delta);
             if (k2Delta != 0) {
                 if (activeSequencerTrackIndex() == kSynthSeqTrack && gUi.synthSeqNoteEdit)
                     nudgeSynthSeqEventCursor(k2Delta);
@@ -4154,6 +4341,7 @@ int main(int argc, char** argv) {
                     nudgeSynthSeqGate(k4Delta);
                 else
                     nudgeSequencerVelocity(k4Delta);
+            }
             }
         } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
             if (gUi.page == ScreenPage::Arp) {
@@ -4208,7 +4396,7 @@ int main(int argc, char** argv) {
 
         if (buttonPressed(octMinus)) {
             if (gUi.page == ScreenPage::Seq) {
-                cycleRecordTimingMode();
+                if (!gUi.seqToolsOpen) cycleRecordTimingMode();
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
                 gUi.synthOctave = std::max(-2, gUi.synthOctave - 1);
                 gUi.status = TextFormat("SYNTH OCTAVE %+i.", gUi.synthOctave);
@@ -4219,11 +4407,13 @@ int main(int argc, char** argv) {
         }
         if (buttonPressed(octPlus)) {
             if (gUi.page == ScreenPage::Seq) {
-                std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
-                const auto seqIndex = activeSequencerTrackIndex();
-                auto& sequence = gSeq.engine.track(seqIndex);
-                sequence.setMuted(!sequence.muted());
-                gUi.status = std::string("SEQ ") + sequencerTrackLabel(seqIndex) + (sequence.muted() ? " muted." : " live.");
+                if (!gUi.seqToolsOpen) {
+                    std::lock_guard<std::recursive_mutex> lock(gAudioMutex);
+                    const auto seqIndex = activeSequencerTrackIndex();
+                    auto& sequence = gSeq.engine.track(seqIndex);
+                    sequence.setMuted(!sequence.muted());
+                    gUi.status = std::string("SEQ ") + sequencerTrackLabel(seqIndex) + (sequence.muted() ? " muted." : " live.");
+                }
             } else if (gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home) {
                 gUi.synthOctave = std::min(2, gUi.synthOctave + 1);
                 gUi.status = TextFormat("SYNTH OCTAVE %+i.", gUi.synthOctave);
@@ -4275,7 +4465,7 @@ int main(int argc, char** argv) {
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT)) gUi.panning = false;
 
-        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[0])) {
+        if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(topButtons[0])) {
             if (gUi.page == ScreenPage::Seq) quantizeActiveSequencerTrack();
             else if (gUi.mode == InstrumentMode::Mixer)
                 cycleMixerSendView();
@@ -4283,11 +4473,17 @@ int main(int argc, char** argv) {
                 gUi.status = "DRUM FX: route it from the MIXER FX send pages.";
             else setPage(ScreenPage::Fx, gUi.mode == InstrumentMode::Synth ? "SYNTH FX reserved for later." : "Sampler FX reserved for later.");
         }
-        if (buttonPressed(topButtons[1])) {
+        if (gUi.page == ScreenPage::Seq) {
+            const auto selGesture = buttonGesture(topButtons[1], seqSelHold);
+            if (selGesture == ButtonGesture::LongPress) {
+                undoLastSequencerEdit();
+            } else if (selGesture == ButtonGesture::ShortPress) {
+                if (gUi.seqToolsOpen) executeSelectedSeqTool();
+                else clearCurrentSequencerStep();
+            }
+        } else if (buttonPressed(topButtons[1])) {
             if (gUi.page == ScreenPage::Home) {
                 enterInstrumentMode(gUi.homeSelection);
-            } else if (gUi.page == ScreenPage::Seq) {
-                clearCurrentSequencerStep();
             } else if (gUi.mode == InstrumentMode::Synth) {
                 if (gUi.page == ScreenPage::Global) {
                     const auto perfMode = gSynthPerf.config.mode();
@@ -4314,21 +4510,21 @@ int main(int argc, char** argv) {
                 gUi.status = t.linkChops ? "LINK CHOPS ON." : "LINK CHOPS OFF.";
             }
         }
-        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[2])) {
+        if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(topButtons[2])) {
             if (gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Env, "SYNTH ENV: SELECT stage, K1 rate, K2 level.");
             else if (gUi.mode == InstrumentMode::Sampler)
                 setPage(ScreenPage::Env, "Sampler ENV reserved for later.");
             else gUi.status = std::string(modeLabel(gUi.mode)) + ": ENV not used on this page.";
         }
-        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[3])) {
+        if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(topButtons[3])) {
             if (gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Lfo, "SYNTH LFO: rate / depth / feedback / level.");
             else if (gUi.mode == InstrumentMode::Sampler)
                 setPage(ScreenPage::Lfo, "Sampler LFO reserved for later.");
             else gUi.status = std::string(modeLabel(gUi.mode)) + ": LFO not used on this page.";
         }
-        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[4])) {
+        if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(topButtons[4])) {
             if (gUi.page == ScreenPage::Seq && activeSequencerTrackIndex() == kSynthSeqTrack) {
                 gUi.synthSeqNoteEdit = !gUi.synthSeqNoteEdit;
                 if (gUi.synthSeqNoteEdit) {
@@ -4342,10 +4538,19 @@ int main(int argc, char** argv) {
             else if (gUi.mode == InstrumentMode::Mixer) cycleMixerStripView();
             else setPage(ScreenPage::Edit, "Sample trim / chop edit.");
         }
-        if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[5])) {
-            if (gUi.page == ScreenPage::Seq)
-                cycleCountIn();
-            else if (gUi.mode == InstrumentMode::Sampler || gUi.mode == InstrumentMode::Synth)
+        if (gUi.page == ScreenPage::Seq) {
+            const auto gloGesture = buttonGesture(topButtons[5], seqGloHold);
+            if (gloGesture == ButtonGesture::LongPress) {
+                gUi.seqToolsOpen = !gUi.seqToolsOpen;
+                gUi.status = gUi.seqToolsOpen
+                    ? TextFormat("SEQ TOOLS: %s selected - SELECT chooses, SEL executes.", seqToolLabel(gUi.seqTool))
+                    : "SEQ TOOLS closed.";
+            } else if (gloGesture == ButtonGesture::ShortPress) {
+                if (gUi.seqToolsOpen) gUi.status = "SEQ TOOLS: hold GLO to close, or SEL to execute.";
+                else cycleCountIn();
+            }
+        } else if (gUi.page != ScreenPage::Home && buttonPressed(topButtons[5])) {
+            if (gUi.mode == InstrumentMode::Sampler || gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Global, gUi.mode == InstrumentMode::Synth ? "SYNTH global / voice mode." : "Global sampler settings placeholder.");
             else if (gUi.mode == InstrumentMode::Mixer)
                 openMixerMasterFx();
@@ -4358,7 +4563,7 @@ int main(int argc, char** argv) {
             setPage(ScreenPage::Home, "HOME: choose SAMPLER / SYNTH / DRUM / MIXER.");
         }
         if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[1])) gUi.status = "SAVE reserved for project save - we're getting close. :)";
-        if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[2])) {
+        if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(bottomButtons[2])) {
             if (gUi.page == ScreenPage::Seq) toggleClickTrack();
             else if (gUi.mode == InstrumentMode::Synth)
                 setPage(ScreenPage::Arp, "SYNTH PERFORMANCE: POLY / MONO / CHORD / ARP.");
@@ -4378,7 +4583,7 @@ int main(int argc, char** argv) {
             }
         }
         if (buttonPressed(bottomButtons[4])) toggleGlobalTransport();
-        if (gUi.page != ScreenPage::Home && buttonPressed(bottomButtons[5])) {
+        if (gUi.page != ScreenPage::Home && !(gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) && buttonPressed(bottomButtons[5])) {
             if (gUi.page == ScreenPage::Seq) {
                 cycleRecordActionMode();
             } else if (gUi.mode == InstrumentMode::Sampler) {
@@ -4455,8 +4660,10 @@ int main(int argc, char** argv) {
             selectNorm = static_cast<float>(static_cast<int>(gUi.homeSelection)) /
                          static_cast<float>(std::max(1, static_cast<int>(InstrumentMode::Count) - 1));
         else if (gUi.page == ScreenPage::Seq)
-            selectNorm = static_cast<float>(static_cast<int>(gSeq.workflow.clickDivision())) /
-                         static_cast<float>(std::max(1, static_cast<int>(fm1::ClickDivision::Count) - 1));
+            selectNorm = gUi.seqToolsOpen
+                ? static_cast<float>(static_cast<int>(gUi.seqTool)) / static_cast<float>(std::max(1, static_cast<int>(SeqTool::Count) - 1))
+                : static_cast<float>(static_cast<int>(gSeq.workflow.clickDivision())) /
+                  static_cast<float>(std::max(1, static_cast<int>(fm1::ClickDivision::Count) - 1));
         else if (gUi.mode == InstrumentMode::Synth) {
             if (gUi.page == ScreenPage::Env) selectNorm = static_cast<float>(gUi.synthEnvStage) / 3.0f;
             else if (gUi.page == ScreenPage::Arp)
@@ -4513,7 +4720,11 @@ int main(int argc, char** argv) {
         if (gUi.page == ScreenPage::Home) {
             drawHomeScreen(screen);
         } else if (gUi.page == ScreenPage::Seq) {
-            drawSequencerScreen(screen);
+            if (gUi.seqToolsOpen)
+                drawPlaceholderScreen(screen, "SEQ TOOLS", seqToolLabel(gUi.seqTool),
+                                      "SELECT=CHOOSE  SEL=GO  HOLD SEL=UNDO");
+            else
+                drawSequencerScreen(screen);
         } else if (gUi.mode == InstrumentMode::Synth &&
                    (gUi.page == ScreenPage::Synth || gUi.page == ScreenPage::Env ||
                     gUi.page == ScreenPage::Lfo || gUi.page == ScreenPage::Arp ||
@@ -4547,7 +4758,13 @@ int main(int argc, char** argv) {
         const char* k4Label = nullptr;
         bool k4Highlighted = false;
 
-        if (gUi.page == ScreenPage::Seq) {
+        if (gUi.page == ScreenPage::Seq && gUi.seqToolsOpen) {
+            n1 = n2 = n3 = n4 = 0.0f;
+            k1Label = "K1 --";
+            k2Label = "K2 --";
+            k3Label = "K3 --";
+            k4Label = "K4 --";
+        } else if (gUi.page == ScreenPage::Seq) {
             const bool drumSeq = activeSequencerTrackIndex() == kDrumSeqTrack;
             n1 = drumSeq ? static_cast<float>(gSeq.drums.bars() - fm1::DrumPattern::kMinBars) /
                                static_cast<float>(fm1::DrumPattern::kMaxBars - fm1::DrumPattern::kMinBars)
@@ -4691,7 +4908,7 @@ int main(int argc, char** argv) {
 
         const bool synthContext = gUi.mode == InstrumentMode::Synth && gUi.page != ScreenPage::Home;
         const bool selLit = gUi.page == ScreenPage::Home ? true
-            : (gUi.page == ScreenPage::Seq ? false
+            : (gUi.page == ScreenPage::Seq ? (gUi.seqToolsOpen || gSeqUndo.valid)
                : (synthContext ? ((gUi.page == ScreenPage::Global && gSynth.monophonic()) ||
                                   (gUi.page == ScreenPage::Arp && gSynthPerf.config.chordType() == fm1::ChordType::User))
                                : (gUi.mode == InstrumentMode::Sampler ? at.linkChops
@@ -4708,7 +4925,7 @@ int main(int argc, char** argv) {
         drawButton(topButtons[5], "GLO", gUi.page == ScreenPage::Global ||
                    (gUi.mode == InstrumentMode::Mixer && gUi.mixerView == MixerView::MasterFx) ||
                    (gUi.page == ScreenPage::Seq &&
-                    gSeq.workflow.countInBars() != fm1::CountInBars::Off));
+                    (gUi.seqToolsOpen || gSeq.workflow.countInBars() != fm1::CountInBars::Off)));
         drawButton(bottomButtons[0], "HOME", gUi.page == ScreenPage::Home);
         drawButton(bottomButtons[1], "SAVE", false);
         drawButton(bottomButtons[2], "ARP", gUi.page == ScreenPage::Seq ? seqClick : gUi.page == ScreenPage::Arp);
@@ -4726,9 +4943,11 @@ int main(int argc, char** argv) {
         if (gUi.page == ScreenPage::Home)
             footer = "HOME: SELECT=MODE  SEL=ENTER  PLAY/STOP=GLOBAL";
         else if (gUi.page == ScreenPage::Seq)
-            footer = activeSequencerTrackIndex() == kSynthSeqTrack
-                ? "SEQ FM: EDIT=NOTE LENGTH  REC=REC/OVR/WAIT  SELECT=CLICK DIV  GLO=COUNT-IN"
-                : "SEQ: REC=REC/OVR/WAIT  SELECT=CLICK DIV  GLO=COUNT-IN  OCT-=QNTZ MODE";
+            footer = gUi.seqToolsOpen
+                ? "SEQ TOOLS: SELECT=HALF/DOUBLE  SEL=EXECUTE  HOLD SEL=UNDO  HOLD GLO=BACK"
+                : (activeSequencerTrackIndex() == kSynthSeqTrack
+                    ? "SEQ FM: HOLD SEL=UNDO  HOLD GLO=TOOLS  EDIT=NOTE LENGTH  REC=REC/OVR/WAIT"
+                    : "SEQ: HOLD SEL=UNDO  HOLD GLO=TOOLS  REC=REC/OVR/WAIT  OCT-=QNTZ MODE");
         else if (gUi.mode == InstrumentMode::Synth)
             footer = gUi.page == ScreenPage::Arp
                 ? "SYNTH PERF: K1=POLY/MONO/CHORD/ARP K2=CHORD K3=ARP RATE K4=GATE SEL=CAPTURE"
