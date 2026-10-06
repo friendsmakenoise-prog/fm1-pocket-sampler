@@ -1,5 +1,8 @@
 # FM-1 B-Boy Edition
 
+> **Hardware status (v0.9.1):** AC791N Hardware Beta 0.1 is the current first-flash candidate. It adds application-level USB/M-UPGRADE recovery before the musical engine is ported. The earlier Beta 0 candidate is retired and must not be flashed. See `hardware/ac791n/README.md`.
+
+
 Experimental desktop-first sampler/groovebox firmware project targeting the M-VAVE FM-1.
 
 ## The idea
@@ -22,7 +25,15 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.8.0 — Phrase Recording + Project Persistence
+## Current milestone: v0.9.0 — Hardware Beta 0
+
+v0.9.0 freezes the completed v0.8 desktop groovebox workflow and adds the **first native AC791N hardware target**. Hardware Beta 0 is intentionally tiny: it boots at the stock application entry point, initializes the watchdog/LCD/control matrix, shows live key/button/encoder activity, and provides physical routes back to the untouched stock JieLi UBOOT. It performs no sample/project/preset flash writes and does not yet run the B-Boy audio engine.
+
+The first hardware package is built **from the user's official M-VAVE V15 `FM-1.fwsc`**. It retains the stock V15 app slot and full 344 KiB VM reservation; stock UBOOT/config, VM/BTIF/USR/key_mac regions, official `ota.bin`, and every non-`flash.bin` outer payload are retained. See `hardware/ac791n/README.md`.
+
+The desktop functionality below is still the completed v0.8.0 feature set and `.fm1p` project format; v0.9.0 does not change its musical behaviour.
+
+### v0.8.0 desktop feature freeze — Phrase Recording + Project Persistence
 
 v0.8.0 closes the remaining core workflow gaps rather than adding another sound feature. **Normal FM live recording now captures how long the player actually holds a key/chord**: QNTZ/FREE/CURR still decide the note start, while key release writes the performed duration back into the event. Step-based FM events can therefore span up to the full 64-step pattern (10–6400% gate). Printed ARP events deliberately keep their separate 10–200% articulation range.
 

@@ -1,0 +1,12 @@
+FM1_BBOY_HARDWARE_REFERENCE_V1
+stock_v15_fwsc_sha256=db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a
+stock_product=AC791N_STORY
+stock_chip=AC791N
+stock_chip_key=0x980F
+stock_app_xip=0x02000120
+stock_app_slot=0x8DFBC
+stock_vm_physical=0x97000
+stock_vm_size=0x56000
+sloop_repo=https://github.com/isod89/sloop-fm1.git
+sloop_commit=d691ba7b2d922f1a1f41a3622cffe29ce41c5506
+hardware_beta0_package_id=FM-1_800
