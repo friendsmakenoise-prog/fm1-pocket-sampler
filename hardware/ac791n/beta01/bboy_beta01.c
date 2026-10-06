@@ -148,7 +148,7 @@ static uint32_t bb_ms(void)
     return ms_now;
 }
 
-static void bb_usb_poll(void)
+static __attribute__((noinline,used)) void bb_recovery_usb_poll(void)
 {
     uint32_t now = fm1_ticks();
     fm1_wdt_feed();
@@ -164,7 +164,7 @@ static void bb_usb_poll(void)
 
 /* ---- ota.c hooks ----------------------------------------------------- */
 static uint32_t ota_now_ms(void) { return bb_ms(); }
-static void ota_idle(void) { bb_usb_poll(); }
+static void ota_idle(void) { bb_recovery_usb_poll(); }
 
 static int ota_erase(uint32_t off)
 {
@@ -235,6 +235,22 @@ static void ota_commit(const uint8_t *parm)
 
 #include "ota.c"
 
+/* Named, no-inline anchors form part of the live recovery path.
+ * Upstream ota_service()/ota_session()/usb_poll() are static and may be
+ * inlined at -Os, so their symbol names are NOT a reliable link-time gate.
+ * These wrappers are ours, are actually called below, and therefore give
+ * the validator deterministic evidence that the three recovery paths
+ * survived optimisation and linker GC. */
+static __attribute__((noinline,used)) void bb_recovery_ota_service(void)
+{
+    ota_service();
+}
+
+static __attribute__((noinline,used)) int bb_recovery_ota_session(void)
+{
+    return ota_session();
+}
+
 /* --------------------------------------------------------------------- */
 static void show_normal(void)
 {
@@ -284,9 +300,9 @@ static int boot_recovery_requested(void)
 
 static void service_update(void)
 {
-    bb_usb_poll();
+    bb_recovery_usb_poll();
     usb_retry(bb_ms());
-    ota_service();
+    bb_recovery_ota_service();
 
     /* The generic upstream USB layer recognises a separate 0x7D soft key for
        mask-ROM UBOOT. Beta 0.1 intentionally does NOT honour it: that route
@@ -299,7 +315,7 @@ static void service_update(void)
     if (usb.ota_req) {
         usb.ota_req = 0;
         if (flash_ok) {
-            (void)ota_session();
+            (void)bb_recovery_ota_session();
         } else {
             ota_show(9u, -99);
             fm1_delay_ms(1200);

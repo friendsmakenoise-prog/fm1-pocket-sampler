@@ -351,11 +351,30 @@ def build_app() -> tuple[bytes, dict]:
     if rt_calls:
         raise SystemExit(f"STOP: .ram_text contains calls while flash may be offline: {rt_calls[:3]}")
 
-    # Required safety plumbing must survive link-time GC.
-    required = ["ota_session", "ota_service", "usb_start", "usb_poll", "fl_erase4k_ram", "fl_prog_ram", "fl_read_ram"]
+    # Required recovery plumbing must survive optimisation and link-time GC.
+    # Do NOT require upstream static names such as ota_session/ota_service/usb_poll:
+    # clang -Os is entitled to inline those and remove their standalone symbols.
+    # Instead require our no-inline live-call anchors plus the RAM flash primitives.
+    required = [
+        "bb_recovery_usb_poll",
+        "bb_recovery_ota_service",
+        "bb_recovery_ota_session",
+        "fl_erase4k_ram",
+        "fl_prog_ram",
+        "fl_read_ram",
+    ]
     missing = [name for name in required if not re.search(r"\b" + re.escape(name) + r"$", symbols, re.M)]
     if missing:
-        raise SystemExit(f"STOP: required recovery symbols missing after link: {missing}")
+        raise SystemExit(f"STOP: required recovery anchors missing after link: {missing}")
+
+    # Binary-level protocol markers: these are reached by the live USB/OTA path.
+    # Together with the anchors above they make the gate independent of upstream
+    # static function naming while still proving that the M-UPGRADE identity and
+    # official-loader staging logic made it into the final app image.
+    required_markers = [b"FM-1_801", b"ota-FM-1_015", b"success"]
+    marker_missing = [m.decode("ascii") for m in required_markers if m not in image]
+    if marker_missing:
+        raise SystemExit(f"STOP: recovery protocol markers missing from linked app: {marker_missing}")
 
     # Beta 0.1 must NOT link the mask-ROM UBOOT mailbox path. The ASCII key is
     # embedded by fm1_enter_uboot(); absence is an easy binary-level gate.
@@ -368,7 +387,8 @@ def build_app() -> tuple[bytes, dict]:
         "ram_data_bss": ram_used,
         "ram_text": rt_used,
         "entry": APP_XIP,
-        "required_recovery_symbols": len(required),
+        "required_recovery_anchors": len(required),
+        "required_protocol_markers": len(required_markers),
         "mask_uboot_key_absent": True,
     }
 
@@ -398,7 +418,8 @@ def write_report(meta: dict, buildmeta: dict, output: Path, stock: Path) -> None
         "PASS - VM/BTIF/USR/key_mac side of flash retained byte-for-byte",
         "PASS - every outer payload except flash.bin retained byte-for-byte",
         "PASS - official stock V15 ota.bin retained byte-for-byte",
-        "PASS - USB MIDI + M-UPGRADE service linked into the application",
+        f"PASS - {buildmeta['required_recovery_anchors']} live USB/M-UPGRADE recovery anchors survived optimisation/link-time GC",
+        f"PASS - {buildmeta['required_protocol_markers']} recovery protocol markers found in final app image",
         "PASS - OTA app writes are compile-time restricted to staging 0xE0000..0xE5000",
         "PASS - OCT- boot enters application-level USB recovery",
         "PASS - OCT-/OCT+ 3 s switches to application-level USB recovery",

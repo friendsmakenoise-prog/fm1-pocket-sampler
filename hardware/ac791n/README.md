@@ -116,7 +116,7 @@ The builder rejects the firmware if any of these fail:
 - RAM `.data + .bss` exceeds 96 KiB
 - RAM-resident flash driver exceeds its 24 KiB execution region
 - RAM-resident flash code contains a `call` instruction back into XIP
-- USB/OTA/flash recovery symbols are removed by link-time GC
+- USB/OTA/flash recovery anchors are removed by link-time GC
 - the linked app contains the `usb_update_mode` mask-ROM mailbox string
 - golden V15 package preflight fails
 
