@@ -1,0 +1,25 @@
+FM-1 B-Boy Edition — Hardware Beta 3.5 FINE/DETUNE Audible Diagnostic
+
+Overlay this archive onto the repository root.
+
+Beta 3.5 freezes the hardware-proven Beta 3.4.1 path: signed gain-ramp fix,
+64-sample clean mono handoff, exact pinned-Dexed oscillator pitch math, static
+LCD isolation and all stock recovery/package invariants.
+
+The sole new synthesis change is the embedded diagnostic VCED. It keeps the
+INIT VOICE single-carrier topology, algorithm 1 and feedback 0, but changes the
+audible OP1 from ratio-mode coarse 1 / FINE 0 / DETUNE 7 to:
+
+  coarse 1 / FINE 50 / DETUNE 14
+
+This forces both non-zero ratio FINE and non-centre DETUNE through the exact
+pinned-Dexed lookup path on every hardware note. The lowest physical F3 key is
+expected at about 263.405 Hz: roughly middle C, slightly sharp. All keys should
+remain chromatic relative to one another, with no release pop and no mono
+overlap click.
+
+Updater identity: FM-1_850
+LCD remains deliberately static and will still show the older diagnostic page.
+
+This overlay intentionally does not contain generated build output or the stock
+user-supplied FM-1.fwsc.
