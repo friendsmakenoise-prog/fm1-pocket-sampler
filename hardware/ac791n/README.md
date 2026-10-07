@@ -2,7 +2,23 @@
 
 The desktop/core project remains the feature-complete prototype. This directory contains the deliberately staged native AC791N/WL82 hardware bring-up.
 
-## Current target: Hardware Beta 2 — First Native 6-Op FM Voice
+## Current target: Hardware Beta 2.1 — Release De-click
+
+Beta 2 (`FM-1_820`) has now passed its main real-hardware objective: the FM-1 produced a native B-Boy six-operator voice and showed substantial render-time headroom. Release testing exposed an immediate pitch-dependent double click.
+
+Review of the actual Beta 2 source showed that note-off does **not** reset operator phase or envelope level; it only changes active operators to `BB_EG_RELEASE`. The diagnostic UI, however, immediately performs LCD work on the same key-state transition. Because this milestone still services audio in the foreground and the SLOOP LCD path contains blocking `lcd_sync()` waits, Beta 2.1 treats that display traffic as the primary bug candidate.
+
+Beta 2.1 (`FM-1_821`) leaves the six-op render unchanged and defers live LCD redraw until all operator envelopes are OFF. A pending redraw is flushed after the release tail completes. Recovery, MASTER, key mapping and FMUS timing remain in place.
+
+Build with:
+
+```bash
+./scripts/build-hardware-beta21-macos.sh
+```
+
+The generated review set is `FM1_BBoy_Hardware_Beta21.fwsc`, `Beta21_Build_Report.txt`, and `Beta21_Preflight.txt`.
+
+## Previous target: Hardware Beta 2 — First Native 6-Op FM Voice
 
 Hardware Beta 0.1 recovery and Hardware Beta 1 native audio have both now been validated on the real FM-1. The proven recovery and codec path are retained unchanged as the baseline for Beta 2.
 
