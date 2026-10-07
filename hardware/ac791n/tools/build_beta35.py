@@ -266,12 +266,13 @@ static __attribute__((noinline,used)) void bb_fm_commit_pending(void)
     # A target can be pressed and released before the audio service reaches the
     # handoff block. Retarget to the newest still-held key, or cancel if the
     # current voice is again the correct last-note-priority target.
-    key_region_end = main.find("\n/* ---------------------------------------------------------------------------- */")
-    key_region_start = main.rfind("static void bb_fm_from_keys", 0, key_region_end)
-    if key_region_start < 0 or key_region_end < 0:
-        raise SystemExit("STOP: Beta 3.5 key-routing region missing")
-    key_region = main[key_region_start:key_region_end]
+    key_region_start = main.find("static void bb_fm_from_keys(uint32_t notes)")
+    if key_region_start < 0:
+        raise SystemExit("STOP: Beta 3.5 key-routing function missing")
     key_tail = "    bb_prev_notes = notes;\n}"
+    key_tail_pos = main.find(key_tail, key_region_start)
+    if key_tail_pos < 0:
+        raise SystemExit("STOP: Beta 3.5 key-routing tail missing")
     pending_validate = r"""    if (bb_mono_handoff_pending &&
         (bb_pending_key >= 27u || !(notes & (1u << bb_pending_key)))) {
         uint32_t fallback = bb_newest_held(notes);
@@ -286,10 +287,7 @@ static __attribute__((noinline,used)) void bb_fm_commit_pending(void)
     }
     bb_prev_notes = notes;
 }"""
-    if key_tail not in key_region:
-        raise SystemExit("STOP: Beta 3.5 key-routing tail missing")
-    key_region = key_region.replace(key_tail, pending_validate, 1)
-    main = main[:key_region_start] + key_region + main[key_region_end:]
+    main = main[:key_tail_pos] + pending_validate + main[key_tail_pos + len(key_tail):]
 
     # Beta 3.5 audible pitch diagnostic. Keep the INIT architecture (algorithm 1,
     # feedback 0, one audible carrier) but exercise exact nonzero ratio FINE and

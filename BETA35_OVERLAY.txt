@@ -23,3 +23,9 @@ LCD remains deliberately static and will still show the older diagnostic page.
 
 This overlay intentionally does not contain generated build output or the stock
 user-supplied FM-1.fwsc.
+
+FIXED OVERLAY NOTE
+------------------
+This revision removes the brittle dependency on the exact dash count of the
+separator comment after bb_fm_from_keys(). The materialiser now locates the
+function and its bb_prev_notes tail directly.
