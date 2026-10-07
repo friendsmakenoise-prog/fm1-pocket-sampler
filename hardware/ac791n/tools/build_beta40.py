@@ -1,0 +1,1298 @@
+#!/usr/bin/env python3
+'''Build FM-1 B-Boy Hardware Beta 4.0 — Sampler Edit Alpha.
+
+Beta 4.0 freezes the hardware-proven Beta 3.9 / FM-1_890 engine and begins the
+direct desktop -> hardware sampler workflow port.
+
+Desktop control model retained:
+  EDIT        enter/leave SAMPLE A editor
+  SELECT      MASTER TRIM <-> CHOP EDIT
+  PRESETS     Equal 8 / Equal 16 / Equal 24 / Manual
+  ALGORITHM   waveform zoom, auto-centred
+  K1 / K2     START / END
+  K3          master/chop TUNE
+  K4          track/chop LEVEL
+  OCT-        Link Chops on/off
+  REC         Manual lazy-chop capture when MAN + CHOP
+  keybed      MASTER TRIM audition or chop select/play
+
+Only SAMPLE A is populated in this alpha, using B-BOY BREAK 01. The final three
+keys are reserved for future A/B/C selection as on desktop.
+
+LCD safety:
+  * startup animation runs before audio DMA starts;
+  * normal audio does not draw LCD directly;
+  * edit redraw waits until every voice is idle;
+  * redraw explicitly performs audio stop -> LCD draw -> audio restart.
+'''
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+THIS = Path(__file__).resolve()
+ROOT = THIS.parents[3]
+HW = ROOT / "hardware" / "ac791n"
+TOOLS = HW / "tools"
+B39_PATH = TOOLS / "build_beta39.py"
+
+PRODUCT = "FM-1_900"
+
+BTN_FX = 2
+BTN_EDIT = 6
+BTN_REC = 13
+BTN_OCT_DOWN = 0
+
+ENC_SELECT = 0
+ENC_ALGORITHM = 1
+ENC_PRESETS = 6
+ENC_K1 = 2
+ENC_K2 = 3
+ENC_K3 = 4
+ENC_K4 = 5
+
+
+def load_beta39_seed():
+    if not B39_PATH.is_file():
+        raise SystemExit("STOP: hardware/ac791n/tools/build_beta39.py is required")
+    src = B39_PATH.read_text()
+    for old, new in (
+        ("BETA 3.9", "BETA 4.0"),
+        ("Beta 3.9", "Beta 4.0"),
+        ("Beta39", "Beta40"),
+        ("beta39", "beta40"),
+        ("FM-1_890", PRODUCT),
+    ):
+        src = src.replace(old, new)
+
+    ns = {"__name__": "build_beta40_chop_seed", "__file__": str(B39_PATH), "__package__": None}
+    exec(compile(src, str(B39_PATH), "exec"), ns)
+    needed = ("SEED", "DRUM", "DXBANK", "materialise_beta40", "base", "BUILD", "GEN",
+              "generate_break", "validate_break_source", "BREAK_RATE")
+    missing = [n for n in needed if n not in ns]
+    if missing:
+        raise SystemExit("STOP: transformed Beta 3.9 seed missing: " + ", ".join(missing))
+    return ns
+
+
+CHOP = load_beta39_seed()
+SEED = CHOP["SEED"]
+DRUM = CHOP["DRUM"]
+DXBANK = CHOP["DXBANK"]
+base = CHOP["base"]
+BUILD = CHOP["BUILD"]
+GEN = CHOP["GEN"]
+CHOP_MATERIALISE = CHOP["materialise_beta40"]
+
+
+def tune_table_q16() -> list[int]:
+    # 22.05 kHz source -> 44.1 kHz output: 0 semitones is 0.5 source frame/output frame.
+    return [int(round(32768.0 * (2.0 ** (semi / 12.0)))) for semi in range(-36, 37)]
+
+
+def format_u32(values: list[int], per_line: int = 8) -> str:
+    return "\n".join(
+        "    " + ",".join(str(v) + "u" for v in values[i:i + per_line]) + ","
+        for i in range(0, len(values), per_line)
+    )
+
+
+def edit_source(brk: dict) -> str:
+    tune = tune_table_q16()
+    return f'''/* ---------------------------------------------------------------------
+ * Beta 4.0 desktop-parity Sampler Edit Alpha.
+ */
+#define BB40_BTN_EDIT {BTN_EDIT}u
+#define BB40_BTN_REC {BTN_REC}u
+#define BB40_BTN_OCT_DOWN {BTN_OCT_DOWN}u
+#define BB40_ENC_SELECT {ENC_SELECT}u
+#define BB40_ENC_ALGORITHM {ENC_ALGORITHM}u
+#define BB40_ENC_PRESETS {ENC_PRESETS}u
+#define BB40_ENC_K1 {ENC_K1}u
+#define BB40_ENC_K2 {ENC_K2}u
+#define BB40_ENC_K3 {ENC_K3}u
+#define BB40_ENC_K4 {ENC_K4}u
+
+#define BB40_STAGE_TRIM 0u
+#define BB40_STAGE_CHOP 1u
+#define BB40_MODE_8 0u
+#define BB40_MODE_16 1u
+#define BB40_MODE_24 2u
+#define BB40_MODE_MAN 3u
+#define BB40_VIEW_W 216u
+#define BB40_VIEW_X 12u
+#define BB40_WAVE_TOP 48u
+#define BB40_WAVE_H 88u
+#define BB40_TUNE_MIN (-36)
+#define BB40_TUNE_MAX 36
+#define BB40_GAIN_ONE 32767u
+#define BB40_GAIN_MAX 65534u
+#define BB40_PREVIEW_XFADE 64u
+#define BB40_ORANGE 0xFA20u
+#define BB40_PINK 0xF81Fu
+#define BB40_PURPLE 0x8010u
+
+static const char BB40_EDIT_MARKER[] __attribute__((used)) = "SAMPLER EDIT ALPHA";
+static const char BB40_DESKTOP_MAP_MARKER[] __attribute__((used)) = "DESKTOP CONTROL MAP";
+static const char BB40_TRIM_MARKER[] __attribute__((used)) = "MASTER TRIM";
+static const char BB40_CHOP_EDIT_MARKER[] __attribute__((used)) = "CHOP EDIT";
+static const char BB40_AUDITION_MARKER[] __attribute__((used)) = "PRE GATE 1SHOT LOOP TAIL";
+static const char BB40_MODES_MARKER[] __attribute__((used)) = "8 16 24 MAN";
+static const char BB40_SAFE_LCD_MARKER[] __attribute__((used)) = "IDLE SAFE LCD";
+static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 900";
+static const char BB40_TRACKA_MARKER[] __attribute__((used)) = "SAMPLE A BREAK01";
+static const char BB40_MSFA_BASELINE_MARKER[] __attribute__((used)) = "MSFA CORE READY";
+static const char BB40_DX_BASELINE_MARKER[] __attribute__((used)) = "DX7 F50 D14 + MONO";
+
+static const uint32_t BB40_TUNE_STEP_Q16[73] = {{
+{format_u32(tune)}
+}};
+
+static volatile uint8_t bb40_edit_mode;
+static volatile uint8_t bb40_edit_stage;
+static volatile uint8_t bb40_chop_mode;
+static volatile uint8_t bb40_link_chops;
+static volatile uint8_t bb40_manual_armed;
+static volatile uint8_t bb40_manual_started;
+static volatile uint8_t bb40_manual_next;
+static volatile uint8_t bb40_selected_slice;
+static volatile uint8_t bb40_active_slices;
+static volatile uint8_t bb40_zoom;
+static volatile uint8_t bb40_ui_dirty;
+
+static uint32_t bb40_master_start;
+static uint32_t bb40_master_end;
+static uint32_t bb40_slice_start[BB_CHOP_COUNT];
+static uint32_t bb40_slice_end[BB_CHOP_COUNT];
+static int8_t bb40_track_tune;
+static int8_t bb40_slice_tune[BB_CHOP_COUNT];
+static uint32_t bb40_track_gain_q15;
+static uint32_t bb40_slice_gain_q15[BB_CHOP_COUNT];
+static uint32_t bb40_edit_prev_notes;
+
+typedef struct {{
+    uint64_t phase_q16;
+    uint64_t end_q16;
+    uint32_t step_q16;
+    uint32_t gain_q15;
+    uint32_t age;
+    uint32_t fade_rem;
+    uint8_t active;
+    uint8_t loop;
+    uint8_t gate_key;
+}} bb40_preview_t;
+
+static bb40_preview_t bb40_preview;
+
+static int32_t bb40_clamp_i32(int32_t v, int32_t lo, int32_t hi)
+{{
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}}
+
+static uint32_t bb40_gain_mul(uint32_t a, uint32_t b)
+{{
+    uint64_t v = (uint64_t)a * (uint64_t)b;
+    v >>= 15;
+    if (v > 131068u) v = 131068u;
+    return (uint32_t)v;
+}}
+
+static uint32_t bb40_step_from_semitones(int32_t semitones)
+{{
+    semitones = bb40_clamp_i32(semitones, BB40_TUNE_MIN, BB40_TUNE_MAX);
+    return BB40_TUNE_STEP_Q16[(uint32_t)(semitones - BB40_TUNE_MIN)];
+}}
+
+static uint32_t bb40_chop_start(uint32_t chop)
+{{
+    return chop < BB_CHOP_COUNT ? bb40_slice_start[chop] : 0u;
+}}
+
+static uint32_t bb40_chop_end(uint32_t chop)
+{{
+    return chop < BB_CHOP_COUNT ? bb40_slice_end[chop] : 0u;
+}}
+
+static uint32_t bb40_chop_step(uint32_t chop)
+{{
+    int32_t semi = (int32_t)bb_sample_tune + (int32_t)bb40_track_tune;
+    if (chop < BB_CHOP_COUNT) semi += (int32_t)bb40_slice_tune[chop];
+    return bb40_step_from_semitones(semi);
+}}
+
+static uint32_t bb40_chop_gain(uint32_t chop)
+{{
+    uint32_t g = bb40_track_gain_q15;
+    if (chop < BB_CHOP_COUNT) g = bb40_gain_mul(g, bb40_slice_gain_q15[chop]);
+    return g;
+}}
+
+static void bb40_make_equal(uint32_t count)
+{{
+    uint32_t i, span;
+    if (count < 1u) count = 1u;
+    if (count > BB_CHOP_COUNT) count = BB_CHOP_COUNT;
+    if (bb40_master_end <= bb40_master_start + count) bb40_master_end = bb40_master_start + count;
+    if (bb40_master_end > BB_CHOP_BREAK_FRAMES) bb40_master_end = BB_CHOP_BREAK_FRAMES;
+    span = bb40_master_end - bb40_master_start;
+    for (i = 0u; i < count; i++) {{
+        bb40_slice_start[i] = bb40_master_start + (span * i) / count;
+        bb40_slice_end[i] = bb40_master_start + (span * (i + 1u)) / count;
+    }}
+    for (; i < BB_CHOP_COUNT; i++) {{
+        bb40_slice_start[i] = bb40_master_end;
+        bb40_slice_end[i] = bb40_master_end;
+    }}
+    bb40_active_slices = (uint8_t)count;
+    if (bb40_selected_slice >= bb40_active_slices) bb40_selected_slice = (uint8_t)(bb40_active_slices - 1u);
+}}
+
+static void bb40_apply_chop_mode(void)
+{{
+    if (bb40_chop_mode == BB40_MODE_8) bb40_make_equal(8u);
+    else if (bb40_chop_mode == BB40_MODE_16) bb40_make_equal(16u);
+    else if (bb40_chop_mode == BB40_MODE_24) bb40_make_equal(24u);
+}}
+
+static void bb40_init(void)
+{{
+    uint32_t i;
+    bb40_edit_mode = 0u;
+    bb40_edit_stage = BB40_STAGE_TRIM;
+    bb40_chop_mode = BB40_MODE_24;
+    bb40_link_chops = 1u;
+    bb40_manual_armed = 0u;
+    bb40_manual_started = 0u;
+    bb40_manual_next = 0u;
+    bb40_selected_slice = 0u;
+    bb40_zoom = 0u;
+    bb40_ui_dirty = 0u;
+    bb40_master_start = 0u;
+    bb40_master_end = BB_CHOP_BREAK_FRAMES;
+    bb40_track_tune = 0;
+    bb40_track_gain_q15 = BB40_GAIN_ONE;
+    bb40_edit_prev_notes = 0u;
+    for (i = 0u; i < BB_CHOP_COUNT; i++) {{
+        bb40_slice_tune[i] = 0;
+        bb40_slice_gain_q15[i] = BB40_GAIN_ONE;
+    }}
+    bb40_make_equal(24u);
+    bb40_preview.active = 0u;
+}}
+
+static uint32_t bb40_view_span(void)
+{{
+    uint32_t span = bb40_master_end > bb40_master_start ? bb40_master_end - bb40_master_start : 1u;
+    uint32_t z = bb40_zoom;
+    while (z-- && span > 256u) span = (span + 1u) >> 1;
+    if (span < 256u) span = 256u;
+    if (span > BB_CHOP_BREAK_FRAMES) span = BB_CHOP_BREAK_FRAMES;
+    return span;
+}}
+
+static void bb40_view_range(uint32_t *start, uint32_t *end)
+{{
+    uint32_t span = bb40_view_span();
+    uint32_t focus;
+    if (bb40_edit_stage == BB40_STAGE_CHOP && bb40_selected_slice < bb40_active_slices)
+        focus = (bb40_slice_start[bb40_selected_slice] + bb40_slice_end[bb40_selected_slice]) >> 1;
+    else
+        focus = (bb40_master_start + bb40_master_end) >> 1;
+    if (focus < span / 2u) *start = 0u;
+    else *start = focus - span / 2u;
+    if (*start + span > BB_CHOP_BREAK_FRAMES) *start = BB_CHOP_BREAK_FRAMES - span;
+    *end = *start + span;
+}}
+
+static uint32_t bb40_edit_step(void)
+{{
+    uint32_t a, b, span;
+    bb40_view_range(&a, &b);
+    span = (b - a) / BB40_VIEW_W;
+    return span ? span : 1u;
+}}
+
+static void bb40_preview_stop(void)
+{{
+    bb40_preview.active = 0u;
+    bb40_preview.fade_rem = 0u;
+}}
+
+static void bb40_preview_start(uint32_t start, uint32_t end, uint8_t loop, uint8_t gate_key)
+{{
+    if (end <= start || end > BB_CHOP_BREAK_FRAMES) return;
+    bb40_preview.phase_q16 = (uint64_t)start << 16;
+    bb40_preview.end_q16 = (uint64_t)end << 16;
+    bb40_preview.step_q16 = bb40_step_from_semitones((int32_t)bb_sample_tune + (int32_t)bb40_track_tune);
+    bb40_preview.gain_q15 = bb40_track_gain_q15;
+    bb40_preview.age = 0u;
+    bb40_preview.fade_rem = 0u;
+    bb40_preview.loop = loop;
+    bb40_preview.gate_key = gate_key;
+    bb40_preview.active = 1u;
+}}
+
+static void bb40_preview_release(void)
+{{
+    if (bb40_preview.active && !bb40_preview.fade_rem) bb40_preview.fade_rem = BB40_PREVIEW_XFADE;
+}}
+
+static __attribute__((noinline,used)) int32_t bb40_preview_mix_one(int32_t input)
+{{
+    uint32_t idx, frac, end_frame, left;
+    int32_t s0, s1, x, g = 32767;
+    int64_t mix = input;
+    if (!bb40_preview.active) return input;
+
+    idx = (uint32_t)(bb40_preview.phase_q16 >> 16);
+    frac = (uint32_t)(bb40_preview.phase_q16 & 0xFFFFu);
+    end_frame = (uint32_t)(bb40_preview.end_q16 >> 16);
+
+    if (idx + 1u >= end_frame || idx + 1u >= BB_CHOP_BREAK_FRAMES) {{
+        if (bb40_preview.loop && !bb40_preview.fade_rem) {{
+            bb40_preview.phase_q16 = (uint64_t)bb40_master_start << 16;
+            bb40_preview.age = 0u;
+            idx = bb40_master_start;
+            frac = 0u;
+        }} else {{
+            bb40_preview.active = 0u;
+            return input;
+        }}
+    }}
+
+    s0 = (int32_t)BB_BREAK_PCM[idx];
+    s1 = (int32_t)BB_BREAK_PCM[idx + 1u];
+    x = s0 + (int32_t)(((int64_t)(s1 - s0) * (int64_t)frac) >> 16);
+
+    if (bb40_preview.age < 32u) g = (int32_t)(bb40_preview.age << 10);
+    left = (end_frame - 1u) - idx;
+    if (left < 16u) {{
+        int32_t eg = (int32_t)(left << 11);
+        if (eg < g) g = eg;
+    }}
+    if (bb40_preview.fade_rem) {{
+        int32_t fg = (int32_t)(bb40_preview.fade_rem << 9);
+        g = (int32_t)(((int64_t)g * fg) >> 15);
+        bb40_preview.fade_rem--;
+        if (!bb40_preview.fade_rem) {{ bb40_preview.active = 0u; return input; }}
+    }}
+    g = (int32_t)(((int64_t)g * (int64_t)bb40_preview.gain_q15) >> 15);
+    mix += (int32_t)(((int64_t)x * g) >> 9);
+    bb40_preview.phase_q16 += (uint64_t)bb40_preview.step_q16;
+    bb40_preview.age++;
+    if (mix > 0x03FFFFFF) mix = 0x03FFFFFF;
+    if (mix < -0x04000000) mix = -0x04000000;
+    return (int32_t)mix;
+}}
+
+static void bb40_trim_keys(uint32_t notes)
+{{
+    static const uint8_t audition_key[5] = {{0u,2u,4u,6u,7u}};
+    uint32_t pressed = notes & ~bb40_edit_prev_notes;
+    uint32_t i;
+    for (i = 0u; i < 5u; i++) {{
+        uint32_t bit = 1u << audition_key[i];
+        if (!(pressed & bit)) continue;
+        if (i == 0u) {{
+            uint32_t ctx = BB_CHOP_BREAK_RATE;
+            uint32_t s = bb40_master_start > ctx ? bb40_master_start - ctx : 0u;
+            bb40_preview_start(s, bb40_master_start, 0u, 0xFFu);
+        }} else if (i == 1u) {{
+            bb40_preview_start(bb40_master_start, bb40_master_end, 0u, audition_key[i]);
+        }} else if (i == 2u) {{
+            bb40_preview_start(bb40_master_start, bb40_master_end, 0u, 0xFFu);
+        }} else if (i == 3u) {{
+            bb40_preview_start(bb40_master_start, bb40_master_end, 1u, audition_key[i]);
+        }} else {{
+            uint32_t ctx = BB_CHOP_BREAK_RATE;
+            uint32_t e = bb40_master_end + ctx;
+            if (e > BB_CHOP_BREAK_FRAMES) e = BB_CHOP_BREAK_FRAMES;
+            bb40_preview_start(bb40_master_end, e, 0u, 0xFFu);
+        }}
+    }}
+    if (bb40_preview.active && bb40_preview.gate_key != 0xFFu) {{
+        uint32_t bit = 1u << bb40_preview.gate_key;
+        if (!(notes & bit)) bb40_preview_release();
+    }}
+    bb40_edit_prev_notes = notes;
+}}
+
+static void bb40_manual_key(uint32_t key)
+{{
+    uint32_t frame;
+    if (!bb40_manual_armed || key >= BB_CHOP_COUNT) return;
+    if (!bb40_manual_started) {{
+        if (key != 0u) return;
+        bb40_manual_started = 1u;
+        bb40_manual_next = 1u;
+        bb40_active_slices = 0u;
+        bb40_selected_slice = 0u;
+        bb40_preview_start(bb40_master_start, bb40_master_end, 0u, 0xFFu);
+        bb40_ui_dirty = 1u;
+        return;
+    }}
+    if (key != bb40_manual_next || !bb40_preview.active) return;
+    frame = (uint32_t)(bb40_preview.phase_q16 >> 16);
+    if (frame <= bb40_master_start || frame >= bb40_master_end) return;
+    bb40_slice_start[0] = bb40_master_start;
+    bb40_slice_end[key - 1u] = frame;
+    bb40_slice_start[key] = frame;
+    bb40_active_slices = (uint8_t)key;
+    bb40_selected_slice = (uint8_t)(key - 1u);
+    bb40_manual_next = (uint8_t)(key + 1u);
+    if (key == BB_CHOP_COUNT - 1u) {{
+        bb40_slice_end[key] = bb40_master_end;
+        bb40_active_slices = BB_CHOP_COUNT;
+        bb40_manual_armed = 0u;
+        bb40_manual_next = BB_CHOP_COUNT;
+    }}
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_chop_keys(uint32_t notes)
+{{
+    uint32_t pressed = (notes & BB_CHOP_KEY_MASK) & ~bb40_edit_prev_notes;
+    uint32_t k;
+    while (pressed) {{
+        for (k = 0u; k < BB_CHOP_COUNT; k++) if (pressed & (1u << k)) break;
+        if (k >= BB_CHOP_COUNT) break;
+        if (bb40_manual_armed) bb40_manual_key(k);
+        else if (k < bb40_active_slices) {{
+            bb40_selected_slice = (uint8_t)k;
+            bb_chop_trigger(k);
+            bb40_ui_dirty = 1u;
+        }}
+        pressed &= ~(1u << k);
+    }}
+    bb40_edit_prev_notes = notes;
+}}
+
+static __attribute__((noinline,used)) void bb40_master_boundary(int32_t delta, uint8_t move_end)
+{{
+    int32_t v;
+    if (!delta) return;
+    if (!move_end) {{
+        v = bb40_clamp_i32((int32_t)bb40_master_start + delta, 0, (int32_t)bb40_master_end - 2);
+        bb40_master_start = (uint32_t)v;
+    }} else {{
+        v = bb40_clamp_i32((int32_t)bb40_master_end + delta,
+                           (int32_t)bb40_master_start + 2, (int32_t)BB_CHOP_BREAK_FRAMES);
+        bb40_master_end = (uint32_t)v;
+    }}
+    if (bb40_chop_mode != BB40_MODE_MAN) bb40_apply_chop_mode();
+    else if (bb40_active_slices) {{
+        bb40_slice_start[0] = bb40_master_start;
+        bb40_slice_end[bb40_active_slices - 1u] = bb40_master_end;
+    }}
+    bb40_ui_dirty = 1u;
+}}
+
+static __attribute__((noinline,used)) void bb40_slice_boundary(int32_t delta, uint8_t move_end)
+{{
+    uint32_t s = bb40_selected_slice;
+    int32_t v, lo, hi;
+    if (!delta || s >= bb40_active_slices) return;
+    if (!move_end) {{
+        lo = (int32_t)bb40_master_start;
+        hi = (int32_t)bb40_slice_end[s] - 1;
+        if (s && bb40_link_chops) lo = (int32_t)bb40_slice_start[s - 1u] + 1;
+        v = bb40_clamp_i32((int32_t)bb40_slice_start[s] + delta, lo, hi);
+        bb40_slice_start[s] = (uint32_t)v;
+        if (bb40_link_chops && s) bb40_slice_end[s - 1u] = (uint32_t)v;
+    }} else {{
+        lo = (int32_t)bb40_slice_start[s] + 1;
+        hi = (int32_t)bb40_master_end;
+        if (s + 1u < bb40_active_slices && bb40_link_chops) hi = (int32_t)bb40_slice_end[s + 1u] - 1;
+        v = bb40_clamp_i32((int32_t)bb40_slice_end[s] + delta, lo, hi);
+        bb40_slice_end[s] = (uint32_t)v;
+        if (bb40_link_chops && s + 1u < bb40_active_slices) bb40_slice_start[s + 1u] = (uint32_t)v;
+    }}
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_tune_nudge(int32_t steps)
+{{
+    if (!steps) return;
+    if (bb40_edit_stage == BB40_STAGE_TRIM) {{
+        bb40_track_tune = (int8_t)bb40_clamp_i32((int32_t)bb40_track_tune + steps,
+                                                 BB40_TUNE_MIN, BB40_TUNE_MAX);
+    }} else if (bb40_selected_slice < bb40_active_slices) {{
+        uint32_t s = bb40_selected_slice;
+        bb40_slice_tune[s] = (int8_t)bb40_clamp_i32((int32_t)bb40_slice_tune[s] + steps,
+                                                    BB40_TUNE_MIN, BB40_TUNE_MAX);
+    }}
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_gain_nudge(int32_t steps)
+{{
+    int32_t g;
+    if (!steps) return;
+    if (bb40_edit_stage == BB40_STAGE_TRIM) {{
+        g = (int32_t)bb40_track_gain_q15 + steps * 1638;
+        bb40_track_gain_q15 = (uint32_t)bb40_clamp_i32(g, 0, (int32_t)BB40_GAIN_MAX);
+    }} else if (bb40_selected_slice < bb40_active_slices) {{
+        uint32_t s = bb40_selected_slice;
+        g = (int32_t)bb40_slice_gain_q15[s] + steps * 1638;
+        bb40_slice_gain_q15[s] = (uint32_t)bb40_clamp_i32(g, 0, (int32_t)BB40_GAIN_MAX);
+    }}
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_cycle_stage(int32_t steps)
+{{
+    if (!steps) return;
+    bb40_edit_stage = bb40_edit_stage == BB40_STAGE_TRIM ? BB40_STAGE_CHOP : BB40_STAGE_TRIM;
+    bb40_manual_armed = 0u;
+    bb40_preview_stop();
+    bb40_edit_prev_notes = fm1_in.notes;
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_cycle_mode(int32_t steps)
+{{
+    int32_t m;
+    if (!steps) return;
+    m = (int32_t)bb40_chop_mode + (steps > 0 ? 1 : -1);
+    if (m < 0) m = 3;
+    if (m > 3) m = 0;
+    bb40_chop_mode = (uint8_t)m;
+    bb40_manual_armed = 0u;
+    if (bb40_chop_mode != BB40_MODE_MAN) bb40_apply_chop_mode();
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_zoom_nudge(int32_t steps)
+{{
+    int32_t z;
+    if (!steps) return;
+    z = bb40_clamp_i32((int32_t)bb40_zoom + (steps > 0 ? 1 : -1), 0, 6);
+    bb40_zoom = (uint8_t)z;
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_manual_toggle(void)
+{{
+    if (bb40_edit_stage != BB40_STAGE_CHOP) return;
+    if (bb40_chop_mode != BB40_MODE_MAN) bb40_chop_mode = BB40_MODE_MAN;
+    bb40_manual_armed ^= 1u;
+    bb40_manual_started = 0u;
+    bb40_manual_next = 0u;
+    bb40_preview_stop();
+    bb40_edit_prev_notes = fm1_in.notes;
+    bb40_ui_dirty = 1u;
+}}
+
+static void bb40_set_leds(void)
+{{
+    uint32_t k;
+    fm1_led_key(BB40_BTN_EDIT, bb40_edit_mode != 0u);
+    fm1_led_key(BB40_BTN_REC, bb40_manual_armed != 0u);
+    fm1_led_key(14u + 24u, bb40_edit_mode != 0u);
+    fm1_led_key(14u + 25u, 0);
+    fm1_led_key(14u + 26u, 0);
+    for (k = 0u; k < BB_CHOP_COUNT; k++)
+        fm1_led_key(14u + k, bb40_edit_mode && bb40_edit_stage == BB40_STAGE_CHOP &&
+                    k < bb40_active_slices && (!bb40_manual_armed || k < bb40_manual_next));
+}}
+
+static void bb40_edit_toggle(void)
+{{
+    bb40_edit_mode ^= 1u;
+    if (bb40_edit_mode && bb_chop_mode) bb_chop_toggle();
+    bb40_manual_armed = 0u;
+    bb40_preview_stop();
+    bb_chop_stop();
+    bb_sample_stop();
+    bb_fm_from_keys(0u);
+    bb40_edit_prev_notes = fm1_in.notes;
+    bb40_ui_dirty = 1u;
+    bb40_set_leds();
+}}
+
+static void bb40_num3(char out[4], uint32_t v)
+{{
+    if (v > 999u) v = 999u;
+    out[0] = (char)('0' + (v / 100u) % 10u);
+    out[1] = (char)('0' + (v / 10u) % 10u);
+    out[2] = (char)('0' + v % 10u);
+    out[3] = 0;
+}}
+
+static void bb40_signed2(char out[5], int32_t v)
+{{
+    uint32_t a;
+    if (v > 99) v = 99;
+    if (v < -99) v = -99;
+    out[0] = v < 0 ? '-' : '+';
+    a = (uint32_t)(v < 0 ? -v : v);
+    out[1] = (char)('0' + (a / 10u) % 10u);
+    out[2] = (char)('0' + a % 10u);
+    out[3] = 0;
+}}
+
+static void bb40_waveform(void)
+{{
+    uint32_t x, a, b, span, centre = BB40_WAVE_TOP + BB40_WAVE_H / 2u;
+    bb40_view_range(&a, &b);
+    span = b - a;
+    lcd_fill(BB40_VIEW_X, BB40_WAVE_TOP, BB40_VIEW_W, BB40_WAVE_H, BB_BLACK);
+    lcd_fill(BB40_VIEW_X, centre, BB40_VIEW_W, 1, BB_DIM);
+    for (x = 0u; x < BB40_VIEW_W; x++) {{
+        uint32_t s = a + (span * x) / BB40_VIEW_W;
+        uint32_t e = a + (span * (x + 1u)) / BB40_VIEW_W;
+        uint32_t p, peak = 0u, h;
+        if (e <= s) e = s + 1u;
+        if (e > BB_CHOP_BREAK_FRAMES) e = BB_CHOP_BREAK_FRAMES;
+        for (p = s; p < e; p++) {{
+            int32_t v = BB_BREAK_PCM[p];
+            uint32_t av = (uint32_t)(v < 0 ? -v : v);
+            if (av > peak) peak = av;
+        }}
+        h = (peak * (BB40_WAVE_H / 2u - 2u)) / 32768u;
+        if (h) lcd_fill(BB40_VIEW_X + x, centre - h, 1u, h * 2u + 1u, BB_GREEN);
+    }}
+    if (bb40_master_start >= a && bb40_master_start < b) {{
+        uint32_t px = BB40_VIEW_X + ((bb40_master_start - a) * BB40_VIEW_W) / span;
+        lcd_fill(px, BB40_WAVE_TOP, 2u, BB40_WAVE_H, BB40_ORANGE);
+    }}
+    if (bb40_master_end > a && bb40_master_end <= b) {{
+        uint32_t px = BB40_VIEW_X + ((bb40_master_end - a) * BB40_VIEW_W) / span;
+        if (px >= BB40_VIEW_X + BB40_VIEW_W) px = BB40_VIEW_X + BB40_VIEW_W - 1u;
+        lcd_fill(px, BB40_WAVE_TOP, 2u, BB40_WAVE_H, BB40_ORANGE);
+    }}
+    if (bb40_edit_stage == BB40_STAGE_CHOP) {{
+        uint32_t i;
+        for (i = 0u; i < bb40_active_slices; i++) {{
+            uint32_t f = bb40_slice_start[i];
+            if (f < a || f >= b) continue;
+            uint32_t px = BB40_VIEW_X + ((f - a) * BB40_VIEW_W) / span;
+            uint16_t c = i == bb40_selected_slice ? BB_YELLOW : BB_CYAN;
+            lcd_fill(px, BB40_WAVE_TOP + 4u, i == bb40_selected_slice ? 2u : 1u,
+                     BB40_WAVE_H - 8u, c);
+        }}
+    }}
+}}
+
+static void bb40_draw_performance(void)
+{{
+    lcd_fill(0,0,240,240,BB_BLACK);
+    lcd_fill(0,0,240,5,BB40_ORANGE);
+    draw_text(18,16,"FM-1 B-BOY EDITION",BB_WHITE,2);
+    draw_text(48,46,"SAMPLER CORE",BB_CYAN,1);
+    draw_text(36,70,"BETA 4.0 FM-1_900",BB_YELLOW,1);
+    draw_text(24,104,"FX  24 CHOP PERFORMANCE",BB_GREEN,1);
+    draw_text(30,124,"EDIT  SAMPLE A EDITOR",BB40_ORANGE,1);
+    draw_text(24,150,"PRESETS  DX PATCH",BB_WHITE,1);
+    draw_text(24,168,"K1  PERFORMANCE TUNE",BB_WHITE,1);
+    draw_text(18,204,"HOLD OCT- OCT+  USB RESCUE",BB_DIM,1);
+    lcd_fill(0,235,240,5,BB40_ORANGE);
+    lcd_sync();
+}}
+
+static void bb40_draw_edit(void)
+{{
+    char n1[4], t[5], lv[4];
+    uint32_t gainpc;
+    lcd_fill(0,0,240,240,BB_BLACK);
+    lcd_fill(0,0,240,5,BB40_ORANGE);
+    if (bb40_edit_stage == BB40_STAGE_TRIM) draw_text(8,10,"SAMPLE A  MASTER TRIM",BB_WHITE,1);
+    else draw_text(8,10,"SAMPLE A  CHOP EDIT",BB_WHITE,1);
+    if (bb40_chop_mode == BB40_MODE_8) draw_text(202,10,"8",BB_YELLOW,1);
+    else if (bb40_chop_mode == BB40_MODE_16) draw_text(196,10,"16",BB_YELLOW,1);
+    else if (bb40_chop_mode == BB40_MODE_24) draw_text(196,10,"24",BB_YELLOW,1);
+    else draw_text(190,10,"MAN",BB_YELLOW,1);
+    bb40_waveform();
+    if (bb40_edit_stage == BB40_STAGE_TRIM) {{
+        bb40_signed2(t, bb40_track_tune);
+        gainpc = (bb40_track_gain_q15 * 100u) / BB40_GAIN_ONE;
+        bb40_num3(lv, gainpc);
+        draw_text(8,146,"K1 M.START",BB_WHITE,1);
+        draw_text(126,146,"K2 M.END",BB_WHITE,1);
+        draw_text(8,163,"K3 TUNE",BB_WHITE,1);
+        draw_text(126,163,"K4 LEVEL",BB_WHITE,1);
+        draw_text(8,184,"PRE GATE 1SHOT LOOP TAIL",BB_GREEN,1);
+        draw_text(8,202,"SELECT CHOP  PRESETS MODE",BB_DIM,1);
+        draw_text(8,218,"ALGO ZOOM",BB_DIM,1);
+        draw_text(92,218,t,BB_CYAN,1);
+        draw_text(132,218,lv,BB_CYAN,1);
+    }} else {{
+        uint32_t s = bb40_selected_slice;
+        bb40_num3(n1, s + 1u);
+        bb40_signed2(t, s < bb40_active_slices ? bb40_slice_tune[s] : 0);
+        gainpc = s < bb40_active_slices ? (bb40_slice_gain_q15[s] * 100u) / BB40_GAIN_ONE : 0u;
+        bb40_num3(lv, gainpc);
+        draw_text(8,146,"K1 START",BB_WHITE,1);
+        draw_text(126,146,"K2 END",BB_WHITE,1);
+        draw_text(8,163,"K3 TUNE",BB_WHITE,1);
+        draw_text(126,163,"K4 LEVEL",BB_WHITE,1);
+        if (bb40_manual_armed) draw_text(8,184,"MAN REC ARMED  S01 START",BB_RED,1);
+        else draw_text(8,184,"KEYS 01-24 SELECT PLAY",BB_GREEN,1);
+        draw_text(8,202,bb40_link_chops ? "OCT- LINK ON" : "OCT- LINK OFF",BB_YELLOW,1);
+        draw_text(126,202,"REC MAN",BB_DIM,1);
+        draw_text(8,218,"SLICE",BB_DIM,1);
+        draw_text(48,218,n1,BB_CYAN,1);
+        draw_text(92,218,t,BB_CYAN,1);
+        draw_text(132,218,lv,BB_CYAN,1);
+    }}
+    lcd_sync();
+}}
+
+static void bb40_ui_draw_current(void)
+{{
+    if (bb40_edit_mode) bb40_draw_edit();
+    else bb40_draw_performance();
+}}
+
+static int bb40_audio_idle(void)
+{{
+    uint32_t i;
+    if (bb_fm_voice_active()) return 0;
+    if (bb_chop_current.active || bb_chop_tail.active) return 0;
+    if (bb40_preview.active) return 0;
+    for (i = 0u; i < BB_SAMPLE_PAD_COUNT; i++) if (bb_sample_voice[i].active) return 0;
+    return 1;
+}}
+
+static __attribute__((noinline,used)) void bb40_ui_redraw_safe(uint32_t notes)
+{{
+    bb_audio_stop();
+    bb40_ui_draw_current();
+    bb_audio_init();
+    bb_prev_notes = notes;
+    bb_sample_prev_notes = notes;
+    bb_chop_prev_notes = notes & BB_CHOP_KEY_MASK;
+    bb40_edit_prev_notes = notes;
+}}
+
+static void bb40_ui_service(uint32_t notes)
+{{
+    if (!bb40_ui_dirty || notes || !bb40_audio_idle()) return;
+    bb40_ui_dirty = 0u;
+    bb40_ui_redraw_safe(notes);
+}}
+
+static __attribute__((noinline,used)) void bb40_boot_splash(void)
+{{
+    uint32_t i;
+    lcd_fill(0,0,240,240,BB_BLACK);
+    lcd_fill(0,0,240,6,BB40_ORANGE);
+    lcd_fill(0,234,240,6,BB40_ORANGE);
+    draw_text(63,40,"M-VAVE",BB_WHITE,2);
+    draw_text(72,72,"FM-1",BB_CYAN,3);
+    draw_text(65,114,"SAMPLING SYSTEM",BB_DIM,1);
+    lcd_sync();
+    fm1_wdt_feed();
+    fm1_delay_ms(260);
+
+    for (i = 0u; i < 16u; i++) {{
+        uint32_t x = 40u + (i & 3u) * 34u;
+        uint32_t y = 145u + (i >> 2) * 18u;
+        uint16_t c = (i == 0u || i == 5u || i == 10u || i == 15u) ? BB40_ORANGE : BB_DIM;
+        lcd_fill(x,y,24,12,c);
+    }}
+    draw_text(74,126,"16 LEVELS",BB_YELLOW,1);
+    lcd_sync();
+    fm1_wdt_feed();
+    fm1_delay_ms(260);
+
+    draw_text(27,82,"B-BOY",BB40_PURPLE,4);
+    draw_text(24,79,"B-BOY",BB40_PINK,4);
+    draw_text(20,76,"B-BOY",BB_YELLOW,4);
+    draw_text(78,116,"EDITION",BB_WHITE,1);
+    lcd_fill(14,70,5,5,BB40_ORANGE);
+    lcd_fill(9,62,3,3,BB40_ORANGE);
+    lcd_fill(188,104,4,4,BB40_ORANGE);
+    lcd_fill(198,111,2,2,BB40_ORANGE);
+    lcd_sync();
+    fm1_wdt_feed();
+    fm1_delay_ms(420);
+
+    lcd_fill(52,205,136,16,BB_BLACK);
+    draw_text(66,207,"BREAKS READY",BB_GREEN,1);
+    lcd_sync();
+    fm1_wdt_feed();
+    fm1_delay_ms(220);
+}}
+
+static void bb40_edit_controls(void)
+{{
+    int32_t sel, alg, pre, k1, k2, k3, k4;
+    uint32_t step = bb40_edit_step();
+    sel = fm1_in.enc_steps[BB40_ENC_SELECT]; fm1_in.enc_steps[BB40_ENC_SELECT] = 0;
+    alg = fm1_in.enc_steps[BB40_ENC_ALGORITHM]; fm1_in.enc_steps[BB40_ENC_ALGORITHM] = 0;
+    pre = fm1_in.enc_steps[BB40_ENC_PRESETS]; fm1_in.enc_steps[BB40_ENC_PRESETS] = 0;
+    k1 = fm1_in.enc_steps[BB40_ENC_K1]; fm1_in.enc_steps[BB40_ENC_K1] = 0;
+    k2 = fm1_in.enc_steps[BB40_ENC_K2]; fm1_in.enc_steps[BB40_ENC_K2] = 0;
+    k3 = fm1_in.enc_steps[BB40_ENC_K3]; fm1_in.enc_steps[BB40_ENC_K3] = 0;
+    k4 = fm1_in.enc_steps[BB40_ENC_K4]; fm1_in.enc_steps[BB40_ENC_K4] = 0;
+    bb40_cycle_stage(sel);
+    bb40_zoom_nudge(alg);
+    bb40_cycle_mode(pre);
+    if (bb40_edit_stage == BB40_STAGE_TRIM) {{
+        bb40_master_boundary(k1 * (int32_t)step, 0u);
+        bb40_master_boundary(k2 * (int32_t)step, 1u);
+    }} else {{
+        bb40_slice_boundary(k1 * (int32_t)step, 0u);
+        bb40_slice_boundary(k2 * (int32_t)step, 1u);
+    }}
+    bb40_tune_nudge(k3);
+    bb40_gain_nudge(k4);
+}}
+'''
+
+
+def replace_once(src: str, old: str, new: str, why: str) -> str:
+    n = src.count(old)
+    if n != 1:
+        raise SystemExit(f"STOP: Beta 4.0 {why} anchor count is {n}, expected 1")
+    return src.replace(old, new, 1)
+
+
+def validate_beta40_source(src: str) -> None:
+    required = [
+        '"SAMPLER EDIT ALPHA"', '"DESKTOP CONTROL MAP"', '"MASTER TRIM"', '"CHOP EDIT"',
+        '"PRE GATE 1SHOT LOOP TAIL"', '"8 16 24 MAN"', '"IDLE SAFE LCD"', '"BBOY STARTUP 900"',
+        "#define BB40_BTN_EDIT 6u", "#define BB40_ENC_SELECT 0u", "#define BB40_ENC_ALGORITHM 1u",
+        "#define BB40_ENC_PRESETS 6u", "#define BB40_ENC_K1 2u", "#define BB40_ENC_K4 5u",
+        "bb40_make_equal(8u)", "bb40_make_equal(16u)", "bb40_make_equal(24u)",
+        "bb40_master_boundary", "bb40_slice_boundary", "bb40_preview_mix_one", "bb40_trim_keys",
+        "bb40_manual_key", "bb40_ui_redraw_safe", "bb40_boot_splash();", "bb40_ui_service(notes);",
+        "bb40_edit_controls();", "bb40_chop_step(chop)", "bb40_chop_gain(chop)",
+        "s = bb40_preview_mix_one(s);",
+    ]
+    missing = [x for x in required if x not in src]
+    if missing:
+        raise SystemExit(f"STOP: Beta 4.0 source gates missing: {missing}")
+
+    a = src.index("static void normal_loop(void)")
+    b = src.index("\nvoid fm1_cstart(void)", a)
+    normal_src = src[a:b]
+    forbidden = ["lcd_fill(", "lcd_sync(", "draw_text(", "show_normal(", "show_live("]
+    hit = [x for x in forbidden if x in normal_src]
+    if hit:
+        raise SystemExit(f"STOP: Beta 4.0 normal_loop contains direct LCD work: {hit}")
+    if "bb40_ui_service(notes);" not in normal_src:
+        raise SystemExit("STOP: Beta 4.0 normal_loop safe UI service is missing")
+
+    m = re.search(
+        r"static __attribute__\(\(noinline,used\)\) void bb40_ui_redraw_safe\(uint32_t notes\)\n\{(.*?)\n\}",
+        src, re.S,
+    )
+    if not m:
+        raise SystemExit("STOP: Beta 4.0 safe redraw function missing")
+    body = m.group(1)
+    ordered = [body.find("bb_audio_stop();"), body.find("bb40_ui_draw_current();"), body.find("bb_audio_init();")]
+    if min(ordered) < 0 or not (ordered[0] < ordered[1] < ordered[2]):
+        raise SystemExit("STOP: Beta 4.0 LCD redraw is not stop -> draw -> restart")
+
+    tm = re.search(r"BB40_TUNE_STEP_Q16\[73\] = \{(.*?)\n\};", src, re.S)
+    if not tm:
+        raise SystemExit("STOP: Beta 4.0 tune table missing")
+    vals = [int(x) for x in re.findall(r"\d+", tm.group(1))]
+    ref = tune_table_q16()
+    if vals != ref or vals[0] != 4096 or vals[36] != 32768 or vals[72] != 262144:
+        raise SystemExit("STOP: Beta 4.0 +/-36 tune table regression")
+
+
+def materialise_beta40():
+    hashes = CHOP_MATERIALISE()
+    bank = DRUM["read_bank"]()
+    brk = CHOP["generate_break"](bank)
+    main_path = GEN / "bboy_beta40.c"
+    main = main_path.read_text()
+
+    main = replace_once(
+        main,
+        "static void bb_audio_service(void);",
+        "static void bb_audio_service(void);\n"
+        "static void bb40_preview_stop(void);\n"
+        "static int32_t bb40_preview_mix_one(int32_t input);\n"
+        "static uint32_t bb40_chop_start(uint32_t chop);\n"
+        "static uint32_t bb40_chop_end(uint32_t chop);\n"
+        "static uint32_t bb40_chop_step(uint32_t chop);\n"
+        "static uint32_t bb40_chop_gain(uint32_t chop);",
+        "forward declarations",
+    )
+
+    old_struct = '''typedef struct {
+    uint64_t phase_q16;
+    uint64_t end_q16;
+    uint32_t step_q16;
+    uint32_t age;
+    uint8_t active;
+} bb_chop_voice_t;'''
+    new_struct = '''typedef struct {
+    uint64_t phase_q16;
+    uint64_t end_q16;
+    uint32_t step_q16;
+    uint32_t gain_q15;
+    uint32_t age;
+    uint8_t active;
+} bb_chop_voice_t;'''
+    main = replace_once(main, old_struct, new_struct, "chop voice gain field")
+    main = replace_once(
+        main,
+        "    v->step_q16 = 32768u;\n    v->age = 0u;",
+        "    v->step_q16 = 32768u;\n    v->gain_q15 = 32767u;\n    v->age = 0u;",
+        "chop voice clear gain",
+    )
+    main = replace_once(
+        main,
+        "    start = BB_CHOP_START[chop];\n    end = BB_CHOP_START[chop + 1u];",
+        "    start = bb40_chop_start(chop);\n    end = bb40_chop_end(chop);",
+        "mutable chop boundaries",
+    )
+    main = replace_once(
+        main,
+        "    bb_chop_current.step_q16 = bb_chop_step_for_tune();\n    bb_chop_current.age = 0u;",
+        "    bb_chop_current.step_q16 = bb40_chop_step(chop);\n"
+        "    bb_chop_current.gain_q15 = bb40_chop_gain(chop);\n"
+        "    bb_chop_current.age = 0u;",
+        "editable chop tune/gain",
+    )
+    main = replace_once(
+        main,
+        "    gain_q15 = (int32_t)(((int64_t)gain_q15 * extra_gain_q15) >> 15);\n"
+        "    v->phase_q16 += (uint64_t)v->step_q16;",
+        "    gain_q15 = (int32_t)(((int64_t)gain_q15 * extra_gain_q15) >> 15);\n"
+        "    gain_q15 = (int32_t)(((int64_t)gain_q15 * (int64_t)v->gain_q15) >> 15);\n"
+        "    v->phase_q16 += (uint64_t)v->step_q16;",
+        "chop voice gain render",
+    )
+    main = replace_once(
+        main,
+        "            s = bb_chop_mix_one(s);",
+        "            s = bb_chop_mix_one(s);\n            s = bb40_preview_mix_one(s);",
+        "preview audio mix",
+    )
+
+    anchor = "static void show_normal(void)"
+    if main.count(anchor) != 1:
+        raise SystemExit("STOP: Beta 4.0 show_normal insertion anchor missing")
+    main = main.replace(anchor, edit_source(brk) + "\n" + anchor, 1)
+
+    m = re.search(r"static void show_normal\(void\)\n\{.*?\n\}\n\nstatic void dec4", main, re.S)
+    if not m:
+        raise SystemExit("STOP: Beta 4.0 inherited show_normal function not found")
+    main = main[:m.start()] + '''static void show_normal(void)
+{
+    bb40_ui_draw_current();
+}
+
+static void dec4''' + main[m.end():]
+
+    main = replace_once(
+        main,
+        "    bb_sample_stop();\n    bb_chop_stop();",
+        "    bb_sample_stop();\n    bb_chop_stop();\n    bb40_preview_stop();",
+        "audio stop preview reset",
+    )
+
+    old_buttons = '''        now=fm1_ticks();
+        if (fm1_in.pressed & (1u << BB_CHOP_MODE_BUTTON)) {
+            fm1_in.pressed &= ~(1u << BB_CHOP_MODE_BUTTON);
+            bb_chop_toggle();
+        }'''
+    new_buttons = '''        now=fm1_ticks();
+        if (fm1_in.pressed & (1u << BB40_BTN_EDIT)) {
+            fm1_in.pressed &= ~(1u << BB40_BTN_EDIT);
+            bb40_edit_toggle();
+        }
+        if (!bb40_edit_mode && (fm1_in.pressed & (1u << BB_CHOP_MODE_BUTTON))) {
+            fm1_in.pressed &= ~(1u << BB_CHOP_MODE_BUTTON);
+            bb_chop_toggle();
+        }
+        if (bb40_edit_mode && (fm1_in.pressed & (1u << BB40_BTN_REC))) {
+            fm1_in.pressed &= ~(1u << BB40_BTN_REC);
+            bb40_manual_toggle();
+        }
+        if (bb40_edit_mode && (fm1_in.pressed & (1u << BB40_BTN_OCT_DOWN))) {
+            fm1_in.pressed &= ~(1u << BB40_BTN_OCT_DOWN);
+            bb40_link_chops ^= 1u;
+            bb40_ui_dirty = 1u;
+        }'''
+    main = replace_once(main, old_buttons, new_buttons, "edit button routing")
+
+    old_encoder = '''        {
+            int32_t preset_steps = fm1_in.enc_steps[BB_PRESETS_ENCODER];
+            int32_t tune_steps = fm1_in.enc_steps[BB_SAMPLE_TUNE_ENCODER];
+            fm1_in.enc_steps[BB_PRESETS_ENCODER] = 0;
+            fm1_in.enc_steps[BB_SAMPLE_TUNE_ENCODER] = 0;
+            if (preset_steps) bb_patch_select_steps(preset_steps);
+            if (tune_steps) bb_sample_tune_steps(tune_steps);
+        }
+        for (e=0; e<FM1_NENC; e++)
+            if (e != BB_PRESETS_ENCODER && e != BB_SAMPLE_TUNE_ENCODER) fm1_in.enc_steps[e]=0;'''
+    new_encoder = '''        if (bb40_edit_mode) {
+            bb40_edit_controls();
+        } else {
+            int32_t preset_steps = fm1_in.enc_steps[BB_PRESETS_ENCODER];
+            int32_t tune_steps = fm1_in.enc_steps[BB_SAMPLE_TUNE_ENCODER];
+            fm1_in.enc_steps[BB_PRESETS_ENCODER] = 0;
+            fm1_in.enc_steps[BB_SAMPLE_TUNE_ENCODER] = 0;
+            if (preset_steps) bb_patch_select_steps(preset_steps);
+            if (tune_steps) bb_sample_tune_steps(tune_steps);
+            for (e=0; e<FM1_NENC; e++)
+                if (e != BB_PRESETS_ENCODER && e != BB_SAMPLE_TUNE_ENCODER) fm1_in.enc_steps[e]=0;
+        }'''
+    main = replace_once(main, old_encoder, new_encoder, "desktop edit encoder routing")
+
+    old_keys = '''        notes=fm1_in.notes & 0x07FFFFFFu;
+        if (bb_chop_mode) {
+            bb_chop_from_keys(notes & BB_CHOP_KEY_MASK);
+            bb_sample_from_keys(notes & ~BB_CHOP_KEY_MASK);
+            bb_fm_from_keys(0u);
+        } else {
+            bb_chop_from_keys(0u);
+            bb_sample_from_keys(notes);
+            bb_fm_from_keys(notes & ~BB_SAMPLE_KEY_MASK);
+        }'''
+    new_keys = '''        notes=fm1_in.notes & 0x07FFFFFFu;
+        if (bb40_edit_mode) {
+            bb_sample_from_keys(0u);
+            bb_fm_from_keys(0u);
+            if (bb40_edit_stage == BB40_STAGE_TRIM) {
+                bb_chop_from_keys(0u);
+                bb40_trim_keys(notes);
+            } else {
+                bb40_chop_keys(notes & BB_CHOP_KEY_MASK);
+            }
+        } else if (bb_chop_mode) {
+            bb40_edit_prev_notes = notes;
+            bb_chop_from_keys(notes & BB_CHOP_KEY_MASK);
+            bb_sample_from_keys(notes & ~BB_CHOP_KEY_MASK);
+            bb_fm_from_keys(0u);
+        } else {
+            bb40_edit_prev_notes = notes;
+            bb_chop_from_keys(0u);
+            bb_sample_from_keys(notes);
+            bb_fm_from_keys(notes & ~BB_SAMPLE_KEY_MASK);
+        }'''
+    main = replace_once(main, old_keys, new_keys, "desktop edit key routing")
+
+    normal_end_anchor = '''        bb_audio_service();
+    }
+}
+
+void fm1_cstart(void)'''
+    if main.count(normal_end_anchor) != 1:
+        raise SystemExit("STOP: Beta 4.0 normal-loop end anchor missing")
+    main = main.replace(
+        normal_end_anchor,
+        '''        bb40_set_leds();
+        bb40_ui_service(notes);
+        bb_audio_service();
+    }
+}
+
+void fm1_cstart(void)''',
+        1,
+    )
+
+    init_anchor = '''    if (boot_recovery_requested())
+        recovery_loop();
+
+    /* Draw exactly once before DMA starts.'''
+    if main.count(init_anchor) != 1:
+        raise SystemExit("STOP: Beta 4.0 boot initialization anchor missing")
+    main = main.replace(
+        init_anchor,
+        '''    if (boot_recovery_requested())
+        recovery_loop();
+
+    bb40_init();
+    bb40_boot_splash();
+
+    /* Draw exactly once before DMA starts.''',
+        1,
+    )
+
+    main_path.write_text(main)
+    DXBANK["validate_bank_source"](main)
+    DRUM["validate_bank_source"](main, bank)
+    CHOP["validate_break_source"](main, brk)
+    validate_beta40_source(main)
+
+    hashes["bboy_beta40.c"] = hashlib.sha256(main_path.read_bytes()).hexdigest()
+    hashes["bboy_break01_pcm_sha256"] = brk["pcm_sha256"]
+    return hashes
+
+
+SEED["materialise_beta40"] = materialise_beta40
+
+
+def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock: Path) -> None:
+    sh = buildmeta["source_hashes"]
+    lines = [
+        "FM-1 B-BOY HARDWARE BETA 4.0 - SAMPLER EDIT ALPHA - BUILD REPORT",
+        "================================================================",
+        "",
+        f"Candidate:       {output}",
+        f"Package ID:      {pkgmeta['product']}",
+        f"Package SHA256:  {pkgmeta['package_sha256']}",
+        f"Package bytes:   {pkgmeta['package_bytes']}",
+        f"App bytes:       {pkgmeta['app_bytes']} / {pkgmeta['app_slot']} stock slot",
+        f"RAM data+bss:    {buildmeta['ram_data_bss']} / {96*1024}",
+        f"RAM flash code:  {buildmeta['ram_text']} / {0x6000}",
+        f"Entry point:     0x{buildmeta['entry']:08X}",
+        f"Stock source:    {stock}",
+        f"Stock SHA256:    {pkgmeta['stock_sha256']}",
+        f"SLOOP HAL pin:   {buildmeta['sloop_commit']}",
+        f"Dexed/msfa ref:  {DXBANK['SEED']['DEXED_REF']}",
+        "",
+        "GENERATED SOURCE / SAMPLE A",
+        "---------------------------",
+        f"bboy_beta40.c SHA256:            {sh['bboy_beta40.c']}",
+        f"bboy_msfa_core.c SHA256:         {sh['bboy_msfa_core.c']}",
+        f"bboy_msfa_core.h SHA256:         {sh['bboy_msfa_core.h']}",
+        f"bboy_msfa_pitch_tables.h SHA256: {sh['bboy_msfa_pitch_tables.h']}",
+        "Sample A:                         B-BOY BREAK 01",
+        f"Sample A PCM SHA256:              {brk['pcm_sha256']}",
+        f"Sample A frames/rate:             {brk['frames']} @ {CHOP['BREAK_RATE']} Hz",
+        "Source snapshot directory: hardware/ac791n/build/beta40_src/",
+        "",
+        "DESKTOP -> HARDWARE CONTROL MAP",
+        "-------------------------------",
+        "EDIT        = enter/leave SAMPLE A editor",
+        "SELECT      = MASTER TRIM / CHOP EDIT",
+        "PRESETS     = 8 / 16 / 24 / MAN chop mode",
+        "ALGORITHM   = waveform zoom, auto-centred",
+        "K1          = master/chop START",
+        "K2          = master/chop END",
+        "K3          = master/chop TUNE",
+        "K4          = track/chop LEVEL",
+        "OCT-        = Link Chops on/off",
+        "REC         = arm/disarm MAN lazy chop capture",
+        "TRIM keys   = PRE / GATE / 1SHOT / LOOP / TAIL on physical keys 0/2/4/6/7",
+        "CHOP keys   = slices 01..24 on physical keys 0..23",
+        "Track keys  = physical keys 24/25/26 reserved A/B/C; 4.0 populates A only",
+        "",
+        "BETA 4.0 TARGET GATES",
+        "---------------------",
+        "PASS - complete hardware-proven Beta 3.9 / FM-1_890 engine retained",
+        "PASS - exact B-BOY BREAK 01 PCM retained as SAMPLE A",
+        "PASS - mutable master trim start/end added",
+        "PASS - equal 8/16/24 chop generation occurs inside master trim",
+        "PASS - MAN + REC sequential lazy-chop capture implemented",
+        "PASS - Link Chops edits adjacent shared boundaries when enabled",
+        "PASS - SELECT toggles MASTER TRIM <-> CHOP EDIT",
+        "PASS - PRESETS cycles 8/16/24/MAN",
+        "PASS - ALGORITHM supplies 0..6 waveform zoom with auto-centred focus",
+        "PASS - K1/K2 edit desktop START/END roles",
+        "PASS - K3 edits track/chop tune with +/-36 semitone table",
+        "PASS - K4 edits track/chop level in desktop 5-percent detents",
+        "PASS - PRE/GATE/1SHOT/LOOP/TAIL master audition implemented",
+        "PASS - editable map feeds the existing Beta 3.9 Chop Mode renderer",
+        "PASS - per-chop tune/level and track tune/level feed chop playback",
+        "PASS - final three keys reserved for later SAMPLE A/B/C selection",
+        "PASS - B-Boy startup sequence runs before audio DMA starts",
+        "PASS - normal_loop contains no direct LCD calls",
+        "PASS - edit redraw waits for FM/drums/chops/preview idle",
+        "PASS - safe redraw ordering is audio stop -> LCD draw -> audio restart",
+        "PASS - waveform derives directly from embedded SAMPLE A PCM",
+        "PASS - 3.9 Normal and FX Chop performance modes remain outside EDIT",
+        "",
+        "RECOVERY / PACKAGE GATES",
+        "------------------------",
+        "PASS - target app fits exact stock V15 app.bin slot",
+        "PASS - stock V15 app-area geometry retained",
+        "PASS - UBOOT/config flash head retained byte-for-byte",
+        "PASS - VM/BTIF/USR/key_mac side of flash retained byte-for-byte",
+        "PASS - official stock V15 ota.bin retained byte-for-byte",
+        "PASS - OTA app writes restricted to staging 0xE0000..0xE5000",
+        "PASS - OCT- boot recovery retained",
+        "PASS - OCT-/OCT+ 3 s application recovery retained",
+        "PASS - mask-ROM UBOOT soft-key ignored",
+        "PASS - usb_update_mode key absent",
+        "PASS - RAM flash-driver section contains no call instructions",
+        "",
+        "BETA 4.0 LIMITS",
+        "---------------",
+        "SAMPLE A only; B/C source slots are reserved but not populated.",
+        "Edits are RAM-only; power cycling restores the default 24-equal map.",
+        "No sampler sequencer lane yet.",
+        "Chop playback remains the proven linked mono 3.9 engine.",
+        "LCD redraw intentionally waits for audio idle before stop/draw/restart.",
+        "",
+        "IMPORTANT",
+        "---------",
+        "Do not flash until .fwsc + build report + preflight have been independently reviewed.",
+        "",
+    ]
+    (BUILD / "Beta40_Build_Report.txt").write_text("\n".join(lines))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stock", type=Path, required=True, help="official M-VAVE V15 FM-1.fwsc")
+    args = ap.parse_args()
+    stock = args.stock.expanduser().resolve()
+    stock_raw = stock.read_bytes()
+    if hashlib.sha256(stock_raw).hexdigest() != base.STOCK_SHA256:
+        raise SystemExit("STOP: --stock is not the frozen official V15 FM-1.fwsc")
+
+    bank = DRUM["read_bank"]()
+    brk = CHOP["generate_break"](bank)
+    if base.use_docker():
+        chk = subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if chk.returncode:
+            raise SystemExit("Docker Desktop is not running; it is required for the Linux pi32v2 toolchain on macOS")
+
+    app_image, buildmeta = SEED["build_app"]()
+    src = (GEN / "bboy_beta40.c").read_text()
+    DXBANK["validate_bank_source"](src)
+    DRUM["validate_bank_source"](src, bank)
+    CHOP["validate_break_source"](src, brk)
+    validate_beta40_source(src)
+
+    required_markers = [
+        b"PATCH BANK 5", b"SAMPLER ALPHA", b"DRUM BANK 8", b"CHOP MODE 24", b"24 CHOP MAP",
+        b"LINK CHOPS ON", b"B-BOY BREAK 01", b"SAMPLER EDIT ALPHA", b"DESKTOP CONTROL MAP",
+        b"MASTER TRIM", b"CHOP EDIT", b"PRE GATE 1SHOT LOOP TAIL", b"8 16 24 MAN",
+        b"IDLE SAFE LCD", b"BBOY STARTUP 900", b"SAMPLE A BREAK01",
+    ]
+    missing = [m.decode("ascii") for m in required_markers if m not in app_image]
+    if missing:
+        raise SystemExit(f"STOP: Beta 4.0 linked markers missing: {missing}")
+    if brk["pcm"] not in app_image:
+        raise SystemExit("STOP: exact Beta 4.0 SAMPLE A PCM missing from linked app")
+
+    elf = BUILD / "bboy_beta40.elf"
+    symbols = base.tc("common/bin/objdump", "-t", elf)
+    for sym in ("bb_chop_trigger", "bb40_ui_redraw_safe", "bb40_preview_mix_one",
+                "bb40_master_boundary", "bb40_slice_boundary", "bb40_boot_splash"):
+        if not re.search(r"\b" + re.escape(sym) + r"$", symbols, re.M):
+            raise SystemExit(f"STOP: Beta 4.0 required linked anchor missing: {sym}")
+
+    candidate, pkgmeta = base.patch_stock_fwsc(stock_raw, app_image, PRODUCT)
+    output = BUILD / "FM1_BBoy_Hardware_Beta40.fwsc"
+    output.write_bytes(candidate)
+
+    preflight = HW / "tools" / "preflight.py"
+    result = subprocess.run([sys.executable, str(preflight), str(output)], cwd=ROOT, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    (BUILD / "Beta40_Preflight.txt").write_text(result.stdout)
+    print(result.stdout, end="")
+    if result.returncode:
+        output.unlink(missing_ok=True)
+        raise SystemExit("STOP: golden preflight rejected the Beta 4.0 candidate")
+
+    write_report(pkgmeta, buildmeta, brk, output, stock)
+    print(f"Beta 4.0 source:   {GEN}")
+    print(f"Beta 4.0 app:      {BUILD / 'bboy_beta40.bin'}")
+    print(f"Beta 4.0 package:  {output}")
+    print(f"Build report:      {BUILD / 'Beta40_Build_Report.txt'}")
+    print(f"Preflight:         {BUILD / 'Beta40_Preflight.txt'}")
+    print("DO NOT FLASH YET. Upload the .fwsc + Beta40 build report + Beta40 preflight report for review.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

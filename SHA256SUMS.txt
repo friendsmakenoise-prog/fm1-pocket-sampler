@@ -1,0 +1,3 @@
+92bb766c8084d7aa296cbec76c08216909ab8fdf6aa99cf271f45d04a39457c0  BETA40_OVERLAY.txt
+fd6303930144ccbace5cfc59a08e30a4fb24a8e43f41f6fd533b65382bd9ce32  hardware/ac791n/tools/build_beta40.py
+86277c45c0d3a9276d2c6dee05b6e7078bdf774205c1fab355a079b8ce68950d  scripts/build-hardware-beta40-macos.sh

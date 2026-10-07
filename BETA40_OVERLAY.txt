@@ -1,0 +1,80 @@
+FM-1 B-Boy Edition — Hardware Beta 4.0 Sampler Edit Alpha
+==========================================================
+
+Beta 4.0 deliberately builds on the hardware-proven Beta 3.9 / FM-1_890
+checkpoint. This is the first direct port of the desktop sampler EDIT workflow.
+
+UPDATER IDENTITY
+----------------
+FM-1_900
+
+WHAT 4.0 ADDS
+-------------
+* Creative M-VAVE FM-1 B-Boy Edition startup sequence before audio DMA starts.
+* SAMPLE A editor with an on-device waveform derived from B-BOY BREAK 01.
+* Desktop-style MASTER TRIM and CHOP EDIT stages.
+* Editable master start/end, master tune and track level.
+* Equal 8 / 16 / 24 chop modes plus sequential MAN lazy chopping.
+* Editable per-chop start/end, tune and level.
+* LINK CHOPS editing.
+* Desktop MASTER TRIM audition keys: PRE / GATE / 1SHOT / LOOP / TAIL.
+* Edited chop map immediately feeds the proven Beta 3.9 Chop Mode renderer.
+* Final three physical keys are reserved for future SAMPLE A / B / C selection.
+
+DESKTOP-COMPATIBLE CONTROL MAP
+------------------------------
+EDIT        enter / leave SAMPLE A editor
+SELECT      MASTER TRIM <-> CHOP EDIT
+PRESETS     8 / 16 / 24 / MAN chop mode
+ALGORITHM   waveform zoom, auto-centred
+K1          START
+K2          END
+K3          TUNE
+K4          LEVEL
+OCT-        Link Chops on / off
+REC         Manual lazy-chop arm / disarm
+
+MASTER TRIM keybed:
+  physical keys 0 / 2 / 4 / 6 / 7 = PRE / GATE / 1SHOT / LOOP / TAIL
+
+CHOP EDIT keybed:
+  physical keys 0..23 = slices 01..24
+
+Manual chop:
+  PRESETS -> MAN
+  REC -> arm
+  S01 starts playback from MASTER START
+  S02..S24, in order, drop successive shared boundaries
+
+LCD / AUDIO SAFETY
+------------------
+The startup animation runs before audio DMA begins.
+
+Normal audio performs no direct LCD drawing. An edit-screen redraw is deferred
+until FM, drum, chop and preview voices are idle, then performs the conservative
+sequence:
+
+  audio stop -> LCD draw -> audio restart
+
+This keeps the hardware-proven 3.9 renderer isolated from LCD traffic while we
+begin real on-device editing.
+
+4.0 LIMITS
+----------
+* SAMPLE A only. B/C are reserved, not populated yet.
+* Edits live in RAM only and reset after a power cycle.
+* No sampler sequencer lane yet.
+* Chop playback remains the hardware-proven linked mono 3.9 engine.
+
+BUILD
+-----
+cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+./scripts/build-hardware-beta40-macos.sh
+
+Then upload for independent inspection:
+
+hardware/ac791n/build/FM1_BBoy_Hardware_Beta40.fwsc
+hardware/ac791n/build/Beta40_Build_Report.txt
+hardware/ac791n/build/Beta40_Preflight.txt
+
+DO NOT FLASH until all three have been independently reviewed.
