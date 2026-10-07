@@ -1,0 +1,20 @@
+FM-1 B-Boy Edition v0.9.3 — Hardware Beta 2 overlay
+====================================================
+
+Overlay this folder onto the repository root:
+  /Users/frien/Documents/GitHub/fm1-pocket-sampler
+
+It intentionally contains only Beta 2 source/docs/build-script changes.
+It does NOT contain or overwrite:
+  hardware/ac791n/.deps/
+  hardware/ac791n/build/
+  hardware/ac791n/reference/FM-1.fwsc
+
+Build (do not flash before review):
+  cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+  ./scripts/build-hardware-beta2-macos.sh
+
+Upload for review:
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta2.fwsc
+  hardware/ac791n/build/Beta2_Build_Report.txt
+  hardware/ac791n/build/Beta2_Preflight.txt
