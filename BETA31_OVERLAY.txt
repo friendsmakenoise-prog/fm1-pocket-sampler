@@ -1,0 +1,17 @@
+FM-1 B-Boy Hardware Beta 3.1 — msfa LCD Drain Guard
+
+Purpose
+- Keep the Beta 3 msfa/DX7 voice path unchanged.
+- Fix the hardware-observed note-release pop that coincides with the live LCD redraw.
+
+Change
+- When the final msfa carrier envelope becomes inactive, defer pending live LCD work
+  until TWO additional ALNK0 half-buffers have been serviced.
+- This replaces both ping-pong halves with silence before lcd_sync() is allowed to block.
+- No msfa operator, phase, envelope, patch, MASTER, recovery or OTA math is changed.
+
+Package identity: FM-1_831
+Build command: ./scripts/build-hardware-beta31-macos.sh
+
+Do not flash a generated candidate until its .fwsc, Beta31_Build_Report.txt and
+Beta31_Preflight.txt have been reviewed.
