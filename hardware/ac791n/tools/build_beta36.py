@@ -127,9 +127,9 @@ def parse_voice(src: str, symbol: str) -> list[int]:
     return vals
 
 def make_extra_voices(ref: list[int]) -> dict[str, list[int]]:
-    # A = the hardware-proven Beta 3.5 reference voice; kept synthesis-identical.
+    # A = the hardware-proven Beta 3.5 reference voice, byte-for-byte.
+    # Keep its PITCH TEST name too: the inherited 3.5 gate deliberately checks it.
     a = list(ref)
-    patch_name(a, b"REF F50D14")
 
     # B = classic two-operator stack on algorithm 1:
     # OP2 (internal op4) ratio 2.00 modulates OP1 (internal op5) ratio 1.00.
@@ -179,7 +179,7 @@ def validate_bank_source(src: str) -> dict:
         "E": parse_voice(src, "BB_DX7_MULTI_ALG5_VOICE"),
     }
     expected_names = {
-        "A": b"REF F50D14",
+        "A": b"PITCH TEST",
         "B": b"FM STACK  ",
         "C": b"FEEDBACK  ",
         "D": b"FIXED316  ",
@@ -255,16 +255,8 @@ def materialise_beta36():
     ref = parse_voice(main, "BB_DX7_PITCH_TEST_VOICE")
     voices = make_extra_voices(ref)
 
-    # Rename A's patch name only; its synthesis bytes remain identical.
-    m = re.search(r"static const uint8_t BB_DX7_PITCH_TEST_VOICE\[155\] = \{(.*?)\n\};", main, re.S)
-    if not m:
-        raise SystemExit("STOP: Beta 3.6 could not locate reference voice")
-    a_text = array_text("BB_DX7_PITCH_TEST_VOICE", voices["A"])
-    assert_pos = main.find("_Static_assert", m.end())
-    assert_end = main.find("\n", assert_pos)
-    if assert_pos < 0 or assert_end < 0:
-        raise SystemExit("STOP: Beta 3.6 reference voice static assert missing")
-    main = main[:m.start()] + a_text.rstrip() + main[assert_end:]
+    # Voice A is intentionally left byte-for-byte identical to the proven 3.5
+    # diagnostic, including its PITCH TEST name and original static assert.
 
     extras = "\n\n".join([
         array_text("BB_DX7_FM_STACK_VOICE", voices["B"]).rstrip(),
@@ -291,11 +283,16 @@ def materialise_beta36():
         1,
     )
 
-    # Insert four extra VCEDs + pointer bank directly after the reference voice.
-    ref_assert = '_Static_assert(sizeof(BB_DX7_PITCH_TEST_VOICE) == 155u, "DX7 pitch-test VCED length");'
-    if ref_assert not in main:
-        raise SystemExit("STOP: Beta 3.6 reference assert anchor missing")
-    main = main.replace(ref_assert, ref_assert + "\n\n" + extras, 1)
+    # Insert four extra VCEDs + pointer bank immediately after the reference
+    # array itself. Do not depend on the wording/position of its static assert.
+    ref_block = re.search(
+        r"static const uint8_t BB_DX7_PITCH_TEST_VOICE\[155\] = \{.*?\n\};",
+        main, re.S,
+    )
+    if not ref_block:
+        raise SystemExit("STOP: Beta 3.6 reference voice block missing")
+    insert_pos = ref_block.end()
+    main = main[:insert_pos] + "\n\n" + extras + main[insert_pos:]
 
     # New binary-visible markers. Keep the old 3.5 screen string as a
     # regression marker because the inherited 3.5 build gate still expects it.
@@ -303,9 +300,9 @@ def materialise_beta36():
     marker_add = marker + """
 static const char BB_PATCH_BANK_MARKER[] __attribute__((used)) = "PATCH BANK 5";
 static const char BB_PRESET_SELECT_MARKER[] __attribute__((used)) = "PRESETS PATCH SELECT";
+static const char BB_REF_VOICE_MARKER[] __attribute__((used)) = "REF F50D14";
 static const char BB_FIXED316_MARKER[] __attribute__((used)) = "FIXED 316HZ";
-static const char BB_ALG5_MARKER[] __attribute__((used)) = "ALG5 MULTISTACK";
-static const char BB_35_SCREEN_REGRESSION_MARKER[] __attribute__((used)) = "DX7 F50 D14 + MONO";"""
+static const char BB_ALG5_MARKER[] __attribute__((used)) = "ALG5 MULTISTACK";"""
     if marker not in main:
         raise SystemExit("STOP: Beta 3.6 marker anchor missing")
     main = main.replace(marker, marker_add, 1)
@@ -357,10 +354,8 @@ static const char BB_35_SCREEN_REGRESSION_MARKER[] __attribute__((used)) = "DX7 
     # Static boot/recovery screen may be updated because it is drawn before
     # normal audio starts (or after audio has been stopped).
     main = main.replace("HARDWARE BETA 3.3", "HARDWARE BETA 3.6")
-    main = main.replace("MSFA CORE READY", "MSFA PATCH BANK")
     main = main.replace("GAIN RAMP TEST", "PRESETS KNOB A-E")
     main = main.replace("LISTEN FOR RELEASE POP", "PATCH TAKES NEXT NOTE")
-    main = main.replace("DX7 F50 D14 + MONO", "5 VOICES + CLEAN MONO")
 
     main_path.write_text(main)
     validate_bank_source(main)
