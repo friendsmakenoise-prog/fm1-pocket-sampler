@@ -1,6 +1,6 @@
 # FM-1 B-Boy Edition
 
-> **Hardware status (v0.9.1):** AC791N Hardware Beta 0.1 is the current first-flash candidate. It adds application-level USB/M-UPGRADE recovery before the musical engine is ported. The earlier Beta 0 candidate is retired and must not be flashed. See `hardware/ac791n/README.md`.
+> **Hardware status (v0.9.4):** Beta 2.1 is now physically proven: the six-op voice is clean, the release click is fixed and one voice renders at about 366 us peak against a ~5805 us half-buffer deadline. Beta 2.2 (`FM-1_822`) expands that exact proof engine to four voices so we can measure real polyphonic scaling before moving to the msfa/DX7 core. See `hardware/ac791n/README.md`.
 
 
 Experimental desktop-first sampler/groovebox firmware project targeting the M-VAVE FM-1.
@@ -25,13 +25,17 @@ The Akai MPC-style chop workflow is a reference point, but the interface is bein
 
 > **Development flag — v0.3.0:** the Sequencer Foundation build is our first **Playable Groovebox Checkpoint**. Its A/B/C sequencing workflow is considered a protected baseline: future changes should preserve its speed and immediacy unless there is a clear usability win.
 
-## Current milestone: v0.9.0 — Hardware Beta 0
+## Current milestone: v0.9.4 — Hardware Beta 2.2: Four-Voice Polyphony Proof
 
-v0.9.0 freezes the completed v0.8 desktop groovebox workflow and adds the **first native AC791N hardware target**. Hardware Beta 0 is intentionally tiny: it boots at the stock application entry point, initializes the watchdog/LCD/control matrix, shows live key/button/encoder activity, and provides physical routes back to the untouched stock JieLi UBOOT. It performs no sample/project/preset flash writes and does not yet run the B-Boy audio engine.
+Beta 2.1 passed on the real AC791N: native six-op FM is stable, note release is clean after the LCD/audio guard, rapid retriggering produces no stuck notes and one active voice peaks around 366 us. Beta 2.2 keeps that exact audio/recovery baseline and expands the temporary fixed-patch engine to four independent voices.
 
-The first hardware package is built **from the user's official M-VAVE V15 `FM-1.fwsc`**. It retains the stock V15 app slot and full 344 KiB VM reservation; stock UBOOT/config, VM/BTIF/USR/key_mac regions, official `ota.bin`, and every non-`flash.bin` outer payload are retained. See `hardware/ac791n/README.md`.
+Voice allocation is deterministic: free voice first, then an already-releasing voice, then the oldest active voice. `VPEK` records the phrase's peak active-voice count and `FMUS` resets at a clean phrase start so one-, two-, three- and four-note chords can be measured directly on the hardware. Live LCD redraw remains deferred until every voice envelope is OFF, preserving the Beta 2.1 de-click fix.
 
-The desktop functionality below is still the completed v0.8.0 feature set and `.fm1p` project format; v0.9.0 does not change its musical behaviour.
+This is deliberately a scaling checkpoint, not yet the exact msfa/DX7 patch engine. The 32 DX7 algorithms, feedback, pitch EG/LFO, VCED/VMEM/SysEx and final 12-voice target remain staged after this test.
+
+The hardware package is still built **from the user's official M-VAVE V15 `FM-1.fwsc`**. It retains the stock V15 app slot and full 344 KiB VM reservation; stock UBOOT/config, VM/BTIF/USR/key_mac regions, official `ota.bin`, and every non-`flash.bin` outer payload are retained. See `hardware/ac791n/README.md`.
+
+The desktop functionality below remains the completed v0.8.0 feature set and `.fm1p` project format; v0.9.4 changes only the staged hardware target.
 
 ### v0.8.0 desktop feature freeze — Phrase Recording + Project Persistence
 

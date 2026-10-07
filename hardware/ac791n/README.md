@@ -2,21 +2,27 @@
 
 The desktop/core project remains the feature-complete prototype. This directory contains the deliberately staged native AC791N/WL82 hardware bring-up.
 
-## Current target: Hardware Beta 2.1 — Release De-click
+## Current target: Hardware Beta 2.2 — Four-Voice Polyphony Proof
 
-Beta 2 (`FM-1_820`) has now passed its main real-hardware objective: the FM-1 produced a native B-Boy six-operator voice and showed substantial render-time headroom. Release testing exposed an immediate pitch-dependent double click.
+Beta 2.1 (`FM-1_821`) is now hardware-proven. The six-op voice is clean, the note-off click is gone with the LCD/audio guard, rapid key stress produces no stuck notes, recovery remains intact and one active voice peaks around 366 us against an approximately 5805 us half-buffer deadline.
 
-Review of the actual Beta 2 source showed that note-off does **not** reset operator phase or envelope level; it only changes active operators to `BB_EG_RELEASE`. The diagnostic UI, however, immediately performs LCD work on the same key-state transition. Because this milestone still services audio in the foreground and the SLOOP LCD path contains blocking `lcd_sync()` waits, Beta 2.1 treats that display traffic as the primary bug candidate.
+Beta 2.2 (`FM-1_822`) keeps that exact fixed-patch FM/audio/recovery path and expands only the temporary voice allocator/render loop to **four simultaneous six-operator voices**. Allocation uses a free voice first, then a releasing voice, then deterministically steals the oldest active voice.
 
-Beta 2.1 (`FM-1_821`) leaves the six-op render unchanged and defers live LCD redraw until all operator envelopes are OFF. A pending redraw is flushed after the release tail completes. Recovery, MASTER, key mapping and FMUS timing remain in place.
+Because the display is still foreground/polled, live LCD traffic remains blocked while any voice envelope is active. Instead, after the release tails finish the screen reports:
+
+- `LAST` — last triggered MIDI note;
+- `VPEK` — peak active voice count for the completed phrase;
+- `FMUS` — peak render time for that phrase, reset when a clean new phrase starts.
+
+This gives a direct 1/2/3/4-voice hardware scaling curve without reintroducing the display-induced click.
 
 Build with:
 
 ```bash
-./scripts/build-hardware-beta21-macos.sh
+./scripts/build-hardware-beta22-macos.sh
 ```
 
-The generated review set is `FM1_BBoy_Hardware_Beta21.fwsc`, `Beta21_Build_Report.txt`, and `Beta21_Preflight.txt`.
+The generated review set is `FM1_BBoy_Hardware_Beta22.fwsc`, `Beta22_Build_Report.txt`, and `Beta22_Preflight.txt`.
 
 ## Previous target: Hardware Beta 2 — First Native 6-Op FM Voice
 

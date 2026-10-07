@@ -1,0 +1,39 @@
+FM-1 B-Boy Edition — v0.9.4 / Hardware Beta 2.2 overlay
+========================================================
+
+Purpose
+-------
+Four-voice polyphony proof built directly on the hardware-proven Beta 2.1
+release-declick/audio/recovery baseline.
+
+Overlay this ZIP onto the existing repository root, replacing files when asked.
+It intentionally does NOT contain or alter local hardware state:
+
+  hardware/ac791n/.deps/
+  hardware/ac791n/build/
+  hardware/ac791n/reference/FM-1.fwsc
+
+Build
+-----
+
+  cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+  ./scripts/build-hardware-beta22-macos.sh
+
+Expected review files
+---------------------
+
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta22.fwsc
+  hardware/ac791n/build/Beta22_Build_Report.txt
+  hardware/ac791n/build/Beta22_Preflight.txt
+
+Do not flash the generated candidate until those three files have been reviewed.
+
+Hardware test model after review
+--------------------------------
+
+VPEK = peak active voices in the completed phrase.
+FMUS = peak microseconds for one 256-frame audio half in that phrase.
+
+Wait for each release tail / LCD update between timing tests, then test clean
+1-, 2-, 3- and 4-note phrases. A fifth simultaneous key is the later voice-steal
+stress test.
