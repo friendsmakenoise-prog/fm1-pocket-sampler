@@ -323,7 +323,7 @@ static void bb_core_render(int32_t output[BB_MSFA_N], bb_msfa_op_t p[6], uint8_t
     }
 }
 
-uint8_t bb_msfa_algorithm_is_carrier(uint8_t algorithm, uint8_t op)
+__attribute__((noinline)) uint8_t bb_msfa_algorithm_is_carrier(uint8_t algorithm, uint8_t op)
 {
     if (algorithm >= 32u || op >= 6u) return 0;
     return (uint8_t)((BB_ALGORITHMS[algorithm][op] & BB_OUT_BUS_ADD) != 0);
