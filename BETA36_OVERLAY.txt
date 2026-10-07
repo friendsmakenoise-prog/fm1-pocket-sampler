@@ -1,0 +1,45 @@
+FM-1 B-Boy Edition — Hardware Beta 3.6 Five-Voice Patch Bank
+
+Overlay this archive onto the repository root.
+
+Beta 3.6 builds directly on the hardware-proven Beta 3.5 / FM-1_850 path.
+It retains:
+- exact pinned-Dexed FINE/DETUNE pitch math;
+- signed release-ramp fix;
+- 64-sample clean mono handoff;
+- static-LCD isolation while audio is running;
+- stock V15 recovery/package protections.
+
+New in 3.6:
+A — REF F50D14
+    The proven Beta 3.5 single-carrier FINE 50 / DETUNE 14 reference.
+
+B — FM STACK
+    DX algorithm 1, OP2 ratio 2.00 modulating OP1 ratio 1.00.
+
+C — FEEDBACK
+    DX algorithm 32, isolated carrier/feedback operator, feedback 7.
+
+D — FIXED316
+    DX algorithm 32, isolated fixed-frequency carrier at about 316.228 Hz.
+    Every physical key should produce essentially the same pitch.
+
+E — MULTI ALG5
+    DX algorithm 5, three independent modulator/carrier stacks.
+
+Control:
+- Physical PRESETS encoder is the selector.
+- Boot starts at A.
+- One clockwise detent: A -> B -> C -> D -> E -> A.
+- Counter-clockwise moves the other way.
+- Patch changes take effect on the NEXT note only.
+- LCD remains static during normal audio; the boot page only tells you the bank exists.
+
+Updater identity: FM-1_860
+
+Build:
+  cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+  ./scripts/build-hardware-beta36-macos.sh
+
+Do not flash the generated firmware until the .fwsc, build report and preflight
+report have been independently reviewed.
