@@ -1,0 +1,33 @@
+FM-1 B-Boy Edition — Hardware Beta 3.7 Sampler Alpha
+
+Overlay this archive onto the repository root.
+
+Beta 3.7 freezes the hardware-proven Beta 3.6 / FM-1_860 synth baseline and
+adds the first real sample-playback path.
+
+Sample:
+  assets/drums/prototype/01_KICK_TIGHT.wav
+  Frozen Git blob: a3075452994759031e89100f7f7756e4537ed5e5
+  Expected format: 44.1 kHz / mono / signed PCM16
+
+Mapping:
+- Highest physical note key, G5 (key index 26): KICK_TIGHT one-shot.
+- Remaining 26 note keys: selected A..E DX patch.
+- PRESETS still selects A..E.
+- Hold a synth note and hit G5 to test simultaneous sample+synth mixing.
+- MASTER scales both.
+
+Click protection:
+- 32-sample start/end edge fades.
+- 64-sample pending retrigger fade.
+
+Not yet included: pitch interpolation, trim, chops, sample upload, recording,
+looping, layers or sampler UI.
+
+Updater identity: FM-1_870
+
+Build:
+  cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+  ./scripts/build-hardware-beta37-macos.sh
+
+DO NOT FLASH until the generated .fwsc, build report and preflight have been reviewed.
