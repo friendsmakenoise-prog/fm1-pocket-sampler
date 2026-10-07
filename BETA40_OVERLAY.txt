@@ -78,3 +78,34 @@ hardware/ac791n/build/Beta40_Build_Report.txt
 hardware/ac791n/build/Beta40_Preflight.txt
 
 DO NOT FLASH until all three have been independently reviewed.
+
+B-BOY SPLASH VISUAL REVISION
+----------------------------
+This overlay is functionally identical to the fixed Beta 4.0 sampler build.
+Only bb40_boot_splash() changed:
+
+- removed the 4x4 MPC/pad-grid graphic;
+- removed the "16 LEVELS" motif;
+- enlarged and centred the layered B-BOY graffiti treatment;
+- retained small M-VAVE FM-1 identification and restrained spray accents.
+
+No sampler, synth, audio, recovery, edit-state, control-map or LCD safety logic
+was changed.
+
+COOPERATIVE LCD CLICK FIX
+-------------------------
+Hardware testing of the first FM-1_900 candidate showed a heavy click correlated
+with each edit-screen redraw. Cause: the conservative redraw path stopped and
+reinitialized ALNK audio DMA on every visual refresh.
+
+This revision does NOT stop/restart the audio link for UI redraw.
+
+Instead:
+- redraw still waits until current voices are idle;
+- full-screen and waveform background fills are split into one-row LCD DMA jobs;
+- waveform columns/markers remain narrow DMA jobs;
+- bb_audio_service() runs between LCD transfers;
+- the audio link stays continuously active across the visual update.
+
+This revision also includes the approved cleaner B-BOY startup artwork with the
+4x4 pad/MPC motif removed.

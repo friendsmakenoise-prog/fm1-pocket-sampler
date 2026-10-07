@@ -23,7 +23,8 @@ LCD safety:
   * startup animation runs before audio DMA starts;
   * normal audio does not draw LCD directly;
   * edit redraw waits until every voice is idle;
-  * redraw explicitly performs audio stop -> LCD draw -> audio restart.
+  * audio DMA stays running during redraw;
+  * large LCD fills are split into tiny row transfers with audio service calls between them.
 '''
 from __future__ import annotations
 
@@ -143,6 +144,7 @@ static const char BB40_CHOP_EDIT_MARKER[] __attribute__((used)) = "CHOP EDIT";
 static const char BB40_AUDITION_MARKER[] __attribute__((used)) = "PRE GATE 1SHOT LOOP TAIL";
 static const char BB40_MODES_MARKER[] __attribute__((used)) = "8 16 24 MAN";
 static const char BB40_SAFE_LCD_MARKER[] __attribute__((used)) = "IDLE SAFE LCD";
+static const char BB40_COOP_LCD_MARKER[] __attribute__((used)) = "COOPERATIVE LCD DMA";
 static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 900";
 static const char BB40_TRACKA_MARKER[] __attribute__((used)) = "SAMPLE A BREAK01";
 static const char BB40_MSFA_BASELINE_MARKER[] __attribute__((used)) = "MSFA CORE READY";
@@ -637,13 +639,23 @@ static void bb40_signed2(char out[5], int32_t v)
     out[3] = 0;
 }}
 
+static void bb40_coop_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
+{{
+    uint32_t row;
+    for (row = 0u; row < h; row++) {{
+        lcd_fill(x, y + row, w, 1u, c);
+        bb_audio_service();
+    }}
+}}
+
 static void bb40_waveform(void)
 {{
     uint32_t x, a, b, span, centre = BB40_WAVE_TOP + BB40_WAVE_H / 2u;
     bb40_view_range(&a, &b);
     span = b - a;
-    lcd_fill(BB40_VIEW_X, BB40_WAVE_TOP, BB40_VIEW_W, BB40_WAVE_H, BB_BLACK);
+    bb40_coop_fill(BB40_VIEW_X, BB40_WAVE_TOP, BB40_VIEW_W, BB40_WAVE_H, BB_BLACK);
     lcd_fill(BB40_VIEW_X, centre, BB40_VIEW_W, 1, BB_DIM);
+    bb_audio_service();
     for (x = 0u; x < BB40_VIEW_W; x++) {{
         uint32_t s = a + (span * x) / BB40_VIEW_W;
         uint32_t e = a + (span * (x + 1u)) / BB40_VIEW_W;
@@ -657,10 +669,13 @@ static void bb40_waveform(void)
         }}
         h = (peak * (BB40_WAVE_H / 2u - 2u)) / 32768u;
         if (h) lcd_fill(BB40_VIEW_X + x, centre - h, 1u, h * 2u + 1u, BB_GREEN);
+        bb_audio_service();
     }}
     if (bb40_master_start >= a && bb40_master_start < b) {{
         uint32_t px = BB40_VIEW_X + ((bb40_master_start - a) * BB40_VIEW_W) / span;
         lcd_fill(px, BB40_WAVE_TOP, 2u, BB40_WAVE_H, BB40_ORANGE);
+        bb_audio_service();
+        bb_audio_service();
     }}
     if (bb40_master_end > a && bb40_master_end <= b) {{
         uint32_t px = BB40_VIEW_X + ((bb40_master_end - a) * BB40_VIEW_W) / span;
@@ -676,14 +691,16 @@ static void bb40_waveform(void)
             uint16_t c = i == bb40_selected_slice ? BB_YELLOW : BB_CYAN;
             lcd_fill(px, BB40_WAVE_TOP + 4u, i == bb40_selected_slice ? 2u : 1u,
                      BB40_WAVE_H - 8u, c);
+            bb_audio_service();
         }}
     }}
 }}
 
 static void bb40_draw_performance(void)
 {{
-    lcd_fill(0,0,240,240,BB_BLACK);
+    bb40_coop_fill(0,0,240,240,BB_BLACK);
     lcd_fill(0,0,240,5,BB40_ORANGE);
+    bb_audio_service();
     draw_text(18,16,"FM-1 B-BOY EDITION",BB_WHITE,2);
     draw_text(48,46,"SAMPLER CORE",BB_CYAN,1);
     draw_text(36,70,"BETA 4.0 FM-1_900",BB_YELLOW,1);
@@ -693,15 +710,18 @@ static void bb40_draw_performance(void)
     draw_text(24,168,"K1  PERFORMANCE TUNE",BB_WHITE,1);
     draw_text(18,204,"HOLD OCT- OCT+  USB RESCUE",BB_DIM,1);
     lcd_fill(0,235,240,5,BB40_ORANGE);
+    bb_audio_service();
     lcd_sync();
+    bb_audio_service();
 }}
 
 static void bb40_draw_edit(void)
 {{
     char n1[4], t[5], lv[4];
     uint32_t gainpc;
-    lcd_fill(0,0,240,240,BB_BLACK);
+    bb40_coop_fill(0,0,240,240,BB_BLACK);
     lcd_fill(0,0,240,5,BB40_ORANGE);
+    bb_audio_service();
     if (bb40_edit_stage == BB40_STAGE_TRIM) draw_text(8,10,"SAMPLE A  MASTER TRIM",BB_WHITE,1);
     else draw_text(8,10,"SAMPLE A  CHOP EDIT",BB_WHITE,1);
     if (bb40_chop_mode == BB40_MODE_8) draw_text(202,10,"8",BB_YELLOW,1);
@@ -741,7 +761,9 @@ static void bb40_draw_edit(void)
         draw_text(92,218,t,BB_CYAN,1);
         draw_text(132,218,lv,BB_CYAN,1);
     }}
+    bb_audio_service();
     lcd_sync();
+    bb_audio_service();
 }}
 
 static void bb40_ui_draw_current(void)
@@ -762,9 +784,10 @@ static int bb40_audio_idle(void)
 
 static __attribute__((noinline,used)) void bb40_ui_redraw_safe(uint32_t notes)
 {{
-    bb_audio_stop();
+    /* Keep ALNK audio DMA alive.  Every potentially long LCD operation is
+       cooperatively chunked and bb_audio_service() runs between transfers. */
     bb40_ui_draw_current();
-    bb_audio_init();
+    bb_audio_service();
     bb_prev_notes = notes;
     bb_sample_prev_notes = notes;
     bb_chop_prev_notes = notes & BB_CHOP_KEY_MASK;
@@ -780,42 +803,49 @@ static void bb40_ui_service(uint32_t notes)
 
 static __attribute__((noinline,used)) void bb40_boot_splash(void)
 {{
-    uint32_t i;
     lcd_fill(0,0,240,240,BB_BLACK);
     lcd_fill(0,0,240,6,BB40_ORANGE);
     lcd_fill(0,234,240,6,BB40_ORANGE);
-    draw_text(63,40,"M-VAVE",BB_WHITE,2);
-    draw_text(72,72,"FM-1",BB_CYAN,3);
-    draw_text(65,114,"SAMPLING SYSTEM",BB_DIM,1);
+
+    /* Understated machine ID: the artwork gets the centre of the screen. */
+    draw_text(54,22,"M-VAVE FM-1",BB_WHITE,2);
+    draw_text(78,47,"SAMPLER",BB_DIM,1);
     lcd_sync();
     fm1_wdt_feed();
-    fm1_delay_ms(260);
+    fm1_delay_ms(220);
 
-    for (i = 0u; i < 16u; i++) {{
-        uint32_t x = 40u + (i & 3u) * 34u;
-        uint32_t y = 145u + (i >> 2) * 18u;
-        uint16_t c = (i == 0u || i == 5u || i == 10u || i == 15u) ? BB40_ORANGE : BB_DIM;
-        lcd_fill(x,y,24,12,c);
-    }}
-    draw_text(74,126,"16 LEVELS",BB_YELLOW,1);
+    /* Graffiti reveal: oversized offset layers, like fresh paint registering. */
+    draw_text(51,87,"B-BOY",BB40_PURPLE,5);
     lcd_sync();
     fm1_wdt_feed();
-    fm1_delay_ms(260);
+    fm1_delay_ms(120);
 
-    draw_text(27,82,"B-BOY",BB40_PURPLE,4);
-    draw_text(24,79,"B-BOY",BB40_PINK,4);
-    draw_text(20,76,"B-BOY",BB_YELLOW,4);
-    draw_text(78,116,"EDITION",BB_WHITE,1);
-    lcd_fill(14,70,5,5,BB40_ORANGE);
-    lcd_fill(9,62,3,3,BB40_ORANGE);
-    lcd_fill(188,104,4,4,BB40_ORANGE);
-    lcd_fill(198,111,2,2,BB40_ORANGE);
+    draw_text(47,83,"B-BOY",BB40_PINK,5);
+    lcd_fill(35,76,4,4,BB40_ORANGE);
+    lcd_fill(29,70,2,2,BB40_ORANGE);
+    lcd_fill(202,120,3,3,BB40_ORANGE);
     lcd_sync();
     fm1_wdt_feed();
-    fm1_delay_ms(420);
+    fm1_delay_ms(120);
 
-    lcd_fill(52,205,136,16,BB_BLACK);
-    draw_text(66,207,"BREAKS READY",BB_GREEN,1);
+    draw_text(43,79,"B-BOY",BB_YELLOW,5);
+    draw_text(78,132,"EDITION",BB_WHITE,2);
+
+    /* Loose spray flecks keep the 80s/90s hand-painted feel without a pad graphic. */
+    lcd_fill(25,92,5,5,BB40_ORANGE);
+    lcd_fill(18,83,3,3,BB40_ORANGE);
+    lcd_fill(31,68,2,2,BB40_ORANGE);
+    lcd_fill(205,91,4,4,BB40_ORANGE);
+    lcd_fill(214,101,2,2,BB40_ORANGE);
+    lcd_fill(198,132,3,3,BB40_ORANGE);
+    lcd_fill(39,151,3,3,BB40_PINK);
+    lcd_fill(193,154,2,2,BB40_PURPLE);
+    lcd_sync();
+    fm1_wdt_feed();
+    fm1_delay_ms(460);
+
+    draw_text(72,191,"BREAKS READY",BB_GREEN,1);
+    draw_text(78,209,"FM-1_900",BB_DIM,1);
     lcd_sync();
     fm1_wdt_feed();
     fm1_delay_ms(220);
@@ -863,7 +893,7 @@ def validate_beta40_source(src: str) -> None:
         "#define BB40_ENC_PRESETS 6u", "#define BB40_ENC_K1 2u", "#define BB40_ENC_K4 5u",
         "bb40_make_equal(8u)", "bb40_make_equal(16u)", "bb40_make_equal(24u)",
         "bb40_master_boundary", "bb40_slice_boundary", "bb40_preview_mix_one", "bb40_trim_keys",
-        "bb40_manual_key", "bb40_ui_redraw_safe", "bb40_boot_splash();", "bb40_ui_service(notes);",
+        "bb40_manual_key", "bb40_coop_fill", "bb40_ui_redraw_safe", "bb40_boot_splash();", "bb40_ui_service(notes);",
         "bb40_edit_controls();", "bb40_chop_step(chop)", "bb40_chop_gain(chop)",
         "s = bb40_preview_mix_one(s);",
     ]
@@ -888,9 +918,17 @@ def validate_beta40_source(src: str) -> None:
     if not m:
         raise SystemExit("STOP: Beta 4.0 safe redraw function missing")
     body = m.group(1)
-    ordered = [body.find("bb_audio_stop();"), body.find("bb40_ui_draw_current();"), body.find("bb_audio_init();")]
-    if min(ordered) < 0 or not (ordered[0] < ordered[1] < ordered[2]):
-        raise SystemExit("STOP: Beta 4.0 LCD redraw is not stop -> draw -> restart")
+    if "bb_audio_stop();" in body or "bb_audio_init();" in body:
+        raise SystemExit("STOP: Beta 4.0 redraw still restarts the audio link")
+    if "bb40_ui_draw_current();" not in body or "bb_audio_service();" not in body:
+        raise SystemExit("STOP: Beta 4.0 cooperative redraw/service anchors missing")
+
+    cm = re.search(
+        r"static void bb40_coop_fill\(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c\)\n\{(.*?)\n\}",
+        src, re.S,
+    )
+    if not cm or "lcd_fill(x, y + row, w, 1u, c);" not in cm.group(1) or "bb_audio_service();" not in cm.group(1):
+        raise SystemExit("STOP: Beta 4.0 cooperative LCD row scheduler missing")
 
     tm = re.search(r"BB40_TUNE_STEP_Q16\[73\] = \{(.*?)\n\};", src, re.S)
     if not tm:
@@ -1195,7 +1233,9 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "PASS - B-Boy startup sequence runs before audio DMA starts",
         "PASS - normal_loop contains no direct LCD calls",
         "PASS - edit redraw waits for FM/drums/chops/preview idle",
-        "PASS - safe redraw ordering is audio stop -> LCD draw -> audio restart",
+        "PASS - ALNK audio DMA remains running throughout edit redraw",
+        "PASS - large LCD fills are split into one-row DMA transfers",
+        "PASS - bb_audio_service runs between cooperative LCD transfers",
         "PASS - waveform derives directly from embedded SAMPLE A PCM",
         "PASS - 3.9 Normal and FX Chop performance modes remain outside EDIT",
         "",
@@ -1219,7 +1259,7 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "Edits are RAM-only; power cycling restores the default 24-equal map.",
         "No sampler sequencer lane yet.",
         "Chop playback remains the proven linked mono 3.9 engine.",
-        "LCD redraw intentionally waits for audio idle before stop/draw/restart.",
+        "LCD redraw waits for voices idle, then updates cooperatively without restarting audio DMA.",
         "",
         "IMPORTANT",
         "---------",
