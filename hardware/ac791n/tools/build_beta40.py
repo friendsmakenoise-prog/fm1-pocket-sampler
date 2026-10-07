@@ -41,7 +41,7 @@ HW = ROOT / "hardware" / "ac791n"
 TOOLS = HW / "tools"
 B39_PATH = TOOLS / "build_beta39.py"
 
-PRODUCT = "FM-1_901"
+PRODUCT = "FM-1_902"
 
 BTN_FX = 2
 BTN_EDIT = 6
@@ -145,7 +145,10 @@ static const char BB40_AUDITION_MARKER[] __attribute__((used)) = "PRE GATE 1SHOT
 static const char BB40_MODES_MARKER[] __attribute__((used)) = "8 16 24 MAN";
 static const char BB40_SAFE_LCD_MARKER[] __attribute__((used)) = "IDLE SAFE LCD";
 static const char BB40_COOP_LCD_MARKER[] __attribute__((used)) = "COOPERATIVE LCD DMA";
-static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 901";
+static const char BB40_DIRTY_UI_MARKER[] __attribute__((used)) = "DIRTY REGION UI";
+static const char BB40_CURSOR_MARKER[] __attribute__((used)) = "COALESCED CHOP CURSOR";
+static const char BB40_WAVE_CACHE_MARKER[] __attribute__((used)) = "216 COLUMN WAVE CACHE";
+static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 902";
 static const char BB40_TRACKA_MARKER[] __attribute__((used)) = "SAMPLE A BREAK01";
 static const char BB40_MSFA_BASELINE_MARKER[] __attribute__((used)) = "MSFA CORE READY";
 static const char BB40_DX_BASELINE_MARKER[] __attribute__((used)) = "DX7 F50 D14 + MONO";
@@ -165,6 +168,13 @@ static volatile uint8_t bb40_selected_slice;
 static volatile uint8_t bb40_active_slices;
 static volatile uint8_t bb40_zoom;
 static volatile uint8_t bb40_ui_dirty;
+static volatile uint8_t bb40_cursor_dirty;
+static uint8_t bb40_displayed_slice;
+
+static uint16_t bb40_wave_peak[BB40_VIEW_W];
+static uint32_t bb40_wave_cache_start;
+static uint32_t bb40_wave_cache_end;
+static uint8_t bb40_wave_cache_valid;
 
 static uint32_t bb40_master_start;
 static uint32_t bb40_master_end;
@@ -275,6 +285,11 @@ static void bb40_init(void)
     bb40_selected_slice = 0u;
     bb40_zoom = 0u;
     bb40_ui_dirty = 0u;
+    bb40_cursor_dirty = 0u;
+    bb40_displayed_slice = 0u;
+    bb40_wave_cache_valid = 0u;
+    bb40_wave_cache_start = 0u;
+    bb40_wave_cache_end = 0u;
     bb40_master_start = 0u;
     bb40_master_end = BB_CHOP_BREAK_FRAMES;
     bb40_track_tune = 0;
@@ -468,7 +483,9 @@ static void bb40_chop_keys(uint32_t notes)
         else if (k < bb40_active_slices) {{
             bb40_selected_slice = (uint8_t)k;
             bb_chop_trigger(k);
-            bb40_ui_dirty = 1u;
+            /* Performance priority: audio/input is authoritative. Cursor
+               requests may coalesce to the latest selected slice. */
+            bb40_cursor_dirty = 1u;
         }}
         pressed &= ~(1u << k);
     }}
@@ -492,6 +509,7 @@ static __attribute__((noinline,used)) void bb40_master_boundary(int32_t delta, u
         bb40_slice_start[0] = bb40_master_start;
         bb40_slice_end[bb40_active_slices - 1u] = bb40_master_end;
     }}
+    bb40_wave_cache_valid = 0u;
     bb40_ui_dirty = 1u;
 }}
 
@@ -515,6 +533,7 @@ static __attribute__((noinline,used)) void bb40_slice_boundary(int32_t delta, ui
         bb40_slice_end[s] = (uint32_t)v;
         if (bb40_link_chops && s + 1u < bb40_active_slices) bb40_slice_start[s + 1u] = (uint32_t)v;
     }}
+    bb40_wave_cache_valid = 0u;
     bb40_ui_dirty = 1u;
 }}
 
@@ -524,12 +543,13 @@ static void bb40_tune_nudge(int32_t steps)
     if (bb40_edit_stage == BB40_STAGE_TRIM) {{
         bb40_track_tune = (int8_t)bb40_clamp_i32((int32_t)bb40_track_tune + steps,
                                                  BB40_TUNE_MIN, BB40_TUNE_MAX);
+        bb40_ui_dirty = 1u;
     }} else if (bb40_selected_slice < bb40_active_slices) {{
         uint32_t s = bb40_selected_slice;
         bb40_slice_tune[s] = (int8_t)bb40_clamp_i32((int32_t)bb40_slice_tune[s] + steps,
                                                     BB40_TUNE_MIN, BB40_TUNE_MAX);
+        bb40_cursor_dirty = 1u;
     }}
-    bb40_ui_dirty = 1u;
 }}
 
 static void bb40_gain_nudge(int32_t steps)
@@ -539,12 +559,13 @@ static void bb40_gain_nudge(int32_t steps)
     if (bb40_edit_stage == BB40_STAGE_TRIM) {{
         g = (int32_t)bb40_track_gain_q15 + steps * 1638;
         bb40_track_gain_q15 = (uint32_t)bb40_clamp_i32(g, 0, (int32_t)BB40_GAIN_MAX);
+        bb40_ui_dirty = 1u;
     }} else if (bb40_selected_slice < bb40_active_slices) {{
         uint32_t s = bb40_selected_slice;
         g = (int32_t)bb40_slice_gain_q15[s] + steps * 1638;
         bb40_slice_gain_q15[s] = (uint32_t)bb40_clamp_i32(g, 0, (int32_t)BB40_GAIN_MAX);
+        bb40_cursor_dirty = 1u;
     }}
-    bb40_ui_dirty = 1u;
 }}
 
 static void bb40_cycle_stage(int32_t steps)
@@ -554,6 +575,7 @@ static void bb40_cycle_stage(int32_t steps)
     bb40_manual_armed = 0u;
     bb40_preview_stop();
     bb40_edit_prev_notes = fm1_in.notes;
+    bb40_wave_cache_valid = 0u;
     bb40_ui_dirty = 1u;
 }}
 
@@ -567,6 +589,7 @@ static void bb40_cycle_mode(int32_t steps)
     bb40_chop_mode = (uint8_t)m;
     bb40_manual_armed = 0u;
     if (bb40_chop_mode != BB40_MODE_MAN) bb40_apply_chop_mode();
+    bb40_wave_cache_valid = 0u;
     bb40_ui_dirty = 1u;
 }}
 
@@ -576,6 +599,7 @@ static void bb40_zoom_nudge(int32_t steps)
     if (!steps) return;
     z = bb40_clamp_i32((int32_t)bb40_zoom + (steps > 0 ? 1 : -1), 0, 6);
     bb40_zoom = (uint8_t)z;
+    bb40_wave_cache_valid = 0u;
     bb40_ui_dirty = 1u;
 }}
 
@@ -648,18 +672,16 @@ static void bb40_coop_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint1
     }}
 }}
 
-static void bb40_waveform(void)
+static void bb40_wave_cache_build(uint32_t a, uint32_t b)
 {{
-    uint32_t x, a, b, span, centre = BB40_WAVE_TOP + BB40_WAVE_H / 2u;
-    bb40_view_range(&a, &b);
-    span = b - a;
-    bb40_coop_fill(BB40_VIEW_X, BB40_WAVE_TOP, BB40_VIEW_W, BB40_WAVE_H, BB_BLACK);
-    lcd_fill(BB40_VIEW_X, centre, BB40_VIEW_W, 1, BB_DIM);
-    bb_audio_service();
+    uint32_t x, span = b - a;
+    if (bb40_wave_cache_valid && bb40_wave_cache_start == a && bb40_wave_cache_end == b)
+        return;
+
     for (x = 0u; x < BB40_VIEW_W; x++) {{
         uint32_t s = a + (span * x) / BB40_VIEW_W;
         uint32_t e = a + (span * (x + 1u)) / BB40_VIEW_W;
-        uint32_t p, peak = 0u, h;
+        uint32_t p, peak = 0u;
         if (e <= s) e = s + 1u;
         if (e > BB_CHOP_BREAK_FRAMES) e = BB_CHOP_BREAK_FRAMES;
         for (p = s; p < e; p++) {{
@@ -667,33 +689,132 @@ static void bb40_waveform(void)
             uint32_t av = (uint32_t)(v < 0 ? -v : v);
             if (av > peak) peak = av;
         }}
-        h = (peak * (BB40_WAVE_H / 2u - 2u)) / 32768u;
-        if (h) lcd_fill(BB40_VIEW_X + x, centre - h, 1u, h * 2u + 1u, BB_GREEN);
-        bb_audio_service();
-    }}
-    if (bb40_master_start >= a && bb40_master_start < b) {{
-        uint32_t px = BB40_VIEW_X + ((bb40_master_start - a) * BB40_VIEW_W) / span;
-        lcd_fill(px, BB40_WAVE_TOP, 2u, BB40_WAVE_H, BB40_ORANGE);
-        bb_audio_service();
-        bb_audio_service();
-    }}
-    if (bb40_master_end > a && bb40_master_end <= b) {{
-        uint32_t px = BB40_VIEW_X + ((bb40_master_end - a) * BB40_VIEW_W) / span;
-        if (px >= BB40_VIEW_X + BB40_VIEW_W) px = BB40_VIEW_X + BB40_VIEW_W - 1u;
-        lcd_fill(px, BB40_WAVE_TOP, 2u, BB40_WAVE_H, BB40_ORANGE);
-    }}
-    if (bb40_edit_stage == BB40_STAGE_CHOP) {{
-        uint32_t i;
-        for (i = 0u; i < bb40_active_slices; i++) {{
-            uint32_t f = bb40_slice_start[i];
-            if (f < a || f >= b) continue;
-            uint32_t px = BB40_VIEW_X + ((f - a) * BB40_VIEW_W) / span;
-            uint16_t c = i == bb40_selected_slice ? BB_YELLOW : BB_CYAN;
-            lcd_fill(px, BB40_WAVE_TOP + 4u, i == bb40_selected_slice ? 2u : 1u,
-                     BB40_WAVE_H - 8u, c);
+        bb40_wave_peak[x] = (uint16_t)peak;
+        if ((x & 7u) == 7u)
             bb_audio_service();
+    }}
+    bb40_wave_cache_start = a;
+    bb40_wave_cache_end = b;
+    bb40_wave_cache_valid = 1u;
+}}
+
+static uint32_t bb40_frame_x(uint32_t frame, uint32_t a, uint32_t b)
+{{
+    uint32_t span = b - a;
+    if (frame < a || frame >= b || !span)
+        return 0xFFFFFFFFu;
+    return BB40_VIEW_X + ((frame - a) * BB40_VIEW_W) / span;
+}}
+
+static void bb40_wave_column(uint32_t sx)
+{{
+    uint32_t a, b, col, h, centre = BB40_WAVE_TOP + BB40_WAVE_H / 2u;
+    uint32_t px, i;
+    uint16_t chop_color;
+
+    if (sx < BB40_VIEW_X || sx >= BB40_VIEW_X + BB40_VIEW_W)
+        return;
+
+    bb40_view_range(&a, &b);
+    bb40_wave_cache_build(a, b);
+    col = sx - BB40_VIEW_X;
+
+    lcd_fill(sx, BB40_WAVE_TOP, 1u, BB40_WAVE_H, BB_BLACK);
+    lcd_fill(sx, centre, 1u, 1u, BB_DIM);
+
+    h = ((uint32_t)bb40_wave_peak[col] * (BB40_WAVE_H / 2u - 2u)) / 32768u;
+    if (h)
+        lcd_fill(sx, centre - h, 1u, h * 2u + 1u, BB_GREEN);
+
+    px = bb40_frame_x(bb40_master_start, a, b);
+    if (px != 0xFFFFFFFFu && (sx == px || sx == px + 1u))
+        lcd_fill(sx, BB40_WAVE_TOP, 1u, BB40_WAVE_H, BB40_ORANGE);
+
+    px = bb40_frame_x(bb40_master_end, a, b);
+    if (px != 0xFFFFFFFFu && (sx == px || sx == px + 1u))
+        lcd_fill(sx, BB40_WAVE_TOP, 1u, BB40_WAVE_H, BB40_ORANGE);
+
+    if (bb40_edit_stage == BB40_STAGE_CHOP) {{
+        for (i = 0u; i < bb40_active_slices; i++) {{
+            px = bb40_frame_x(bb40_slice_start[i], a, b);
+            if (px == 0xFFFFFFFFu)
+                continue;
+            chop_color = i == bb40_selected_slice ? BB_YELLOW : BB_CYAN;
+            if (sx == px || (i == bb40_selected_slice && sx == px + 1u))
+                lcd_fill(sx, BB40_WAVE_TOP + 4u, 1u, BB40_WAVE_H - 8u, chop_color);
         }}
     }}
+    bb_audio_service();
+}}
+
+static void bb40_waveform(void)
+{{
+    uint32_t x, a, b, centre = BB40_WAVE_TOP + BB40_WAVE_H / 2u;
+    bb40_view_range(&a, &b);
+    bb40_wave_cache_build(a, b);
+
+    bb40_coop_fill(BB40_VIEW_X, BB40_WAVE_TOP, BB40_VIEW_W, BB40_WAVE_H, BB_BLACK);
+    lcd_fill(BB40_VIEW_X, centre, BB40_VIEW_W, 1u, BB_DIM);
+    bb_audio_service();
+
+    for (x = BB40_VIEW_X; x < BB40_VIEW_X + BB40_VIEW_W; x++)
+        bb40_wave_column(x);
+}}
+
+static void bb40_draw_chop_status(void)
+{{
+    char n1[4], t[5], lv[4];
+    uint32_t s = bb40_selected_slice;
+    uint32_t gainpc = s < bb40_active_slices
+        ? (bb40_slice_gain_q15[s] * 100u) / BB40_GAIN_ONE : 0u;
+
+    bb40_num3(n1, s + 1u);
+    bb40_signed2(t, s < bb40_active_slices ? bb40_slice_tune[s] : 0);
+    bb40_num3(lv, gainpc);
+
+    bb40_coop_fill(46u, 216u, 28u, 11u, BB_BLACK);
+    bb40_coop_fill(90u, 216u, 28u, 11u, BB_BLACK);
+    bb40_coop_fill(130u, 216u, 28u, 11u, BB_BLACK);
+    draw_text(48,218,n1,BB_CYAN,1);
+    draw_text(92,218,t,BB_CYAN,1);
+    draw_text(132,218,lv,BB_CYAN,1);
+    bb_audio_service();
+}}
+
+static void bb40_draw_cursor_delta(void)
+{{
+    uint32_t a, b, oldpx, newpx;
+    uint8_t old = bb40_displayed_slice;
+    uint8_t now = bb40_selected_slice;
+
+    if (!bb40_edit_mode || bb40_edit_stage != BB40_STAGE_CHOP) {{
+        bb40_displayed_slice = now;
+        return;
+    }}
+
+    bb40_view_range(&a, &b);
+    bb40_wave_cache_build(a, b);
+
+    if (old < bb40_active_slices) {{
+        oldpx = bb40_frame_x(bb40_slice_start[old], a, b);
+        if (oldpx != 0xFFFFFFFFu) {{
+            bb40_wave_column(oldpx);
+            bb40_wave_column(oldpx + 1u);
+        }}
+    }}
+
+    if (now < bb40_active_slices) {{
+        newpx = bb40_frame_x(bb40_slice_start[now], a, b);
+        if (newpx != 0xFFFFFFFFu) {{
+            bb40_wave_column(newpx);
+            bb40_wave_column(newpx + 1u);
+        }}
+    }}
+
+    bb40_draw_chop_status();
+    lcd_sync();
+    bb_audio_service();
+    bb40_displayed_slice = now;
 }}
 
 static void bb40_draw_performance(void)
@@ -703,7 +824,7 @@ static void bb40_draw_performance(void)
     bb_audio_service();
     draw_text(18,16,"FM-1 B-BOY EDITION",BB_WHITE,2);
     draw_text(48,46,"SAMPLER CORE",BB_CYAN,1);
-    draw_text(36,70,"BETA 4.0 FM-1_901",BB_YELLOW,1);
+    draw_text(36,70,"BETA 4.0.2 FM-1_902",BB_YELLOW,1);
     draw_text(24,104,"FX  24 CHOP PERFORMANCE",BB_GREEN,1);
     draw_text(30,124,"EDIT  SAMPLE A EDITOR",BB40_ORANGE,1);
     draw_text(24,150,"PRESETS  DX PATCH",BB_WHITE,1);
@@ -764,6 +885,8 @@ static void bb40_draw_edit(void)
     bb_audio_service();
     lcd_sync();
     bb_audio_service();
+    bb40_displayed_slice = bb40_selected_slice;
+    bb40_cursor_dirty = 0u;
 }}
 
 static void bb40_ui_draw_current(void)
@@ -796,9 +919,25 @@ static __attribute__((noinline,used)) void bb40_ui_redraw_safe(uint32_t notes)
 
 static void bb40_ui_service(uint32_t notes)
 {{
-    if (!bb40_ui_dirty || notes || !bb40_audio_idle()) return;
-    bb40_ui_dirty = 0u;
-    bb40_ui_redraw_safe(notes);
+    if (notes)
+        return;
+
+    if (bb40_ui_dirty) {{
+        if (!bb40_audio_idle())
+            return;
+        bb40_ui_dirty = 0u;
+        bb40_cursor_dirty = 0u;
+        bb40_ui_redraw_safe(notes);
+        bb40_displayed_slice = bb40_selected_slice;
+        return;
+    }}
+
+    if (bb40_cursor_dirty) {{
+        if (!bb40_audio_idle())
+            return;
+        bb40_cursor_dirty = 0u;
+        bb40_draw_cursor_delta();
+    }}
 }}
 
 static __attribute__((noinline,used)) void bb40_boot_splash(void)
@@ -845,7 +984,7 @@ static __attribute__((noinline,used)) void bb40_boot_splash(void)
     fm1_delay_ms(460);
 
     draw_text(72,191,"BREAKS READY",BB_GREEN,1);
-    draw_text(78,209,"FM-1_901",BB_DIM,1);
+    draw_text(78,209,"FM-1_902",BB_DIM,1);
     lcd_sync();
     fm1_wdt_feed();
     fm1_delay_ms(220);
@@ -888,12 +1027,16 @@ def replace_once(src: str, old: str, new: str, why: str) -> str:
 def validate_beta40_source(src: str) -> None:
     required = [
         '"SAMPLER EDIT ALPHA"', '"DESKTOP CONTROL MAP"', '"MASTER TRIM"', '"CHOP EDIT"',
-        '"PRE GATE 1SHOT LOOP TAIL"', '"8 16 24 MAN"', '"IDLE SAFE LCD"', '"BBOY STARTUP 901"',
+        '"PRE GATE 1SHOT LOOP TAIL"', '"8 16 24 MAN"', '"IDLE SAFE LCD"',
+        '"COOPERATIVE LCD DMA"', '"DIRTY REGION UI"', '"COALESCED CHOP CURSOR"',
+        '"216 COLUMN WAVE CACHE"', '"BBOY STARTUP 902"',
         "#define BB40_BTN_EDIT 6u", "#define BB40_ENC_SELECT 0u", "#define BB40_ENC_ALGORITHM 1u",
         "#define BB40_ENC_PRESETS 6u", "#define BB40_ENC_K1 2u", "#define BB40_ENC_K4 5u",
         "bb40_make_equal(8u)", "bb40_make_equal(16u)", "bb40_make_equal(24u)",
         "bb40_master_boundary", "bb40_slice_boundary", "bb40_preview_mix_one", "bb40_trim_keys",
-        "bb40_manual_key", "bb40_coop_fill", "bb40_ui_redraw_safe", "bb40_boot_splash();", "bb40_ui_service(notes);",
+        "bb40_manual_key", "bb40_coop_fill", "bb40_wave_cache_build", "bb40_wave_column",
+        "bb40_draw_cursor_delta", "bb40_draw_chop_status", "bb40_ui_redraw_safe",
+        "bb40_boot_splash();", "bb40_ui_service(notes);",
         "bb40_edit_controls();", "bb40_chop_step(chop)", "bb40_chop_gain(chop)",
         "s = bb40_preview_mix_one(s);",
     ]
@@ -929,6 +1072,30 @@ def validate_beta40_source(src: str) -> None:
     )
     if not cm or "lcd_fill(x, y + row, w, 1u, c);" not in cm.group(1) or "bb_audio_service();" not in cm.group(1):
         raise SystemExit("STOP: Beta 4.0 cooperative LCD row scheduler missing")
+
+    ck = re.search(
+        r"static void bb40_chop_keys\(uint32_t notes\)\n\{(.*?)\n\}",
+        src, re.S,
+    )
+    if not ck:
+        raise SystemExit("STOP: Beta 4.0.2 chop selection function missing")
+    cbody = ck.group(1)
+    if "bb40_ui_dirty = 1u;" in cbody:
+        raise SystemExit("STOP: chop selection still requests a full-page redraw")
+    if "bb40_cursor_dirty = 1u;" not in cbody or "bb_chop_trigger(k);" not in cbody:
+        raise SystemExit("STOP: coalesced chop cursor/audio trigger path missing")
+
+    us = re.search(
+        r"static void bb40_ui_service\(uint32_t notes\)\n\{(.*?)\n\}",
+        src, re.S,
+    )
+    if not us or "if (bb40_ui_dirty)" not in us.group(1) or "if (bb40_cursor_dirty)" not in us.group(1):
+        raise SystemExit("STOP: dirty-region UI scheduler missing")
+
+    if "static uint16_t bb40_wave_peak[BB40_VIEW_W];" not in src:
+        raise SystemExit("STOP: 216-column waveform peak cache missing")
+    if "bb40_draw_cursor_delta();" not in src:
+        raise SystemExit("STOP: minimal cursor-delta renderer missing")
 
     tm = re.search(r"BB40_TUNE_STEP_Q16\[73\] = \{(.*?)\n\};", src, re.S)
     if not tm:
@@ -1169,7 +1336,7 @@ SEED["materialise_beta40"] = materialise_beta40
 def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock: Path) -> None:
     sh = buildmeta["source_hashes"]
     lines = [
-        "FM-1 B-BOY HARDWARE BETA 4.0 - SAMPLER EDIT ALPHA - BUILD REPORT",
+        "FM-1 B-BOY HARDWARE BETA 4.0.2 - DIRTY-REGION UI - BUILD REPORT",
         "================================================================",
         "",
         f"Candidate:       {output}",
@@ -1212,7 +1379,7 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "CHOP keys   = slices 01..24 on physical keys 0..23",
         "Track keys  = physical keys 24/25/26 reserved A/B/C; 4.0 populates A only",
         "",
-        "BETA 4.0 TARGET GATES",
+        "BETA 4.0.2 TARGET GATES",
         "---------------------",
         "PASS - complete hardware-proven Beta 3.9 / FM-1_890 engine retained",
         "PASS - exact B-BOY BREAK 01 PCM retained as SAMPLE A",
@@ -1236,6 +1403,11 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "PASS - ALNK audio DMA remains running throughout edit redraw",
         "PASS - large LCD fills are split into one-row DMA transfers",
         "PASS - bb_audio_service runs between cooperative LCD transfers",
+        "PASS - chop selection NEVER requests a full-page redraw",
+        "PASS - chop cursor/status requests coalesce to the latest selected slice",
+        "PASS - cursor redraw restores only old/new marker columns plus three tiny status fields",
+        "PASS - 216-column waveform peak cache avoids rescanning 79,380 PCM frames on cursor moves",
+        "PASS - UI scheduler refuses cosmetic cursor work while notes/audio voices are active",
         "PASS - waveform derives directly from embedded SAMPLE A PCM",
         "PASS - 3.9 Normal and FX Chop performance modes remain outside EDIT",
         "",
@@ -1253,13 +1425,23 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "PASS - usb_update_mode key absent",
         "PASS - RAM flash-driver section contains no call instructions",
         "",
+        "BETA 4.0.2 RESPONSIVENESS TEST",
+        "------------------------------",
+        "1. Enter EDIT -> CHOP EDIT and rapidly alternate chop keys.",
+        "2. Audio must retrigger immediately even if the cursor display has not caught up yet.",
+        "3. Intermediate cursor positions may be skipped; after the burst, the final selected chop must highlight.",
+        "4. Key/button LEDs must no longer visibly dim during ordinary chop selection.",
+        "5. Holding one chop while rapidly triggering another should behave the same as tapping with no hold.",
+        "6. K3/K4 on a selected chop should update only the small status fields, not rebuild the whole page.",
+        "7. K1/K2, PRESETS and ALGORITHM still legitimately rebuild waveform geometry.",
+        "",
         "BETA 4.0 LIMITS",
         "---------------",
         "SAMPLE A only; B/C source slots are reserved but not populated.",
         "Edits are RAM-only; power cycling restores the default 24-equal map.",
         "No sampler sequencer lane yet.",
         "Chop playback remains the proven linked mono 3.9 engine.",
-        "LCD redraw waits for voices idle, then updates cooperatively without restarting audio DMA.",
+        "Ordinary chop selection uses dirty cursor rectangles; geometry edits still use cooperative full redraw.",
         "",
         "IMPORTANT",
         "---------",
@@ -1296,7 +1478,9 @@ def main() -> int:
         b"PATCH BANK 5", b"SAMPLER ALPHA", b"DRUM BANK 8", b"CHOP MODE 24", b"24 CHOP MAP",
         b"LINK CHOPS ON", b"B-BOY BREAK 01", b"SAMPLER EDIT ALPHA", b"DESKTOP CONTROL MAP",
         b"MASTER TRIM", b"CHOP EDIT", b"PRE GATE 1SHOT LOOP TAIL", b"8 16 24 MAN",
-        b"IDLE SAFE LCD", b"BBOY STARTUP 901", b"SAMPLE A BREAK01",
+        b"IDLE SAFE LCD", b"COOPERATIVE LCD DMA", b"DIRTY REGION UI",
+        b"COALESCED CHOP CURSOR", b"216 COLUMN WAVE CACHE",
+        b"BBOY STARTUP 902", b"SAMPLE A BREAK01",
     ]
     missing = [m.decode("ascii") for m in required_markers if m not in app_image]
     if missing:

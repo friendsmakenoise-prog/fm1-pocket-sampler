@@ -135,3 +135,29 @@ This overlay changes that single visible string to:
 
 No audio, sampler, chop, LCD scheduler, recovery, flash-layout, controls or
 package identity logic is changed.
+
+BETA 4.0.2 / FM-1_902 — DIRTY-REGION UI
+----------------------------------------
+FM-1_901 hardware testing isolated the remaining responsiveness problem:
+ordinary chop selection still rebuilt the whole edit page. That no longer
+clicked, but it monopolised the foreground loop long enough to dim LEDs and
+delay rapid retriggers. Holding a key so the cursor could not move removed the
+problem completely.
+
+FM-1_902 changes display scheduling, not the proven audio renderer.
+
+A chop press now changes selected_slice, triggers audio immediately, and marks
+only a tiny cursor/status update dirty. It never requests a full-page redraw.
+
+Dirty cursor requests coalesce. During a fast performance the UI may skip
+intermediate cursor frames and catch up to the final selected chop after the
+audio burst.
+
+The minimal cursor job repaints at most the old/new two-column markers and the
+SLICE/TUNE/LEVEL fields. A 216-column peak cache (~432 bytes RAM) lets those
+columns be restored without rescanning the full 79,380-frame break.
+
+Per-chop K3/K4 tune/level also use this tiny status path.
+
+Full cooperative redraw remains for genuine geometry/page changes: K1/K2
+boundaries, PRESETS mode, ALGORITHM zoom, SELECT stage and manual chop geometry.
