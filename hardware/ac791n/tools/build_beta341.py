@@ -132,7 +132,8 @@ def materialise_beta341() -> dict[str, str]:
     main = main.replace(
         'static const char BB_BETA34_MARKER[] __attribute__((used)) = "SIGNED GAIN RAMP FIX";',
         'static const char BB_BETA34_MARKER[] __attribute__((used)) = "EXACT OSC PITCH";\n'
-        'static const char BB_RAMP_FIX_MARKER[] __attribute__((used)) = "SIGNED GAIN RAMP FIX";',
+        'static const char BB_RAMP_FIX_MARKER[] __attribute__((used)) = "SIGNED GAIN RAMP FIX";\n'
+        'static const char BB_MONO_HANDOFF_MARKER[] __attribute__((used)) = "CLEAN MONO HANDOFF";',
     )
     main = main.replace(
         "Arbitrary VCED/VMEM, SysEx, full fine/detune, controllers and polyphony are",
@@ -440,6 +441,7 @@ def build_app() -> tuple[bytes, dict]:
         "bb_pending_key",
         "bb_fm_commit_pending",
         "BB_MONO_XFADE_SAMPLES - i",
+        '"CLEAN MONO HANDOFF"',
     ]
     handoff_missing = [x for x in required_handoff_src if x not in src]
     if handoff_missing:
