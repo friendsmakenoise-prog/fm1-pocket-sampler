@@ -41,7 +41,7 @@ HW = ROOT / "hardware" / "ac791n"
 TOOLS = HW / "tools"
 B39_PATH = TOOLS / "build_beta39.py"
 
-PRODUCT = "FM-1_900"
+PRODUCT = "FM-1_901"
 
 BTN_FX = 2
 BTN_EDIT = 6
@@ -145,7 +145,7 @@ static const char BB40_AUDITION_MARKER[] __attribute__((used)) = "PRE GATE 1SHOT
 static const char BB40_MODES_MARKER[] __attribute__((used)) = "8 16 24 MAN";
 static const char BB40_SAFE_LCD_MARKER[] __attribute__((used)) = "IDLE SAFE LCD";
 static const char BB40_COOP_LCD_MARKER[] __attribute__((used)) = "COOPERATIVE LCD DMA";
-static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 900";
+static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 901";
 static const char BB40_TRACKA_MARKER[] __attribute__((used)) = "SAMPLE A BREAK01";
 static const char BB40_MSFA_BASELINE_MARKER[] __attribute__((used)) = "MSFA CORE READY";
 static const char BB40_DX_BASELINE_MARKER[] __attribute__((used)) = "DX7 F50 D14 + MONO";
@@ -703,7 +703,7 @@ static void bb40_draw_performance(void)
     bb_audio_service();
     draw_text(18,16,"FM-1 B-BOY EDITION",BB_WHITE,2);
     draw_text(48,46,"SAMPLER CORE",BB_CYAN,1);
-    draw_text(36,70,"BETA 4.0 FM-1_900",BB_YELLOW,1);
+    draw_text(36,70,"BETA 4.0 FM-1_901",BB_YELLOW,1);
     draw_text(24,104,"FX  24 CHOP PERFORMANCE",BB_GREEN,1);
     draw_text(30,124,"EDIT  SAMPLE A EDITOR",BB40_ORANGE,1);
     draw_text(24,150,"PRESETS  DX PATCH",BB_WHITE,1);
@@ -845,7 +845,7 @@ static __attribute__((noinline,used)) void bb40_boot_splash(void)
     fm1_delay_ms(460);
 
     draw_text(72,191,"BREAKS READY",BB_GREEN,1);
-    draw_text(78,209,"FM-1_900",BB_DIM,1);
+    draw_text(78,209,"FM-1_901",BB_DIM,1);
     lcd_sync();
     fm1_wdt_feed();
     fm1_delay_ms(220);
@@ -888,7 +888,7 @@ def replace_once(src: str, old: str, new: str, why: str) -> str:
 def validate_beta40_source(src: str) -> None:
     required = [
         '"SAMPLER EDIT ALPHA"', '"DESKTOP CONTROL MAP"', '"MASTER TRIM"', '"CHOP EDIT"',
-        '"PRE GATE 1SHOT LOOP TAIL"', '"8 16 24 MAN"', '"IDLE SAFE LCD"', '"BBOY STARTUP 900"',
+        '"PRE GATE 1SHOT LOOP TAIL"', '"8 16 24 MAN"', '"IDLE SAFE LCD"', '"BBOY STARTUP 901"',
         "#define BB40_BTN_EDIT 6u", "#define BB40_ENC_SELECT 0u", "#define BB40_ENC_ALGORITHM 1u",
         "#define BB40_ENC_PRESETS 6u", "#define BB40_ENC_K1 2u", "#define BB40_ENC_K4 5u",
         "bb40_make_equal(8u)", "bb40_make_equal(16u)", "bb40_make_equal(24u)",
@@ -1296,7 +1296,7 @@ def main() -> int:
         b"PATCH BANK 5", b"SAMPLER ALPHA", b"DRUM BANK 8", b"CHOP MODE 24", b"24 CHOP MAP",
         b"LINK CHOPS ON", b"B-BOY BREAK 01", b"SAMPLER EDIT ALPHA", b"DESKTOP CONTROL MAP",
         b"MASTER TRIM", b"CHOP EDIT", b"PRE GATE 1SHOT LOOP TAIL", b"8 16 24 MAN",
-        b"IDLE SAFE LCD", b"BBOY STARTUP 900", b"SAMPLE A BREAK01",
+        b"IDLE SAFE LCD", b"BBOY STARTUP 901", b"SAMPLE A BREAK01",
     ]
     missing = [m.decode("ascii") for m in required_markers if m not in app_image]
     if missing:

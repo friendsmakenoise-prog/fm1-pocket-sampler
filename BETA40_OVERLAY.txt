@@ -109,3 +109,29 @@ Instead:
 
 This revision also includes the approved cleaner B-BOY startup artwork with the
 4x4 pad/MPC motif removed.
+
+BETA 4.0.1 / FM-1_901 IDENTITY BUMP
+-----------------------------------
+The FM-1 updater will not install a package with the same product identity as
+the currently installed build.
+
+This revision is functionally identical to the cooperative-LCD FM-1_900 build.
+Only the updater/product identity and matching startup/version marker were
+changed:
+
+  FM-1_900 -> FM-1_901
+
+No audio, sampler, chop, LCD scheduling, recovery, flash-layout or control logic
+was changed.
+
+FM-1_901 VISIBLE-IDENTITY CONSISTENCY FIX
+-----------------------------------------
+Pre-flash binary review caught one inherited performance-screen string still
+displaying "BETA 4.0 FM-1_900" even though the updater/product identity and
+startup marker had been changed to FM-1_901.
+
+This overlay changes that single visible string to:
+  BETA 4.0 FM-1_901
+
+No audio, sampler, chop, LCD scheduler, recovery, flash-layout, controls or
+package identity logic is changed.
