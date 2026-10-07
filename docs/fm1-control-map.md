@@ -2,6 +2,40 @@
 
 The desktop simulator deliberately maps sampler and sequencer functions onto the physical controls available on the FM-1.
 
+## Verified physical hardware map — 2026-10-07
+
+Real-device Beta 0.1 testing confirms that the FM-1 has a **27-key F3..G5 keybed**. The 24-key figure elsewhere in this document refers to the sampler's maximum chop mapping, not the physical keyboard. All 27 keys responded and at least 12 simultaneous held keys were observed.
+
+| Encoder index | Physical control |
+|---:|---|
+| 0 | SELECT |
+| 1 | ALGORITHM |
+| 2 | K1 |
+| 3 | K2 |
+| 4 | K3 |
+| 5 | K4 |
+| 6 | PRESETS |
+
+| Button bit | Physical control |
+|---:|---|
+| `0001` | OCT- |
+| `0002` | OCT+ |
+| `0004` | FX |
+| `0008` | SEL |
+| `0010` | ENV |
+| `0020` | LFO |
+| `0040` | EDIT |
+| `0080` | GLO |
+| `0100` | HOME |
+| `0200` | SAVE |
+| `0400` | ARP |
+| `0800` | SEQ |
+| `1000` | PLAY/STOP |
+| `2000` | REC |
+
+The seven encoders are rotary-only; none has a push switch.
+
+
 ## Sampler / edit pages
 
 | FM-1 control | Sampler function |
