@@ -117,16 +117,30 @@ def read_asset(label: str, relpath: str, expected_blob: str, expected_bytes: int
         rate = w.getframerate()
         frames = w.getnframes()
         comptype = w.getcomptype()
-        pcm = w.readframes(frames)
+        source_pcm = w.readframes(frames)
 
-    if channels != 1 or width != 2 or rate != 44100 or comptype != "NONE":
+    if channels not in (1, 2) or width != 2 or rate != 44100 or comptype != "NONE":
         raise SystemExit(
-            f"STOP: Beta 3.8 {label} must be 44.1 kHz mono PCM16 "
+            f"STOP: Beta 3.8 {label} must be 44.1 kHz mono/stereo PCM16 "
             f"(got ch={channels}, width={width}, rate={rate}, comp={comptype})"
         )
-    if len(pcm) != frames * 2:
-        raise SystemExit(f"STOP: Beta 3.8 {label} PCM payload length mismatch")
-    samples = list(struct.unpack("<" + "h" * frames, pcm))
+    if len(source_pcm) != frames * channels * 2:
+        raise SystemExit(f"STOP: Beta 3.8 {label} source PCM payload length mismatch")
+
+    source_samples = list(struct.unpack("<" + "h" * (frames * channels), source_pcm))
+    if channels == 1:
+        samples = source_samples
+    else:
+        # Deterministic stereo -> mono downmix used by the embedded sampler:
+        # arithmetic mean of L/R with integer floor. The original WAV itself is
+        # still frozen by Git blob identity, so a changed source cannot silently
+        # alter the generated mono payload.
+        samples = [
+            (source_samples[i] + source_samples[i + 1]) // 2
+            for i in range(0, len(source_samples), 2)
+        ]
+
+    pcm = struct.pack("<" + "h" * frames, *samples)
     peak = max(abs(x) for x in samples) if samples else 0
     if frames < 64 or peak < 1000:
         raise SystemExit(f"STOP: Beta 3.8 {label} sample appears invalid/silent")
@@ -138,6 +152,8 @@ def read_asset(label: str, relpath: str, expected_blob: str, expected_bytes: int
         "raw": raw,
         "blob_sha1": blob,
         "raw_sha256": hashlib.sha256(raw).hexdigest(),
+        "source_channels": channels,
+        "source_pcm_sha256": hashlib.sha256(source_pcm).hexdigest(),
         "pcm": pcm,
         "pcm_sha256": hashlib.sha256(pcm).hexdigest(),
         "samples": samples,
@@ -506,6 +522,7 @@ def materialise_beta38():
     for item in bank:
         key = re.sub(r"[^a-z0-9]+", "_", item["label"].lower())
         hashes[f"sample_{key}_raw_sha256"] = item["raw_sha256"]
+        hashes[f"sample_{key}_source_pcm_sha256"] = item["source_pcm_sha256"]
         hashes[f"sample_{key}_pcm_sha256"] = item["pcm_sha256"]
     return hashes
 
@@ -546,8 +563,8 @@ def write_report(pkgmeta: dict, buildmeta: dict, bank: list[dict], output: Path,
     for key_name, item in zip(key_names, bank):
         lines += [
             f"{key_name:3s}  {item['label']:7s}  {item['frames']:6d} frames  "
-            f"{item['duration_ms']:8.3f} ms  blob {item['blob_sha1']}",
-            f"     PCM SHA256 {item['pcm_sha256']}",
+            f"{item['duration_ms']:8.3f} ms  src {item['source_channels']}ch  blob {item['blob_sha1']}",
+            f"     Embedded mono PCM SHA256 {item['pcm_sha256']}",
         ]
 
     lines += [
@@ -562,8 +579,9 @@ def write_report(pkgmeta: dict, buildmeta: dict, bank: list[dict], output: Path,
         "PASS - G5 remains KICK_TIGHT as Beta 3.7 hardware regression",
         "PASS - eight independent one-shot sample voices implemented",
         "PASS - each repository WAV validated by frozen Git blob identity",
-        "PASS - every WAV decoded as 44.1 kHz mono signed PCM16",
-        "PASS - exact PCM payload of every bank asset embedded in linked application image",
+        "PASS - every WAV validated as 44.1 kHz signed PCM16, mono or stereo",
+        "PASS - stereo source assets are deterministically downmixed L/R -> mono at build time",
+        "PASS - exact generated mono PCM payload of every bank asset embedded in linked application image",
         "PASS - K1 / physical encoder 2 controls global sample tune -12..+12 semitones",
         "PASS - tune is captured per hit; running voices keep their trigger pitch",
         "PASS - 25-entry Q16.16 semitone table verified (-12 = 0.5x, 0 = 1x, +12 = 2x)",

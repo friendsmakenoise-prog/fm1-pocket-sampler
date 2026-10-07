@@ -29,7 +29,7 @@ SAMPLE ENGINE
 - Different pads may overlap.
 - Same-pad retrigger uses a 64-output-frame fade/restart.
 - 32-source-frame start/end fades.
-- 44.1 kHz mono PCM16 source assets.
+- 44.1 kHz PCM16 source assets; mono is embedded directly and stereo is downmixed L/R -> mono at build time.
 - Q16.16 phase.
 - Linear interpolation for variable-rate playback.
 - K1 encoder = global sample tune, one semitone per detent, -12..+12.
