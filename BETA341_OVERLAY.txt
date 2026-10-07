@@ -1,0 +1,28 @@
+FM-1 B-Boy Edition — Hardware Beta 3.4.1 Clean Mono Handoff
+
+Overlay this archive onto the repository root.
+
+Beta 3.4 behaved correctly and retained the fixed release ramp, but hardware
+testing exposed a smaller click when a second key is pressed while the mono
+voice is already sounding. Beta 3.4.1 targets only that hard-retrigger boundary.
+
+A newly requested note is queued while the outgoing voice is rendered for one
+native 64-sample msfa block with a linear fade from 64/64 to 1/64. The new voice
+is then initialised on the next block boundary. At 44.1 kHz the handoff is about
+1.45 ms. No msfa envelope, phase, algorithm or oscillator-pitch code is altered.
+
+The complete Beta 3.4 exact-pitch gates remain active: 100 FINE and 1,920 DETUNE
+values, Dexed float-cast detune semantics, the Beta 3.3 signed-ramp regression,
+static-LCD isolation and all recovery/package invariants are rechecked.
+
+Build with:
+  ./scripts/build-hardware-beta341-macos.sh
+
+Expected review files:
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta341.fwsc
+  hardware/ac791n/build/Beta341_Build_Report.txt
+  hardware/ac791n/build/Beta341_Preflight.txt
+
+Updater/package identity: FM-1_841
+
+Do not flash until the generated firmware and both reports have been reviewed.
