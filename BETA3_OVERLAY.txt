@@ -1,0 +1,37 @@
+FM-1 B-Boy Edition — v0.9.5 / Hardware Beta 3 overlay
+=====================================================
+
+Purpose
+-------
+First real msfa/DX7 voice bring-up, built on the hardware-proven Beta 2.x
+audio, LCD guard and USB recovery baseline.
+
+Overlay this ZIP onto the existing repository root, replacing files when asked.
+It intentionally does NOT contain or alter local hardware state:
+
+  hardware/ac791n/.deps/
+  hardware/ac791n/build/
+  hardware/ac791n/reference/FM-1.fwsc
+
+Build
+-----
+
+  cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+  ./scripts/build-hardware-beta3-macos.sh
+
+Expected review files
+---------------------
+
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta3.fwsc
+  hardware/ac791n/build/Beta3_Build_Report.txt
+  hardware/ac791n/build/Beta3_Preflight.txt
+
+Do not flash the generated candidate until those three files have been reviewed.
+
+Hardware test model after review
+--------------------------------
+
+Beta 3 is monophonic and uses Dexed INIT VOICE (DX7 algorithm 1, feedback 0).
+It is expected to sound much simpler than the Beta 2 temporary proof patch.
+FMUS remains peak microseconds for one 256-frame hardware half; deadline is
+approximately 5805 us.

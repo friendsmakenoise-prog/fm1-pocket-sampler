@@ -15,3 +15,12 @@ this repository; setup retrieves the exact upstream source used for a build.
 The official M-VAVE `FM-1.fwsc` is user-supplied only as a local
 build/reference input. It is ignored by git and is not redistributed in project
 ZIPs.
+
+## Hardware Beta 3 msfa core
+
+Hardware Beta 3 adds `hardware/ac791n/beta3/bboy_msfa_core.c`, a compact C
+translation/adaptation of the low-level Google msfa/Dexed DX7 synthesis path.
+That source retains Apache-2.0 provenance; see `beta3/MSFA_PROVENANCE.md` and the
+existing `third_party/msfa/COPYING`. The final device image also links the
+GPL-3.0-only SLOOP hardware/recovery layer, so the combined Beta 3 firmware is
+distributed under GPL-3.0-compatible terms.
