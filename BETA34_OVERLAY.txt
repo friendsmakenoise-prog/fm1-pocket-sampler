@@ -1,0 +1,42 @@
+FM-1 B-Boy Edition v0.9.5-r5 — Hardware Beta 3.4 Exact Oscillator Pitch
+
+Overlay this archive onto the repository root.
+
+Beta 3.3 is the hardware-proven clean msfa/DX7 baseline: the signed falling-gain
+interpolation fix removed the release click/pop while recovery and static-LCD
+isolation remained intact.
+
+Beta 3.4 deliberately derives its compiled source from the exact Beta 3.3 tree
+already in the repository. At build time it materialises an inspectable source
+snapshot in hardware/ac791n/build/beta34_src/ and changes only oscillator pitch
+calculation beneath the frozen diagnostic patch.
+
+Ratio-mode FINE 0..99 and DETUNE 0..14 use precomputed integer terms matching
+the pinned Dexed Dx7Note::osc_freq() standard-tuning reference. The detune table
+preserves Dexed's intermediate 32-bit float cast before exp(), including two
+1-LSB edge results that differ from a naive all-double transcription. Fixed-mode
+coarse/fine/positive-detune behavior retains the pinned msfa formula.
+
+The builder independently regenerates and checks all 100 ratio FINE values and
+all 1,920 ratio DETUNE values, retains the Beta 3.3 signed-ramp regression gate,
+and then runs the existing link/resource/recovery/package gates.
+
+Because Dexed INIT VOICE still uses fine 0 / detune 7, Beta 3.4 should sound
+identical to Beta 3.3 on hardware. This is intentionally a no-regression bridge
+before arbitrary VCED/VMEM patches begin exercising the newly completed pitch
+parameters.
+
+Build from the repository root with:
+
+  ./scripts/build-hardware-beta34-macos.sh
+
+Then upload for review BEFORE FLASHING:
+
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta34.fwsc
+  hardware/ac791n/build/Beta34_Build_Report.txt
+  hardware/ac791n/build/Beta34_Preflight.txt
+
+This overlay intentionally does not contain:
+  hardware/ac791n/.deps/
+  hardware/ac791n/build/
+  hardware/ac791n/reference/FM-1.fwsc
