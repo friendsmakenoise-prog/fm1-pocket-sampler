@@ -1,0 +1,51 @@
+FM-1 B-Boy Edition — Hardware Beta 3.8 Drum Bank + Tune
+
+Overlay this archive onto the same repository that successfully built Beta 3.7.
+Beta 3.8 deliberately depends on hardware/ac791n/tools/build_beta37.py so the
+hardware-proven Sampler Alpha remains the immediate source baseline.
+
+UPDATER IDENTITY
+----------------
+FM-1_880
+
+DRUM KEY MAP
+------------
+Top eight physical note keys are the sample bank:
+
+  C5   RIM
+  C#5  SHAKER
+  D5   CONGA
+  D#5  OHH
+  E5   CHH
+  F5   CLAP
+  F#5  SNARE
+  G5   KICK_TIGHT   (same top-key kick as Beta 3.7)
+
+The lower 19 note keys still play the selected DX voice.
+
+SAMPLE ENGINE
+-------------
+- 8 independent one-shot sample voices.
+- Different pads may overlap.
+- Same-pad retrigger uses a 64-output-frame fade/restart.
+- 32-source-frame start/end fades.
+- 44.1 kHz mono PCM16 source assets.
+- Q16.16 phase.
+- Linear interpolation for variable-rate playback.
+- K1 encoder = global sample tune, one semitone per detent, -12..+12.
+- Tune is captured when the pad is hit; moving K1 does not bend a currently
+  ringing sample.
+- PRESETS still selects DX voices A..E.
+- MASTER scales sample bank and DX synth together.
+
+BUILD
+-----
+  cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+  ./scripts/build-hardware-beta38-macos.sh
+
+Upload for review:
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta38.fwsc
+  hardware/ac791n/build/Beta38_Build_Report.txt
+  hardware/ac791n/build/Beta38_Preflight.txt
+
+DO NOT FLASH until all three have been independently reviewed.
