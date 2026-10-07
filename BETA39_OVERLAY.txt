@@ -1,0 +1,53 @@
+FM-1 B-Boy Edition — Hardware Beta 3.9 24-Chop Break
+
+Overlay this archive onto the repository that successfully built corrected
+Beta 3.8. Beta 3.9 deliberately depends on build_beta38.py so FM-1_880 remains
+the frozen immediate baseline.
+
+UPDATER IDENTITY
+----------------
+FM-1_890
+
+NORMAL MODE — BOOT DEFAULT
+--------------------------
+Exactly the hardware-proven Beta 3.8 mapping:
+- lower 19 keys: selected DX voice
+- top 8 keys: RIM / SHAKER / CONGA / OHH / CHH / CLAP / SNARE / KICK
+- PRESETS: DX A..E
+- K1: global sample tune ±12 semitones
+
+CHOP MODE
+---------
+Press FX once to toggle CHOP mode. The FX LED lights.
+
+- lowest 24 keys F3..E5: chops 1..24 of B-BOY BREAK 01
+- F5: CLAP
+- F#5: SNARE
+- G5: KICK
+- K1: chop + drum tune ±12 semitones
+- Link Chops ON: a new chop takes over immediately with a 64-frame crossfade
+- chops are one-shot slices; releasing the key does not stop the slice
+
+Press FX again to return to exact Beta 3.8 NORMAL mode.
+
+B-BOY BREAK 01
+--------------
+Original deterministic 100-BPM 1.5-bar phrase generated at build time from the
+frozen prototype drum assets. It is stored as 22.05 kHz mono PCM16 to keep the
+full Beta 3.8 bank in flash at the same time.
+
+24 equal musical slices = 24 successive 1/16-note fragments.
+Playback uses 64-bit absolute Q16.16 phase + linear interpolation into the
+44.1 kHz hardware audio path.
+
+BUILD
+-----
+  cd /Users/frien/Documents/GitHub/fm1-pocket-sampler
+  ./scripts/build-hardware-beta39-macos.sh
+
+Upload for review:
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta39.fwsc
+  hardware/ac791n/build/Beta39_Build_Report.txt
+  hardware/ac791n/build/Beta39_Preflight.txt
+
+DO NOT FLASH until all three have been independently reviewed.
