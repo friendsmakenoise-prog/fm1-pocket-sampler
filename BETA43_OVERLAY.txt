@@ -1,0 +1,83 @@
+FM-1 B-BOY EDITION
+BETA 4.3 / FM-1_930 — HOME LAUNCHER + 64-STEP SEQUENCER CORE
+=============================================================
+
+BASELINE
+--------
+Built directly on hardware-proven FM-1_920 / Beta 4.2.
+The exact DRUMS / GUITAR / BASS source bank and the FM-1_903 strip UI remain.
+
+HOME / NAVIGATION
+-----------------
+Boot now lands on a 240x240 four-tile HOME launcher inspired by the desktop UI:
+
+  SAMPLER   A/B/C CHOP
+  SYNTH     6-OP FM
+  DRUM      8 ONE-SHOTS
+  MIXER     A B C FM DR
+
+Hardware navigation:
+  HOME       always returns to launcher
+  SELECT     chooses a HOME tile
+  EDIT       enters highlighted tile
+  FX on HOME opens SEQ
+  FX in SEQ  returns to the previous instrument page
+  PLAY       global transport from any page
+  REC in SEQ toggles live-record arm
+
+This hardware HOME follows the desktop model's four top-level instrument tiles.
+MIXER is deliberately a visual/navigation foundation in this build; functional
+mixer work remains later. DRUM uses the currently hardware-proven eight-sample
+bank rather than pretending the desktop 16-pad kit is already ported.
+
+SEQUENCER CORE
+--------------
+Five lanes:
+  A / B / C / FM / DR
+
+First-pass timing model:
+  64 fixed steps
+  1/16-note grid
+  four bars at 4/4
+  40..240 BPM
+  default 90 BPM
+  one event per lane per step
+  live quantised record onto the current step
+  all five lanes dispatch together
+
+SEQ controls:
+  SELECT = lane A/B/C/FM/DR
+  K3     = BPM
+  PLAY   = run/stop
+  REC    = record arm
+  FX     = return
+  HOME   = launcher
+
+Input per lane:
+  A/B/C = lower 24 keys are chop 01..24
+  FM    = all 27 keys are FM notes
+  DR    = existing top 8 hardware drum keys
+
+Transport can continue while you leave SEQ and browse/perform elsewhere.
+
+NOT YET IN 4.3
+--------------
+- swing
+- 1/4..1/32 and triplet grids
+- count-in/click tools
+- overdub / replace / wait-for-note policy
+- step-edit tools / clear / undo
+- per-step velocity or FM chords
+- sequence persistence
+- functional mixer page
+- desktop 16-pad drum expansion
+
+Those remain the next layers after the timing/navigation foundation proves out.
+
+SAFETY
+------
+All FM-1_920 source-bank, app-slot, protected-region, recovery, RAMTEXT,
+SLOOP/Dexed and strip-UI gates remain active.
+
+Do not flash a generated candidate until the .fwsc, Beta43_Build_Report.txt and
+Beta43_Preflight.txt have been independently reviewed.
