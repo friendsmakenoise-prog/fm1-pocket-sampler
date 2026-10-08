@@ -105,3 +105,18 @@ FIX2 therefore:
   and sequencer dispatch reaches A/B/C, FM and DR destinations.
 
 No inherited payload/recovery/package safety gate is disabled.
+
+FIX3 VALIDATION NOTE
+--------------------
+FIX2 correctly moved the inherited Beta 3.8 drum routing validator to the
+pre-HOME source, but main() still redundantly re-ran that old validator after
+build_app() on the final 4.3 source.
+
+FIX3 removes only that redundant post-build syntax check and replaces it with:
+- exact comparison of all eight generated drum PCM16 arrays to the frozen bank;
+- retained drum engine/voice/tune/interpolation marker checks;
+- explicit proof that the 4.3 page router reaches full-key FM on SYNTH,
+  drum playback on DRUM, and the legacy split FM/drum fallback path.
+
+The inherited Beta 3.8 validator still runs before the intentional 4.3 routing
+rewrite. No package, recovery, source-bank or protected-region gate is weakened.

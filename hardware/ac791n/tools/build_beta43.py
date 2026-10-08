@@ -834,6 +834,64 @@ def validate_beta43_retained_payloads(before: str, after: str, drums: list[dict]
 
 
 
+def validate_beta43_final_drum_source(src: str, drums: list[dict]) -> None:
+    """Validate the inherited 8-pad drum engine after the 4.3 router rewrite."""
+    required = [
+        "#define BB_SAMPLE_FIRST_KEY 19u",
+        "#define BB_SAMPLE_PAD_COUNT 8u",
+        "#define BB_SAMPLE_KEY_MASK (0xFFu << BB_SAMPLE_FIRST_KEY)",
+        "#define BB_SAMPLE_TUNE_ENCODER 2u",
+        "BB_SAMPLE_DATA[BB_SAMPLE_PAD_COUNT]",
+        "BB_SAMPLE_LENGTH[BB_SAMPLE_PAD_COUNT]",
+        "bb_sample_voice[BB_SAMPLE_PAD_COUNT]",
+        "bb_sample_tune_steps",
+        "v->phase_q16 += v->step_q16",
+        "(s1 - s0)",
+        "bb_sample_mix_one(s);",
+        '"DRUM BANK 8"',
+        '"8 SAMPLE VOICES"',
+        '"K1 SAMPLE TUNE"',
+        '"LINEAR INTERPOLATION"',
+        '"C5-G5 DRUM PADS"',
+        '"TOP KEY ONE SHOT"',
+    ]
+    missing = [x for x in required if x not in src]
+    if missing:
+        raise SystemExit(f"STOP: Beta 4.3 retained drum-engine gates missing: {missing}")
+
+    # Compare every generated PCM16 drum payload against the frozen source bank.
+    for item in drums:
+        sym = DRUM["c_symbol"](item["label"])
+        m = re.search(
+            rf"static const int16_t {re.escape(sym)}\[\d+\] = \{{(.*?)\n\}};",
+            src, re.S,
+        )
+        if not m:
+            raise SystemExit(f"STOP: Beta 4.3 retained drum array missing: {sym}")
+        vals = [int(x) for x in re.findall(r"-?\d+", m.group(1))]
+        if vals != item["samples"]:
+            raise SystemExit(f"STOP: Beta 4.3 retained drum PCM changed: {sym}")
+
+    # Prove the new page-aware router explicitly reaches both FM and drum paths.
+    route = re.search(
+        r"static void bb430_route_keys\(uint32_t notes\)\n\{(.*?)\n\}",
+        src, re.S,
+    )
+    if not route:
+        raise SystemExit("STOP: Beta 4.3 final page-aware key router missing")
+    body = route.group(1)
+    route_required = [
+        "bb430_page==BB430_PAGE_SYNTH",
+        "bb_fm_from_keys(notes);",
+        "bb430_page==BB430_PAGE_DRUM",
+        "bb_sample_from_keys(notes);",
+        "bb_fm_from_keys(notes&~BB_SAMPLE_KEY_MASK);",
+    ]
+    missing = [x for x in route_required if x not in body]
+    if missing:
+        raise SystemExit(f"STOP: Beta 4.3 final FM/drum route missing: {missing}")
+
+
 def materialise_beta43():
     hashes=ORIG_MATERIALISE()
     bank=SOURCE_BANK()
@@ -990,8 +1048,10 @@ def main() -> int:
     app_image,buildmeta=SEED["build_app"]()
     src=(GEN/"bboy_beta43.c").read_text()
     DXBANK["validate_bank_source"](src)
-    drums=DRUM["read_bank"](); DRUM["validate_bank_source"](src,drums)
-    B42_VALIDATE(src,bank); validate_beta43_home_seq(src)
+    drums=DRUM["read_bank"]()
+    validate_beta43_final_drum_source(src,drums)
+    B42_VALIDATE(src,bank)
+    validate_beta43_home_seq(src)
 
     required_markers=[
         b"PATCH BANK 5",b"SAMPLER ALPHA",b"DRUM BANK 8",b"CHOP MODE 24",
