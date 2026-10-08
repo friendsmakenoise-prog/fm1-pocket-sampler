@@ -574,18 +574,45 @@ def patch_generated_source(main: str) -> str:
     else bb903_render_performance(px,sy);'''
     main = replace_once(main, old_render, new_render, "page-aware strip renderer")
 
-    old_cursor = """    if (bb40_cursor_dirty) {
-        bb40_cursor_dirty=0u;
-        if (bb40_edit_mode && bb40_edit_stage==BB40_STAGE_CHOP) { bb40_wave_cache_valid=0u; bb903_mark_wave_status(); }
-        else bb903_mark(BB903_STATUS_MASK);
-    }"""
-    new_cursor = """    if (bb40_cursor_dirty) {
-        bb40_cursor_dirty=0u;
-        if (bb430_page==BB430_PAGE_SEQ) bb903_mark(BB430_SEQ_GRID_MASK);
-        else if (bb40_edit_mode && bb40_edit_stage==BB40_STAGE_CHOP) { bb40_wave_cache_valid=0u; bb903_mark_wave_status(); }
-        else bb903_mark(BB903_STATUS_MASK);
-    }"""
-    main = replace_once(main, old_cursor, new_cursor, "page-aware cursor dirty mask")
+    # The 903 strip service is emitted from a raw C template whose braces are
+    # intentionally doubled. Do not key this safety-critical patch to one brace
+    # spelling. Patch the single cursor-dirty section structurally inside the
+    # live bb903_ui_service() function and verify the inherited behaviour first.
+    service_sig = "static __attribute__((noinline,used)) void bb903_ui_service(uint32_t notes)"
+    if main.count(service_sig) != 1:
+        raise SystemExit(f"STOP: Beta 4.3 strip service anchor count {main.count(service_sig)}, expected 1")
+    service_start = main.index(service_sig)
+    service_end = main.index("static void bb903_ui_init", service_start)
+    service = main[service_start:service_end]
+    cursor_token = "if (bb40_cursor_dirty)"
+    if service.count(cursor_token) != 1:
+        raise SystemExit(f"STOP: Beta 4.3 cursor-dirty block count {service.count(cursor_token)}, expected 1")
+    cursor_start = service.index(cursor_token)
+    # Keep the original indentation, including raw-template brace spelling, out
+    # of the match. The following notes/audio-idle gate is the stable boundary.
+    notes_token = "if (notes || !bb40_audio_idle() || !bb903_due(now)) return;"
+    if service.count(notes_token) != 1:
+        raise SystemExit(f"STOP: Beta 4.3 strip-service notes gate count {service.count(notes_token)}, expected 1")
+    cursor_end = service.index(notes_token, cursor_start)
+    inherited_cursor = service[cursor_start:cursor_end]
+    for need in ("bb40_cursor_dirty=0u;", "bb903_mark_wave_status();", "BB903_STATUS_MASK"):
+        if need not in inherited_cursor:
+            raise SystemExit(f"STOP: Beta 4.3 inherited cursor behaviour missing before patch: {need}")
+    if "BB430_SEQ_GRID_MASK" in inherited_cursor:
+        raise SystemExit("STOP: Beta 4.3 cursor block appears already patched")
+    brace_open = "{{" if "{{" in inherited_cursor else "{"
+    brace_close = "}}" if "}}" in inherited_cursor else "}"
+    new_cursor = (
+        "if (bb40_cursor_dirty) " + brace_open + "\n"
+        "        bb40_cursor_dirty=0u;\n"
+        "        if (bb430_page==BB430_PAGE_SEQ) bb903_mark(BB430_SEQ_GRID_MASK);\n"
+        "        else if (bb40_edit_mode && bb40_edit_stage==BB40_STAGE_CHOP) " + brace_open +
+        " bb40_wave_cache_valid=0u; bb903_mark_wave_status(); " + brace_close + "\n"
+        "        else bb903_mark(BB903_STATUS_MASK);\n"
+        "    " + brace_close + "\n    "
+    )
+    service = service[:cursor_start] + new_cursor + service[cursor_end:]
+    main = main[:service_start] + service + main[service_end:]
 
     old_wave_gate = "    if ((bb903_dirty_mask&BB903_WAVE_MASK) && !bb903_wave_cache_step()) return;"
     new_wave_gate = "    if (bb430_page==BB430_PAGE_SAMPLER && bb40_edit_mode && (bb903_dirty_mask&BB903_WAVE_MASK) && !bb903_wave_cache_step()) return;"
@@ -733,17 +760,101 @@ def validate_beta43_home_seq(src: str) -> None:
         raise SystemExit("STOP: Beta 4.3 FM/drum destinations missing")
 
 
+def _bb430_const_array_block(src: str, symbol: str) -> str:
+    """Return one complete static const array definition for retention comparison."""
+    pat = (
+        r"static const [^\n;=]*\b" + re.escape(symbol) +
+        r"\s*\[[^\]]*\]\s*=\s*\{.*?\n\};"
+    )
+    m = re.search(pat, src, re.S)
+    if not m:
+        raise SystemExit(f"STOP: Beta 4.3 retained payload symbol missing: {symbol}")
+    return m.group(0)
+
+
+def validate_beta43_retained_payloads(before: str, after: str, drums: list[dict]) -> None:
+    # 4.3 is a routing/UI/sequencer change, not a sample/voice-bank rewrite.
+    # Prove the actual hardware-proven 4.2 A/B/C bank, all eight 3.8 drum PCM
+    # arrays and all five proven DX7 patch payloads survived byte-for-byte.
+    frozen = [
+        "BB420_ULAW_DECODE",
+        "BB420_SOURCE_A", "BB420_SOURCE_B", "BB420_SOURCE_C",
+        "BB_DX7_PITCH_TEST_VOICE", "BB_DX7_FM_STACK_VOICE",
+        "BB_DX7_FEEDBACK_VOICE", "BB_DX7_FIXED316_VOICE",
+        "BB_DX7_MULTI_ALG5_VOICE",
+    ]
+    frozen += [DRUM["c_symbol"](item["label"]) for item in drums]
+
+    changed = []
+    for sym in frozen:
+        if _bb430_const_array_block(before, sym) != _bb430_const_array_block(after, sym):
+            changed.append(sym)
+    if changed:
+        raise SystemExit(f"STOP: Beta 4.3 changed inherited audio payload array(s): {changed}")
+
+    # The old Beta 3.8 validator required the literal
+    #     bb_fm_from_keys(notes & ~BB_SAMPLE_KEY_MASK);
+    # in the monolithic normal-loop router. 4.3 intentionally replaces that
+    # router with bb430_route_keys(). Prove the equivalent/new destinations
+    # structurally instead of preserving obsolete syntax.
+    route = re.search(
+        r"static void bb430_route_keys\(uint32_t notes\)\n\{(.*?)\n\}",
+        after, re.S,
+    )
+    if not route:
+        raise SystemExit("STOP: Beta 4.3 page-aware key router missing")
+    body = route.group(1)
+
+    route_required = [
+        "bb430_page==BB430_PAGE_SYNTH",
+        "bb_fm_from_keys(notes);",
+        "bb430_page==BB430_PAGE_DRUM",
+        "bb_sample_from_keys(notes);",
+        "bb_fm_from_keys(notes&~BB_SAMPLE_KEY_MASK);",
+    ]
+    missing = [x for x in route_required if x not in body]
+    if missing:
+        raise SystemExit(f"STOP: Beta 4.3 page-aware FM/drum route missing: {missing}")
+
+    dispatch = re.search(
+        r"static void bb430_seq_dispatch\(uint32_t step\)\n\{(.*?)\n\}",
+        after, re.S,
+    )
+    if not dispatch:
+        raise SystemExit("STOP: Beta 4.3 sequencer dispatch function missing")
+    db = dispatch.group(1)
+    dispatch_required = [
+        "BB430_TRACK_FM", "bb_fm_note_on",
+        "BB430_TRACK_DR", "bb_sample_trigger",
+        "bb430_seq_trigger_sampler",
+    ]
+    missing = [x for x in dispatch_required if x not in db]
+    if missing:
+        raise SystemExit(f"STOP: Beta 4.3 sequencer destination route missing: {missing}")
+
+
+
 def materialise_beta43():
     hashes=ORIG_MATERIALISE()
     bank=SOURCE_BANK()
     main_path=GEN/"bboy_beta43.c"
-    main=patch_generated_source(main_path.read_text())
+
+    # Validate the complete inherited hardware-proven 4.2 source BEFORE the
+    # page-aware router is intentionally substituted. This preserves every
+    # historical bank/DSP/source gate at the architecture it was written for.
+    before=main_path.read_text()
+    DXBANK["validate_bank_source"](before)
+    drums=DRUM["read_bank"]()
+    DRUM["validate_bank_source"](before,drums)
+    B42_VALIDATE(before,bank)
+
+    main=patch_generated_source(before)
     main_path.write_text(main)
 
-    DXBANK["validate_bank_source"](main)
-    drums=DRUM["read_bank"]()
-    DRUM["validate_bank_source"](main,drums)
-    B42_VALIDATE(main,bank)
+    # After the intentional router replacement, prove immutable audio payloads
+    # are byte-for-byte unchanged and prove the NEW live route reaches sampler,
+    # FM and drum destinations, including the five-lane sequencer dispatcher.
+    validate_beta43_retained_payloads(before,main,drums)
     validate_beta43_home_seq(main)
 
     hashes["bboy_beta43.c"]=hashlib.sha256(main_path.read_bytes()).hexdigest()

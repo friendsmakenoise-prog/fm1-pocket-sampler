@@ -81,3 +81,27 @@ SLOOP/Dexed and strip-UI gates remain active.
 
 Do not flash a generated candidate until the .fwsc, Beta43_Build_Report.txt and
 Beta43_Preflight.txt have been independently reviewed.
+
+FIX1 MATERIALISER NOTE
+----------------------
+The bb903_ui_service cursor-dirty migration is patched structurally because the
+hardware-proven 903 strip service is emitted from a raw C template with doubled
+braces. The gate still requires exactly one live cursor block and verifies the
+inherited waveform/status redraw behaviour before replacing it.
+
+FIX2 VALIDATION NOTE
+--------------------
+The inherited Beta 3.8 drum validator expects the pre-HOME monolithic routing
+literal `bb_fm_from_keys(notes & ~BB_SAMPLE_KEY_MASK);`. Beta 4.3 deliberately
+replaces that normal-loop router with `bb430_route_keys()`.
+
+FIX2 therefore:
+- runs all inherited DX/drum/Beta4.2 validators on the exact pre-routing source;
+- then performs the intentional 4.3 page-aware routing rewrite;
+- proves A/B/C mu-law arrays, all 8 drum PCM arrays and all 5 DX patch arrays
+  are byte-for-byte identical before/after the rewrite;
+- proves the new SYNTH page reaches FM, DRUM page reaches the drum sampler,
+  legacy sampler-performance fallback still splits drum/FM keys correctly,
+  and sequencer dispatch reaches A/B/C, FM and DR destinations.
+
+No inherited payload/recovery/package safety gate is disabled.
