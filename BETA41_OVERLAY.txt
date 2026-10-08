@@ -1,0 +1,98 @@
+FM-1 B-BOY EDITION
+BETA 4.1 / FM-1_910 — A/B/C SAMPLER TRACKS ALPHA
+==================================================
+
+BASELINE
+--------
+Built directly on the hardware-proven FM-1_903 strip-UI architecture.
+
+Beta 4.1 is an architecture milestone before the sequencer. It turns the
+single editable sampler layer into three genuine sampler tracks: A, B and C.
+
+IMPORTANT TEST-SOURCE DECISION
+------------------------------
+A, B and C deliberately reference the SAME single embedded B-BOY BREAK 01 PCM
+for this alpha. The audio payload is not duplicated.
+
+What is independent is the track state and playback engine:
+- master START / END
+- 8 / 16 / 24 / MAN chop mode
+- chop boundaries
+- selected chop
+- per-track tune
+- per-track level
+- per-chop tune
+- per-chop level
+- Link Chops
+- manual-chop state
+- zoom / START-END focus state
+- independent mono current/tail playback pair
+
+This lets the hardware prove three simultaneous sampler streams before a later
+sample-bank/storage build gives A/B/C different source PCM.
+
+TRACK SELECTION
+---------------
+Physical key 24 = A
+Physical key 25 = B
+Physical key 26 = C
+
+The top three keys select tracks in:
+- EDIT mode
+- FX Chop performance mode
+
+The selected track's top key LED is lit.
+
+In FX Chop mode the top three keys no longer fire the inherited clap/snare/kick
+mapping. Their Chop-mode role is exclusively A/B/C track selection.
+
+PLAYBACK MODEL
+--------------
+Each track is mono internally and keeps the proven 64-frame retrigger
+crossfade. The three tracks are independent of one another:
+
+A can continue while B starts.
+B can be retriggered without cutting A or C.
+C can play simultaneously with A and B.
+
+All three currently read from the same Break 01 PCM, but each triggered voice
+captures its own start/end/tune/gain at trigger time.
+
+UI
+--
+The hardware-proven FM-1_903 double-buffered strip renderer is retained.
+
+Switching A/B/C loads that track's independent edit state and invalidates the
+waveform view. UI work remains performance-subordinate: audio/input wins and
+the display is allowed to catch up afterwards.
+
+SUGGESTED HARDWARE TEST
+-----------------------
+1. Enter EDIT.
+2. Select A with top key 24. Give A an obvious track tune, e.g. -12.
+3. Select B with top key 25. Give B a different tune, e.g. 0 or +7.
+4. Select C with top key 26. Give C another tune, e.g. +12.
+5. Change a chop boundary or zoom on each track so state recall is obvious.
+6. Switch A/B/C repeatedly and verify every track restores its own state.
+7. Exit EDIT and enter FX Chop performance.
+8. Select A and trigger a long chop.
+9. Before A finishes, select B and trigger another chop, then C.
+10. Confirm all three overlap.
+11. Hammer/retrigger B: B should replace/crossfade itself while A/C continue.
+12. Confirm the 903 smooth UI, LEDs and audio behaviour remain intact.
+
+LIMITS
+------
+- A/B/C share Break 01 PCM only for this architecture alpha.
+- no persistence yet; power cycling resets edits
+- no sequencer lane yet
+- no user sample storage/loading yet
+- each sampler track is mono internally for now
+
+SAFETY
+------
+All existing stock-package, UBOOT, OTA, protected-region, RAM-flash-code,
+entry-point, SLOOP-pin and Dexed-pin gates remain in force.
+
+Do not flash a generated candidate until the .fwsc, Beta41_Build_Report.txt
+and Beta41_Preflight.txt have been independently reviewed.
