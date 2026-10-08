@@ -248,7 +248,7 @@ static void bb440_dispatch_event(uint32_t track,uint32_t step,uint32_t abs_tick)
             dur=(bb440_grid_ticks(bb440_seq_grid[track])*gate+99u)/100u; if (!dur) dur=1u;
             bb440_fm_noteoff_tick=abs_tick+dur; bb440_fm_noteoff_active=1u;
         }
-    } else {
+    } else if (track==BB430_TRACK_DR) {
         if (ev) for (p=0u;p<BB_SAMPLE_PAD_COUNT;p++) if (ev&(1u<<p)) bb_sample_trigger(p);
     }
 }

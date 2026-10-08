@@ -105,3 +105,28 @@ Expected review files:
 
 DO NOT FLASH the Beta 4.4 candidate until all three files have been independently
 reviewed.
+
+FIX1 - EXPLICIT DR SEQUENCER DESTINATION
+----------------------------------------
+The original Beta 4.4 overlay used the final `else` branch of
+bb440_dispatch_event() for the fifth sequencer lane. At runtime that branch
+was logically DR because the only valid track indexes are A/B/C/FM/DR, but the
+4.4 retained-payload validator deliberately requires the drum destination to
+be named explicitly.
+
+FIX1 changes only that destination branch to:
+
+    else if (track==BB430_TRACK_DR)
+
+This is stronger than relaxing the validator: an invalid/future track can no
+longer fall through into bb_sample_trigger(). The A/B/C sampler route, FM route,
+drum sample payloads, 96-PPQN engine, desktop controls and all safety gates are
+otherwise unchanged.
+
+FIX2 compile correction
+-----------------------
+The pinned SLOOP HAL exposes OCT+ as FM1_BTN_OCT_UP. Earlier Beta 4.4 fragments
+incorrectly referenced a non-existent BB40_BTN_OCT_UP alias. All new SEQ OCT+
+button/LED paths now use the authoritative HAL constant FM1_BTN_OCT_UP, and the
+Beta 4.4 source validator requires that exact mapping. OCT- retains the inherited
+hardware-proven BB40_BTN_OCT_DOWN alias.

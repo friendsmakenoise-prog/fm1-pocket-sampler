@@ -4,7 +4,7 @@ static void bb430_handle_buttons(uint32_t notes)
     owned=(1u<<BB430_BTN_HOME)|(1u<<BB430_BTN_SEL)|(1u<<BB430_BTN_SEQ)|
           (1u<<BB430_BTN_FX)|(1u<<BB430_BTN_EDIT)|(1u<<BB430_BTN_PLAY)|(1u<<BB430_BTN_REC);
     if (bb430_page==BB430_PAGE_SEQ)
-        owned|=(1u<<BB440_BTN_GLO)|(1u<<BB440_BTN_ARP)|(1u<<BB40_BTN_OCT_DOWN)|(1u<<BB40_BTN_OCT_UP);
+        owned|=(1u<<BB440_BTN_GLO)|(1u<<BB440_BTN_ARP)|(1u<<BB40_BTN_OCT_DOWN)|(1u<<FM1_BTN_OCT_UP);
     fm1_in.pressed&=~owned; fm1_in.released&=~owned;
 
     if (p&(1u<<BB430_BTN_HOME)) { bb430_go_home(notes); return; }
@@ -46,7 +46,7 @@ static void bb430_handle_buttons(uint32_t notes)
         if (p&(1u<<BB430_BTN_FX)) { bb440_quantize_current(); return; }
         if (p&(1u<<BB440_BTN_ARP)) { bb440_toggle_click(); return; }
         if (p&(1u<<BB40_BTN_OCT_DOWN)) { bb440_cycle_timing(); return; }
-        if (p&(1u<<BB40_BTN_OCT_UP)) { bb440_toggle_mute(); return; }
+        if (p&(1u<<FM1_BTN_OCT_UP)) { bb440_toggle_mute(); return; }
         if (p&(1u<<BB430_BTN_REC)) { bb440_cycle_rec_mode(); return; }
         return;
     }

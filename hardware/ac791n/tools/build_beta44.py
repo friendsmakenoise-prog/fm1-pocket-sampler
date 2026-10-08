@@ -106,7 +106,10 @@ def patch_beta44_source(main: str) -> str:
     if '"BBOY STARTUP 932"' not in main:
         raise SystemExit("STOP: Beta 4.4 inherited startup marker missing")
     main = main.replace('"BBOY STARTUP 932"', '"BBOY STARTUP 940"', 1)
-    main = main.replace('"FM-1_932"', '"FM-1_940"')
+    # Promote the identity token in every generated-source spelling, not only
+    # an exact quoted C literal.  The transformed 4.3.2 seed can materialise
+    # the product ID through more than one source form.
+    main = main.replace("FM-1_932", "FM-1_940")
     main = replace_once(main, '"FIXED 1/16 FIRST PASS"', '"VARIABLE GRID DESKTOP PASS"', "grid identity")
 
     # The click mixer is called from the existing audio path, which appears
@@ -181,7 +184,7 @@ def validate_beta44_source(src: str) -> None:
     missing = [x for x in required if x not in src]
     if missing:
         raise SystemExit(f"STOP: Beta 4.4 source gates missing: {missing}")
-    forbidden = ['"FIXED 1/16 FIRST PASS"','"BBOY STARTUP 932"','"FM-1_932"',
+    forbidden = ['"FIXED 1/16 FIRST PASS"','"BBOY STARTUP 932"','FM-1_932',
                  "static uint32_t bb430_step_period_ticks(void)","bb430_seq_record^=1u;"]
     stale = [x for x in forbidden if x in src]
     if stale:
@@ -200,7 +203,7 @@ def validate_beta44_source(src: str) -> None:
     if not btn:
         raise SystemExit("STOP: Beta 4.4 button router missing")
     for need in ("BB440_BTN_ARP","bb440_toggle_click()","BB440_BTN_GLO","bb440_cycle_countin()",
-                 "BB40_BTN_OCT_DOWN","bb440_cycle_timing()","BB40_BTN_OCT_UP","bb440_toggle_mute()",
+                 "BB40_BTN_OCT_DOWN","bb440_cycle_timing()","FM1_BTN_OCT_UP","bb440_toggle_mute()",
                  "BB430_BTN_FX","bb440_quantize_current()","BB430_BTN_REC","bb440_cycle_rec_mode()"):
         if need not in btn.group(1):
             raise SystemExit(f"STOP: Beta 4.4 desktop SEQ button mapping missing: {need}")
@@ -251,6 +254,8 @@ def materialise_beta44():
     main_path = GEN / "bboy_beta43.c"
     before = main_path.read_text()
     main = patch_beta44_source(before)
+    if "FM-1_932" in main or "BBOY STARTUP 932" in main:
+        raise SystemExit("STOP: Beta 4.4 source identity promotion incomplete before compile")
     drums = DRUM["read_bank"]()
     validate_beta44_retained_payloads(before, main, drums)
     validate_beta44_source(main)
