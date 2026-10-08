@@ -1,0 +1,178 @@
+FM-1 B-BOY EDITION
+BETA 4.3.1 / FM-1_931 — DESKTOP CONTROL MAP CLEANUP
+====================================================
+
+PURPOSE
+-------
+This is the navigation/input correction before serious sequencer testing.
+It builds from the same hardware-proven FM-1_920 source-bank baseline as 4.3,
+retains the 64-step timing core, and changes the live hardware control map to
+follow the desktop B-Boy Edition instead of the temporary 4.3 engineering map.
+
+DESKTOP-ALIGNED CONTROL MAP
+---------------------------
+HOME
+  - always returns directly to the four-tile launcher in one press.
+
+SELECT dial
+  - highlights SAMPLER / SYNTH / DRUM / MIXER on HOME.
+
+SEL button (physical matrix button 3)
+  - HOME: enter highlighted instrument.
+  - SEQ: clear the current lane/current step (desktop short-SEL behaviour).
+
+EDIT
+  - no longer selects a HOME tile.
+  - context return to the current instrument working page.
+  - the old sampler engineering/performance test page is no longer reachable.
+
+SEQ button (physical matrix button 11)
+  - opens the current instrument sequencer from SAMPLER / SYNTH / DRUM.
+  - pressing SEQ again returns to that instrument working page.
+  - MIXER has no sequence lane, matching the desktop architecture.
+
+FX
+  - has no navigation duty in 4.3.1.
+  - reserved for the desktop quick-FX / sequencer-quantise behaviour when that
+    functionality is ported.
+
+PLAY
+  - global sequencer transport from any page.
+
+REC
+  - SEQ: arm/disarm live quantised recording.
+  - SAMPLER: retains the proven manual-chop REC function.
+
+SEQUENCER PERSONALITY
+---------------------
+SEQ follows the instrument that opened it:
+
+  SAMPLER -> A/B/C lane
+    - existing top-three A/B/C selector keys choose A/B/C exactly as on the
+      sampler working page.
+    - lower 24 keys remain chop events.
+
+  SYNTH -> FM lane
+    - all 27 keys are FM note events.
+
+  DRUM -> DR lane
+    - LEFTMOST 8 keys are the eight existing one-shots.
+
+SELECT is NOT repurposed as an A/B/C/FM/DR lane selector.
+
+DRUM KEY MOVE
+-------------
+The existing hardware-proven 8-sample bank is unchanged byte-for-byte.
+Only its page/sequence input mapping changes:
+
+  old temporary mapping: right/top 8 note keys
+  Beta 4.3.1 mapping:    leftmost 8 note keys
+
+Both the DRUM working page and DR sequencer lane use the leftmost eight keys.
+The underlying PCM data, voice engine, tune/interpolation and retrigger code are
+unchanged and continue to be validated against the frozen bank.
+
+STALE BUTTON EDGE FIX
+---------------------
+4.3 could leave an unhandled FX/EDIT/SEQ edge in fm1_in.pressed and consume it
+after a later HOME transition. That explains HOME occasionally showing SEQ
+before HOME.
+
+4.3.1 captures and clears HOME / SEL / SEQ / FX / EDIT / PLAY / REC as one
+event set before any page transition. HOME has first priority, so a stale edge
+cannot reopen another page after HOME has been selected.
+
+SAMPLER TEST PAGE RETIREMENT
+----------------------------
+The old inherited sampler engineering/performance screen is removed from the
+live page renderer and the obsolete EDIT toggle helper is removed. The proven
+sampler edit/chop/trim/preview/voice code remains; SAMPLER now always lands on
+its proper working/edit surface.
+
+This should also allow the unused legacy page code to be discarded by the
+compiler/linker rather than being kept reachable by the page dispatcher.
+
+STATIC SELF-CHECKS PERFORMED BEFORE PACKAGING
+---------------------------------------------
+PASS - builder parses as Python.
+PASS - HOME SEL uses physical matrix button 3.
+PASS - SEQ uses physical matrix button 11.
+PASS - HOME consumes navigation edges before changing page.
+PASS - HOME has first transition priority.
+PASS - FX has no navigation branch.
+PASS - dedicated SEQ enter/return branch exists.
+PASS - DRUM page routes through left-eight direct sample triggers.
+PASS - DR sequencer lane routes left-eight direct sample triggers.
+PASS - sampler live route is working/edit only.
+PASS - sampler SEQ follows existing A/B/C selection.
+PASS - short SEL clears current SEQ step.
+PASS - obsolete five-lane SELECT helper absent.
+PASS - obsolete sampler test-page toggle helper absent.
+PASS - generated C block has balanced braces.
+PASS - A/B/C WAV hashes exactly match the hardware-proven Beta 4.2 sources.
+
+BUILD
+-----
+From the repository root:
+
+  ./scripts/build-hardware-beta431-macos.sh
+
+or:
+
+  bash ./scripts/build-hardware-beta431-macos.sh
+
+Expected review files:
+
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta431.fwsc
+  hardware/ac791n/build/Beta431_Build_Report.txt
+  hardware/ac791n/build/Beta431_Preflight.txt
+
+Do not flash the generated candidate until those three files have been
+independently reviewed.
+
+LIVE SEQUENCER UI FIX
+---------------------
+The hardware test of FM-1_930 proved the 64-step sequencer timing/audio core,
+but exposed an important UI scheduling issue inherited from the 903 safety
+baseline: the strip service globally waited for bb40_audio_idle() before doing
+any display work. A busy sequence can therefore keep the screen delayed almost
+indefinitely.
+
+Beta 4.3.1 changes that policy without removing the sampler safety behaviour:
+
+- SAMPLER waveform/edit remains gated by bb40_audio_idle().
+- HOME / SEQ / SYNTH / DRUM / MIXER may service the existing nonblocking
+  one-strip-at-a-time display path while sequence audio is active.
+- physically held keys still take priority over display work.
+- the sequencer playhead no longer dirties all six grid strips on every step.
+- only the strip row(s) containing the previous/current playhead are marked.
+- dirty bits and the existing prepared-strip stale check coalesce updates, so
+  the LCD displays the latest transport position rather than accumulating a
+  delayed queue of old playhead frames.
+- BPM/REC changes redraw the header only; start/stop redraw header plus the
+  affected playhead row when SEQ is visible.
+- when SEQ is not visible, transport steps do not generate display work.
+
+New linked proof markers:
+  SEQ LIVE STRIP FASTLANE
+  COALESCED PLAYHEAD ROWS
+
+This is deliberately not a return to direct or blocking LCD drawing. The
+FM-1_903 double 240x24 buffers, nonblocking LCD completion polling and deferred
+strip DMA remain the display transport.
+
+
+FIX2 LINK-ANCHOR NOTE
+---------------------
+The first 4.3.1 build reached compile/link successfully, but the optimizer
+inlined three new navigation/input helpers that the final symbol-table proof
+expects as explicit linked anchors. FIX2 marks exactly those helpers
+`noinline,used`:
+
+  bb431_edit_current
+  bb431_seq_clear_current
+  bb430_drum_keys
+
+This changes no routing logic; it makes the source contract and final linked
+symbol gate agree. All pre-existing package/recovery/payload/UI gates remain
+unchanged.
