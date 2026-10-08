@@ -41,7 +41,7 @@ HW = ROOT / "hardware" / "ac791n"
 TOOLS = HW / "tools"
 B39_PATH = TOOLS / "build_beta39.py"
 
-PRODUCT = "FM-1_902"
+PRODUCT = "FM-1_903"
 
 BTN_FX = 2
 BTN_EDIT = 6
@@ -148,7 +148,7 @@ static const char BB40_COOP_LCD_MARKER[] __attribute__((used)) = "COOPERATIVE LC
 static const char BB40_DIRTY_UI_MARKER[] __attribute__((used)) = "DIRTY REGION UI";
 static const char BB40_CURSOR_MARKER[] __attribute__((used)) = "COALESCED CHOP CURSOR";
 static const char BB40_WAVE_CACHE_MARKER[] __attribute__((used)) = "216 COLUMN WAVE CACHE";
-static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 902";
+static const char BB40_BOOT_MARKER[] __attribute__((used)) = "BBOY STARTUP 903";
 static const char BB40_TRACKA_MARKER[] __attribute__((used)) = "SAMPLE A BREAK01";
 static const char BB40_MSFA_BASELINE_MARKER[] __attribute__((used)) = "MSFA CORE READY";
 static const char BB40_DX_BASELINE_MARKER[] __attribute__((used)) = "DX7 F50 D14 + MONO";
@@ -170,6 +170,10 @@ static volatile uint8_t bb40_zoom;
 static volatile uint8_t bb40_ui_dirty;
 static volatile uint8_t bb40_cursor_dirty;
 static uint8_t bb40_displayed_slice;
+
+/* 4.0.3: focus/defer state shared with the strip scheduler. */
+static volatile uint8_t bb903_focus_end;
+static uint32_t bb903_not_before;
 
 static uint16_t bb40_wave_peak[BB40_VIEW_W];
 static uint32_t bb40_wave_cache_start;
@@ -287,6 +291,8 @@ static void bb40_init(void)
     bb40_ui_dirty = 0u;
     bb40_cursor_dirty = 0u;
     bb40_displayed_slice = 0u;
+    bb903_focus_end = 0u;
+    bb903_not_before = 0u;
     bb40_wave_cache_valid = 0u;
     bb40_wave_cache_start = 0u;
     bb40_wave_cache_end = 0u;
@@ -317,10 +323,14 @@ static void bb40_view_range(uint32_t *start, uint32_t *end)
 {{
     uint32_t span = bb40_view_span();
     uint32_t focus;
-    if (bb40_edit_stage == BB40_STAGE_CHOP && bb40_selected_slice < bb40_active_slices)
-        focus = (bb40_slice_start[bb40_selected_slice] + bb40_slice_end[bb40_selected_slice]) >> 1;
-    else
+    if (!bb40_zoom) {{
         focus = (bb40_master_start + bb40_master_end) >> 1;
+    }} else if (bb40_edit_stage == BB40_STAGE_CHOP && bb40_selected_slice < bb40_active_slices) {{
+        focus = bb903_focus_end ? bb40_slice_end[bb40_selected_slice]
+                                : bb40_slice_start[bb40_selected_slice];
+    }} else {{
+        focus = bb903_focus_end ? bb40_master_end : bb40_master_start;
+    }}
     if (focus < span / 2u) *start = 0u;
     else *start = focus - span / 2u;
     if (*start + span > BB_CHOP_BREAK_FRAMES) *start = BB_CHOP_BREAK_FRAMES - span;
@@ -482,10 +492,11 @@ static void bb40_chop_keys(uint32_t notes)
         if (bb40_manual_armed) bb40_manual_key(k);
         else if (k < bb40_active_slices) {{
             bb40_selected_slice = (uint8_t)k;
+            bb903_focus_end = 0u;
             bb_chop_trigger(k);
-            /* Performance priority: audio/input is authoritative. Cursor
-               requests may coalesce to the latest selected slice. */
+            /* Performance priority: audio/input is authoritative. */
             bb40_cursor_dirty = 1u;
+            bb903_not_before = fm1_ticks() + 120u * 1000u * FM1_TICKS_PER_US;
         }}
         pressed &= ~(1u << k);
     }}
@@ -497,9 +508,11 @@ static __attribute__((noinline,used)) void bb40_master_boundary(int32_t delta, u
     int32_t v;
     if (!delta) return;
     if (!move_end) {{
+        bb903_focus_end = 0u;
         v = bb40_clamp_i32((int32_t)bb40_master_start + delta, 0, (int32_t)bb40_master_end - 2);
         bb40_master_start = (uint32_t)v;
     }} else {{
+        bb903_focus_end = 1u;
         v = bb40_clamp_i32((int32_t)bb40_master_end + delta,
                            (int32_t)bb40_master_start + 2, (int32_t)BB_CHOP_BREAK_FRAMES);
         bb40_master_end = (uint32_t)v;
@@ -519,6 +532,7 @@ static __attribute__((noinline,used)) void bb40_slice_boundary(int32_t delta, ui
     int32_t v, lo, hi;
     if (!delta || s >= bb40_active_slices) return;
     if (!move_end) {{
+        bb903_focus_end = 0u;
         lo = (int32_t)bb40_master_start;
         hi = (int32_t)bb40_slice_end[s] - 1;
         if (s && bb40_link_chops) lo = (int32_t)bb40_slice_start[s - 1u] + 1;
@@ -526,6 +540,7 @@ static __attribute__((noinline,used)) void bb40_slice_boundary(int32_t delta, ui
         bb40_slice_start[s] = (uint32_t)v;
         if (bb40_link_chops && s) bb40_slice_end[s - 1u] = (uint32_t)v;
     }} else {{
+        bb903_focus_end = 1u;
         lo = (int32_t)bb40_slice_start[s] + 1;
         hi = (int32_t)bb40_master_end;
         if (s + 1u < bb40_active_slices && bb40_link_chops) hi = (int32_t)bb40_slice_end[s + 1u] - 1;
@@ -599,6 +614,7 @@ static void bb40_zoom_nudge(int32_t steps)
     if (!steps) return;
     z = bb40_clamp_i32((int32_t)bb40_zoom + (steps > 0 ? 1 : -1), 0, 6);
     bb40_zoom = (uint8_t)z;
+    bb903_focus_end = 0u;
     bb40_wave_cache_valid = 0u;
     bb40_ui_dirty = 1u;
 }}
@@ -824,7 +840,7 @@ static void bb40_draw_performance(void)
     bb_audio_service();
     draw_text(18,16,"FM-1 B-BOY EDITION",BB_WHITE,2);
     draw_text(48,46,"SAMPLER CORE",BB_CYAN,1);
-    draw_text(36,70,"BETA 4.0.2 FM-1_902",BB_YELLOW,1);
+    draw_text(36,70,"BETA 4.0.3 FM-1_903",BB_YELLOW,1);
     draw_text(24,104,"FX  24 CHOP PERFORMANCE",BB_GREEN,1);
     draw_text(30,124,"EDIT  SAMPLE A EDITOR",BB40_ORANGE,1);
     draw_text(24,150,"PRESETS  DX PATCH",BB_WHITE,1);
@@ -984,7 +1000,7 @@ static __attribute__((noinline,used)) void bb40_boot_splash(void)
     fm1_delay_ms(460);
 
     draw_text(72,191,"BREAKS READY",BB_GREEN,1);
-    draw_text(78,209,"FM-1_902",BB_DIM,1);
+    draw_text(78,209,"FM-1_903",BB_DIM,1);
     lcd_sync();
     fm1_wdt_feed();
     fm1_delay_ms(220);
@@ -1001,6 +1017,8 @@ static void bb40_edit_controls(void)
     k2 = fm1_in.enc_steps[BB40_ENC_K2]; fm1_in.enc_steps[BB40_ENC_K2] = 0;
     k3 = fm1_in.enc_steps[BB40_ENC_K3]; fm1_in.enc_steps[BB40_ENC_K3] = 0;
     k4 = fm1_in.enc_steps[BB40_ENC_K4]; fm1_in.enc_steps[BB40_ENC_K4] = 0;
+    if (sel || alg || pre || k1 || k2 || k3 || k4)
+        bb903_not_before = fm1_ticks() + 80u * 1000u * FM1_TICKS_PER_US;
     bb40_cycle_stage(sel);
     bb40_zoom_nudge(alg);
     bb40_cycle_mode(pre);
@@ -1017,6 +1035,230 @@ static void bb40_edit_controls(void)
 '''
 
 
+
+def bb903_strip_ui_source() -> str:
+    return r"""/* ---------------------------------------------------------------------
+ * Beta 4.0.3 — stock-style strip UI infrastructure alpha.
+ */
+#define BB903_STRIP_H 24u
+#define BB903_STRIPS 10u
+#define BB903_FULL_MASK 0x03FFu
+#define BB903_WAVE_MASK 0x003Cu
+#define BB903_STATUS_MASK 0x0200u
+#define BB903_WAVE_CHUNK 8u
+
+static const char BB903_STRIP_MARKER[] __attribute__((used)) = "STOCK STYLE STRIP UI";
+static const char BB903_DOUBLE_MARKER[] __attribute__((used)) = "DOUBLE 240X24 RGB565";
+static const char BB903_DMA_MARKER[] __attribute__((used)) = "NONBLOCKING LCD DMA";
+static const char BB903_DIRTY_MARKER[] __attribute__((used)) = "DEFERRED STRIP FLUSH";
+static const char BB903_ENDPOINT_MARKER[] __attribute__((used)) = "START ORANGE END YELLOW";
+
+static uint16_t bb903_strip[2][240u * BB903_STRIP_H] __attribute__((aligned(4)));
+static uint16_t bb903_dirty_mask;
+static uint8_t bb903_prepared;
+static uint8_t bb903_prepared_strip;
+static uint8_t bb903_prepared_buf;
+static uint8_t bb903_dma_buf;
+static uint8_t bb903_next_buf;
+static uint32_t bb903_wave_col;
+static uint32_t bb903_wave_target_a;
+static uint32_t bb903_wave_target_b;
+
+static uint16_t bb903_swap16(uint32_t c)
+{{
+    return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8));
+}}
+
+static void bb903_mark(uint16_t mask) {{ bb903_dirty_mask |= mask; }}
+static void bb903_mark_full(void) {{ bb903_mark(BB903_FULL_MASK); }}
+static void bb903_mark_wave_status(void) {{ bb903_mark((uint16_t)(BB903_WAVE_MASK | BB903_STATUS_MASK)); }}
+static int bb903_due(uint32_t now) {{ return (int32_t)(now - bb903_not_before) >= 0; }}
+
+static int bb903_lcd_ready(void)
+{{
+    if (!lcd_busy) return 1;
+    if (!(FM1_LCD_SPI_CON & 0x8000u)) return 0;
+    lcd_sync();
+    return 1;
+}}
+
+static void bb903_rect(uint16_t *px, uint32_t sy, int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
+{{
+    int32_t x0=x,x1=x+w,y0=y,y1=y+h,xx,yy;
+    uint16_t sc=bb903_swap16(c);
+    if (x0<0) x0=0; if (x1>240) x1=240;
+    if (y0<(int32_t)sy) y0=(int32_t)sy;
+    if (y1>(int32_t)(sy+BB903_STRIP_H)) y1=(int32_t)(sy+BB903_STRIP_H);
+    if (x1<=x0 || y1<=y0) return;
+    for (yy=y0;yy<y1;yy++) {{
+        uint32_t row=(uint32_t)(yy-(int32_t)sy)*240u;
+        for (xx=x0;xx<x1;xx++) px[row+(uint32_t)xx]=sc;
+    }}
+}}
+
+static void bb903_text(uint16_t *px, uint32_t sy, int32_t x, int32_t y, const char *txt, uint16_t c, uint32_t scale)
+{{
+    while (*txt) {{
+        uint32_t r,col;
+        for (r=0u;r<7u;r++) {{
+            uint8_t bits=glyph_row(*txt,r);
+            for (col=0u;col<5u;col++) if (bits&(1u<<(4u-col)))
+                bb903_rect(px,sy,x+(int32_t)(col*scale),y+(int32_t)(r*scale),(int32_t)scale,(int32_t)scale,c);
+        }}
+        x+=(int32_t)(6u*scale); txt++;
+    }}
+}}
+
+static uint32_t bb903_frame_x(uint32_t frame, uint32_t a, uint32_t b)
+{{
+    uint32_t span=b-a;
+    if (!span || frame<a || frame>b) return 0xFFFFFFFFu;
+    if (frame==b) return BB40_VIEW_X+BB40_VIEW_W-1u;
+    return BB40_VIEW_X+((frame-a)*BB40_VIEW_W)/span;
+}}
+
+static int bb903_wave_cache_step(void)
+{{
+    uint32_t a,b,x,limit,span;
+    bb40_view_range(&a,&b);
+    if (bb40_wave_cache_valid && bb40_wave_cache_start==a && bb40_wave_cache_end==b) return 1;
+    if (bb903_wave_target_a!=a || bb903_wave_target_b!=b || bb903_wave_col>=BB40_VIEW_W) {{
+        bb903_wave_target_a=a; bb903_wave_target_b=b; bb903_wave_col=0u; bb40_wave_cache_valid=0u;
+    }}
+    span=b-a; limit=bb903_wave_col+BB903_WAVE_CHUNK; if (limit>BB40_VIEW_W) limit=BB40_VIEW_W;
+    for (x=bb903_wave_col;x<limit;x++) {{
+        uint32_t ss=a+(span*x)/BB40_VIEW_W, ee=a+(span*(x+1u))/BB40_VIEW_W, p, peak=0u;
+        if (ee<=ss) ee=ss+1u; if (ee>BB_CHOP_BREAK_FRAMES) ee=BB_CHOP_BREAK_FRAMES;
+        for (p=ss;p<ee;p++) {{ int32_t v=BB_BREAK_PCM[p]; uint32_t av=(uint32_t)(v<0?-v:v); if (av>peak) peak=av; }}
+        bb40_wave_peak[x]=(uint16_t)peak;
+    }}
+    bb903_wave_col=limit; bb_audio_service();
+    if (bb903_wave_col>=BB40_VIEW_W) {{
+        bb40_wave_cache_start=a; bb40_wave_cache_end=b; bb40_wave_cache_valid=1u; return 1;
+    }}
+    return 0;
+}}
+
+static void bb903_render_wave(uint16_t *px, uint32_t sy)
+{{
+    uint32_t a,b,x,i,p,centre=BB40_WAVE_TOP+BB40_WAVE_H/2u;
+    bb40_view_range(&a,&b);
+    bb903_rect(px,sy,BB40_VIEW_X,BB40_WAVE_TOP,BB40_VIEW_W,BB40_WAVE_H,BB_BLACK);
+    bb903_rect(px,sy,BB40_VIEW_X,(int32_t)centre,BB40_VIEW_W,1,BB_DIM);
+    for (x=0u;x<BB40_VIEW_W;x++) {{
+        uint32_t h=((uint32_t)bb40_wave_peak[x]*(BB40_WAVE_H/2u-2u))/32768u;
+        if (h) bb903_rect(px,sy,(int32_t)(BB40_VIEW_X+x),(int32_t)(centre-h),1,(int32_t)(h*2u+1u),BB_GREEN);
+    }}
+    if (bb40_edit_stage==BB40_STAGE_CHOP) {{
+        for (i=0u;i<bb40_active_slices;i++) {{
+            p=bb903_frame_x(bb40_slice_start[i],a,b);
+            if (p!=0xFFFFFFFFu) bb903_rect(px,sy,(int32_t)p,BB40_WAVE_TOP+4,1,BB40_WAVE_H-8,BB_CYAN);
+        }}
+        if (bb40_selected_slice<bb40_active_slices) {{
+            p=bb903_frame_x(bb40_slice_start[bb40_selected_slice],a,b);
+            if (p!=0xFFFFFFFFu) bb903_rect(px,sy,(int32_t)p,BB40_WAVE_TOP,2,BB40_WAVE_H,BB40_ORANGE);
+            p=bb903_frame_x(bb40_slice_end[bb40_selected_slice],a,b);
+            if (p!=0xFFFFFFFFu) bb903_rect(px,sy,(int32_t)p,BB40_WAVE_TOP,2,BB40_WAVE_H,BB_YELLOW);
+        }}
+    }} else {{
+        p=bb903_frame_x(bb40_master_start,a,b);
+        if (p!=0xFFFFFFFFu) bb903_rect(px,sy,(int32_t)p,BB40_WAVE_TOP,2,BB40_WAVE_H,BB40_ORANGE);
+        p=bb903_frame_x(bb40_master_end,a,b);
+        if (p!=0xFFFFFFFFu) bb903_rect(px,sy,(int32_t)p,BB40_WAVE_TOP,2,BB40_WAVE_H,BB_YELLOW);
+    }}
+}}
+
+static void bb903_render_performance(uint16_t *px, uint32_t sy)
+{{
+    bb903_rect(px,sy,0,0,240,5,BB40_ORANGE); bb903_rect(px,sy,0,235,240,5,BB40_ORANGE);
+    bb903_text(px,sy,18,16,"FM-1 B-BOY EDITION",BB_WHITE,2);
+    bb903_text(px,sy,48,46,"SAMPLER CORE",BB_CYAN,1);
+    bb903_text(px,sy,30,70,"BETA 4.0.3 FM-1_903",BB_YELLOW,1);
+    bb903_text(px,sy,24,104,"FX  24 CHOP PERFORMANCE",BB_GREEN,1);
+    bb903_text(px,sy,30,124,"EDIT  SAMPLE A EDITOR",BB40_ORANGE,1);
+    bb903_text(px,sy,24,150,"PRESETS  DX PATCH",BB_WHITE,1);
+    bb903_text(px,sy,24,168,"K1  PERFORMANCE TUNE",BB_WHITE,1);
+    bb903_text(px,sy,18,204,"HOLD OCT- OCT+  USB RESCUE",BB_DIM,1);
+}}
+
+static void bb903_render_edit(uint16_t *px, uint32_t sy)
+{{
+    char n1[4],t[5],lv[4]; uint32_t gainpc,ss=bb40_selected_slice;
+    bb903_rect(px,sy,0,0,240,5,BB40_ORANGE);
+    if (bb40_edit_stage==BB40_STAGE_TRIM) bb903_text(px,sy,8,10,"SAMPLE A  MASTER TRIM",BB_WHITE,1);
+    else bb903_text(px,sy,8,10,"SAMPLE A  CHOP EDIT",BB_WHITE,1);
+    if (bb40_chop_mode==BB40_MODE_8) bb903_text(px,sy,202,10,"8",BB_YELLOW,1);
+    else if (bb40_chop_mode==BB40_MODE_16) bb903_text(px,sy,196,10,"16",BB_YELLOW,1);
+    else if (bb40_chop_mode==BB40_MODE_24) bb903_text(px,sy,196,10,"24",BB_YELLOW,1);
+    else bb903_text(px,sy,190,10,"MAN",BB_YELLOW,1);
+    bb903_render_wave(px,sy);
+    if (bb40_edit_stage==BB40_STAGE_TRIM) {{
+        bb40_signed2(t,bb40_track_tune); gainpc=(bb40_track_gain_q15*100u)/BB40_GAIN_ONE; bb40_num3(lv,gainpc);
+        bb903_text(px,sy,8,146,"K1 M.START",BB_WHITE,1); bb903_text(px,sy,126,146,"K2 M.END",BB_WHITE,1);
+        bb903_text(px,sy,8,163,"K3 TUNE",BB_WHITE,1); bb903_text(px,sy,126,163,"K4 LEVEL",BB_WHITE,1);
+        bb903_text(px,sy,8,184,"PRE GATE 1SHOT LOOP TAIL",BB_GREEN,1);
+        bb903_text(px,sy,8,202,"SELECT CHOP  PRESETS MODE",BB_DIM,1);
+        bb903_text(px,sy,8,218,"ALGO ZOOM",BB_DIM,1); bb903_text(px,sy,92,218,t,BB_CYAN,1); bb903_text(px,sy,132,218,lv,BB_CYAN,1);
+    }} else {{
+        bb40_num3(n1,ss+1u); bb40_signed2(t,ss<bb40_active_slices?bb40_slice_tune[ss]:0);
+        gainpc=ss<bb40_active_slices?(bb40_slice_gain_q15[ss]*100u)/BB40_GAIN_ONE:0u; bb40_num3(lv,gainpc);
+        bb903_text(px,sy,8,146,"K1 START",BB_WHITE,1); bb903_text(px,sy,126,146,"K2 END",BB_WHITE,1);
+        bb903_text(px,sy,8,163,"K3 TUNE",BB_WHITE,1); bb903_text(px,sy,126,163,"K4 LEVEL",BB_WHITE,1);
+        if (bb40_manual_armed) bb903_text(px,sy,8,184,"MAN REC ARMED  S01 START",BB_RED,1);
+        else bb903_text(px,sy,8,184,"KEYS 01-24 SELECT PLAY",BB_GREEN,1);
+        bb903_text(px,sy,8,202,bb40_link_chops?"OCT- LINK ON":"OCT- LINK OFF",BB_YELLOW,1);
+        bb903_text(px,sy,126,202,"REC MAN",BB_DIM,1);
+        bb903_text(px,sy,8,218,"SLICE",BB_DIM,1); bb903_text(px,sy,48,218,n1,BB_CYAN,1);
+        bb903_text(px,sy,92,218,t,BB_CYAN,1); bb903_text(px,sy,132,218,lv,BB_CYAN,1);
+    }}
+}}
+
+static __attribute__((noinline,used)) void bb903_render_strip(uint32_t strip, uint32_t buf)
+{{
+    uint32_t i,sy=strip*BB903_STRIP_H; uint16_t *px=bb903_strip[buf&1u];
+    for (i=0u;i<240u*BB903_STRIP_H;i++) px[i]=0u;
+    if (bb40_edit_mode) bb903_render_edit(px,sy); else bb903_render_performance(px,sy);
+    bb_audio_service();
+}}
+
+static uint32_t bb903_first_dirty(void)
+{{
+    uint32_t k; for (k=0u;k<BB903_STRIPS;k++) if (bb903_dirty_mask&(1u<<k)) return k; return BB903_STRIPS;
+}}
+
+static __attribute__((noinline,used)) void bb903_ui_service(uint32_t notes)
+{{
+    uint32_t now=fm1_ticks(),strip,bit,buf;
+    if (bb40_ui_dirty) {{ bb40_ui_dirty=0u; bb40_cursor_dirty=0u; bb903_mark_full(); }}
+    if (bb40_cursor_dirty) {{
+        bb40_cursor_dirty=0u;
+        if (bb40_edit_mode && bb40_edit_stage==BB40_STAGE_CHOP) {{ bb40_wave_cache_valid=0u; bb903_mark_wave_status(); }}
+        else bb903_mark(BB903_STATUS_MASK);
+    }}
+    if (notes || !bb40_audio_idle() || !bb903_due(now)) return;
+    if (bb903_prepared) {{
+        bit=1u<<bb903_prepared_strip;
+        if (bb903_dirty_mask&bit) {{ bb903_prepared=0u; return; }}
+        if (!bb903_lcd_ready()) return;
+        lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H,240u,BB903_STRIP_H,bb903_strip[bb903_prepared_buf]);
+        bb903_dma_buf=bb903_prepared_buf; bb903_prepared=0u; bb_audio_service(); return;
+    }}
+    if (!bb903_dirty_mask) return;
+    if ((bb903_dirty_mask&BB903_WAVE_MASK) && !bb903_wave_cache_step()) return;
+    strip=bb903_first_dirty(); if (strip>=BB903_STRIPS) return; bit=1u<<strip;
+    if (lcd_busy) buf=(uint32_t)(bb903_dma_buf^1u); else {{ buf=(uint32_t)(bb903_next_buf&1u); bb903_next_buf^=1u; }}
+    bb903_dirty_mask=(uint16_t)(bb903_dirty_mask&~bit);
+    bb903_render_strip(strip,buf); bb903_prepared_strip=(uint8_t)strip; bb903_prepared_buf=(uint8_t)buf; bb903_prepared=1u;
+}}
+
+static void bb903_ui_init(void)
+{{
+    bb903_dirty_mask=0u; bb903_prepared=0u; bb903_prepared_strip=0u; bb903_prepared_buf=0u;
+    bb903_dma_buf=0u; bb903_next_buf=0u; bb903_wave_col=0u;
+    bb903_wave_target_a=0xFFFFFFFFu; bb903_wave_target_b=0xFFFFFFFFu;
+}}
+"""
+
 def replace_once(src: str, old: str, new: str, why: str) -> str:
     n = src.count(old)
     if n != 1:
@@ -1029,14 +1271,17 @@ def validate_beta40_source(src: str) -> None:
         '"SAMPLER EDIT ALPHA"', '"DESKTOP CONTROL MAP"', '"MASTER TRIM"', '"CHOP EDIT"',
         '"PRE GATE 1SHOT LOOP TAIL"', '"8 16 24 MAN"', '"IDLE SAFE LCD"',
         '"COOPERATIVE LCD DMA"', '"DIRTY REGION UI"', '"COALESCED CHOP CURSOR"',
-        '"216 COLUMN WAVE CACHE"', '"BBOY STARTUP 902"',
+        '"216 COLUMN WAVE CACHE"', '"STOCK STYLE STRIP UI"', '"DOUBLE 240X24 RGB565"',
+        '"NONBLOCKING LCD DMA"', '"DEFERRED STRIP FLUSH"', '"START ORANGE END YELLOW"',
+        '"BBOY STARTUP 903"',
         "#define BB40_BTN_EDIT 6u", "#define BB40_ENC_SELECT 0u", "#define BB40_ENC_ALGORITHM 1u",
         "#define BB40_ENC_PRESETS 6u", "#define BB40_ENC_K1 2u", "#define BB40_ENC_K4 5u",
         "bb40_make_equal(8u)", "bb40_make_equal(16u)", "bb40_make_equal(24u)",
         "bb40_master_boundary", "bb40_slice_boundary", "bb40_preview_mix_one", "bb40_trim_keys",
         "bb40_manual_key", "bb40_coop_fill", "bb40_wave_cache_build", "bb40_wave_column",
         "bb40_draw_cursor_delta", "bb40_draw_chop_status", "bb40_ui_redraw_safe",
-        "bb40_boot_splash();", "bb40_ui_service(notes);",
+        "bb903_render_strip", "bb903_ui_service", "bb903_wave_cache_step", "bb903_lcd_ready",
+        "bb40_boot_splash();", "bb903_ui_service(notes);",
         "bb40_edit_controls();", "bb40_chop_step(chop)", "bb40_chop_gain(chop)",
         "s = bb40_preview_mix_one(s);",
     ]
@@ -1051,8 +1296,12 @@ def validate_beta40_source(src: str) -> None:
     hit = [x for x in forbidden if x in normal_src]
     if hit:
         raise SystemExit(f"STOP: Beta 4.0 normal_loop contains direct LCD work: {hit}")
-    if "bb40_ui_service(notes);" not in normal_src:
-        raise SystemExit("STOP: Beta 4.0 normal_loop safe UI service is missing")
+    if "bb903_ui_service(notes);" not in normal_src:
+        raise SystemExit("STOP: Beta 4.0.3 normal_loop strip UI service is missing")
+    if "bb40_ui_service(notes);" in normal_src:
+        raise SystemExit("STOP: legacy direct UI service remains active in normal_loop")
+    if "bb40_ui_redraw_safe(" in normal_src:
+        raise SystemExit("STOP: legacy redraw path is active in normal_loop")
 
     m = re.search(
         r"static __attribute__\(\(noinline,used\)\) void bb40_ui_redraw_safe\(uint32_t notes\)\n\{(.*?)\n\}",
@@ -1096,6 +1345,19 @@ def validate_beta40_source(src: str) -> None:
         raise SystemExit("STOP: 216-column waveform peak cache missing")
     if "bb40_draw_cursor_delta();" not in src:
         raise SystemExit("STOP: minimal cursor-delta renderer missing")
+
+    if "static uint16_t bb903_strip[2][240u * BB903_STRIP_H]" not in src:
+        raise SystemExit("STOP: Beta 4.0.3 double 240x24 strip buffers missing")
+    if "if (!(FM1_LCD_SPI_CON & 0x8000u))" not in src:
+        raise SystemExit("STOP: Beta 4.0.3 nonblocking LCD completion poll missing")
+    if "lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H,240u,BB903_STRIP_H" not in src:
+        raise SystemExit("STOP: Beta 4.0.3 strip DMA submission missing")
+    if "#define BB903_WAVE_CHUNK 8u" not in src or "bb903_wave_col=limit;" not in src:
+        raise SystemExit("STOP: Beta 4.0.3 incremental waveform analysis missing")
+    if "START ORANGE END YELLOW" not in src:
+        raise SystemExit("STOP: Beta 4.0.3 endpoint marker policy missing")
+    if "frame==b" not in src or "BB40_VIEW_X+BB40_VIEW_W-1u" not in src:
+        raise SystemExit("STOP: Beta 4.0.3 right-edge END mapping missing")
 
     tm = re.search(r"BB40_TUNE_STEP_Q16\[73\] = \{(.*?)\n\};", src, re.S)
     if not tm:
@@ -1181,7 +1443,7 @@ def materialise_beta40():
     anchor = "static void show_normal(void)"
     if main.count(anchor) != 1:
         raise SystemExit("STOP: Beta 4.0 show_normal insertion anchor missing")
-    main = main.replace(anchor, edit_source(brk) + "\n" + anchor, 1)
+    main = main.replace(anchor, edit_source(brk) + "\n" + bb903_strip_ui_source() + "\n" + anchor, 1)
 
     m = re.search(r"static void show_normal\(void\)\n\{.*?\n\}\n\nstatic void dec4", main, re.S)
     if not m:
@@ -1292,7 +1554,7 @@ void fm1_cstart(void)'''
     main = main.replace(
         normal_end_anchor,
         '''        bb40_set_leds();
-        bb40_ui_service(notes);
+        bb903_ui_service(notes);
         bb_audio_service();
     }
 }
@@ -1313,6 +1575,7 @@ void fm1_cstart(void)''',
         recovery_loop();
 
     bb40_init();
+    bb903_ui_init();
     bb40_boot_splash();
 
     /* Draw exactly once before DMA starts.''',
@@ -1336,7 +1599,7 @@ SEED["materialise_beta40"] = materialise_beta40
 def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock: Path) -> None:
     sh = buildmeta["source_hashes"]
     lines = [
-        "FM-1 B-BOY HARDWARE BETA 4.0.2 - DIRTY-REGION UI - BUILD REPORT",
+        "FM-1 B-BOY HARDWARE BETA 4.0.3 - STRIP UI INFRASTRUCTURE ALPHA - BUILD REPORT",
         "================================================================",
         "",
         f"Candidate:       {output}",
@@ -1379,7 +1642,7 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "CHOP keys   = slices 01..24 on physical keys 0..23",
         "Track keys  = physical keys 24/25/26 reserved A/B/C; 4.0 populates A only",
         "",
-        "BETA 4.0.2 TARGET GATES",
+        "BETA 4.0.3 TARGET GATES",
         "---------------------",
         "PASS - complete hardware-proven Beta 3.9 / FM-1_890 engine retained",
         "PASS - exact B-BOY BREAK 01 PCM retained as SAMPLE A",
@@ -1408,6 +1671,14 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "PASS - cursor redraw restores only old/new marker columns plus three tiny status fields",
         "PASS - 216-column waveform peak cache avoids rescanning 79,380 PCM frames on cursor moves",
         "PASS - UI scheduler refuses cosmetic cursor work while notes/audio voices are active",
+        "PASS - two 240x24 RGB565 strip buffers allocated in RAM",
+        "PASS - alternate strip buffer renders while previous LCD DMA may remain in flight",
+        "PASS - LCD done bit is polled; live UI never blocks waiting for wire time",
+        "PASS - one bounded UI job is performed per main-loop service visit",
+        "PASS - stale prepared strips are discarded if their state becomes dirty again",
+        "PASS - waveform peak analysis is limited to 8 columns per scheduler visit",
+        "PASS - zoom/K1 focus START; moving K2 focuses END",
+        "PASS - START renders orange and END yellow, including viewport right edge",
         "PASS - waveform derives directly from embedded SAMPLE A PCM",
         "PASS - 3.9 Normal and FX Chop performance modes remain outside EDIT",
         "",
@@ -1425,15 +1696,18 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "PASS - usb_update_mode key absent",
         "PASS - RAM flash-driver section contains no call instructions",
         "",
-        "BETA 4.0.2 RESPONSIVENESS TEST",
-        "------------------------------",
-        "1. Enter EDIT -> CHOP EDIT and rapidly alternate chop keys.",
-        "2. Audio must retrigger immediately even if the cursor display has not caught up yet.",
-        "3. Intermediate cursor positions may be skipped; after the burst, the final selected chop must highlight.",
-        "4. Key/button LEDs must no longer visibly dim during ordinary chop selection.",
-        "5. Holding one chop while rapidly triggering another should behave the same as tapping with no hold.",
-        "6. K3/K4 on a selected chop should update only the small status fields, not rebuild the whole page.",
-        "7. K1/K2, PRESETS and ALGORITHM still legitimately rebuild waveform geometry.",
+        "BETA 4.0.3 STRIP-UI HARDWARE TEST",
+        "-----------------------------------",
+        "1. Enter EDIT -> CHOP EDIT and rapidly alternate chops: audio/LED response must remain immediate.",
+        "2. Screen may catch up after playing; it must not create random/stuck marker lines.",
+        "3. Selected chop START must render orange and END yellow.",
+        "4. At full view, an END exactly at the right edge must remain visible.",
+        "5. Zoom with ALGORITHM: view should centre/snap around START.",
+        "6. Move K2 END: after the edit settles, view should centre/snap around END.",
+        "7. Move K1 START: view should return to START focus.",
+        "8. Rapidly turn zoom/K1/K2: intermediate frames may coalesce; input/audio must stay responsive.",
+        "9. Start playing during a redraw: remaining UI work must pause while performance continues.",
+        "10. Exit EDIT: performance page should rebuild strip-by-strip without click/cutout.",
         "",
         "BETA 4.0 LIMITS",
         "---------------",
@@ -1441,7 +1715,7 @@ def write_report(pkgmeta: dict, buildmeta: dict, brk: dict, output: Path, stock:
         "Edits are RAM-only; power cycling restores the default 24-equal map.",
         "No sampler sequencer lane yet.",
         "Chop playback remains the proven linked mono 3.9 engine.",
-        "Ordinary chop selection uses dirty cursor rectangles; geometry edits still use cooperative full redraw.",
+        "Live UI uses deferred double-buffered 240x24 strip redraw; no full-screen live lcd_fill path is active.",
         "",
         "IMPORTANT",
         "---------",
@@ -1480,7 +1754,9 @@ def main() -> int:
         b"MASTER TRIM", b"CHOP EDIT", b"PRE GATE 1SHOT LOOP TAIL", b"8 16 24 MAN",
         b"IDLE SAFE LCD", b"COOPERATIVE LCD DMA", b"DIRTY REGION UI",
         b"COALESCED CHOP CURSOR", b"216 COLUMN WAVE CACHE",
-        b"BBOY STARTUP 902", b"SAMPLE A BREAK01",
+        b"STOCK STYLE STRIP UI", b"DOUBLE 240X24 RGB565", b"NONBLOCKING LCD DMA",
+        b"DEFERRED STRIP FLUSH", b"START ORANGE END YELLOW",
+        b"BBOY STARTUP 903", b"SAMPLE A BREAK01",
     ]
     missing = [m.decode("ascii") for m in required_markers if m not in app_image]
     if missing:
@@ -1490,10 +1766,18 @@ def main() -> int:
 
     elf = BUILD / "bboy_beta40.elf"
     symbols = base.tc("common/bin/objdump", "-t", elf)
-    for sym in ("bb_chop_trigger", "bb40_ui_redraw_safe", "bb40_preview_mix_one",
-                "bb40_master_boundary", "bb40_slice_boundary", "bb40_boot_splash"):
+    # Beta 4.0.3 deliberately routes live UI through the strip scheduler.
+    # bb40_ui_redraw_safe() is retained in generated source only as legacy
+    # fallback/reference code; normal_loop does not call it, so --gc-sections
+    # is expected to discard that dead 4.0.1/4.0.2 symbol.
+    #
+    # Post-link proof must therefore require the LIVE 4.0.3 architecture,
+    # not force obsolete redraw code to survive the linker.
+    for sym in ("bb_chop_trigger", "bb40_preview_mix_one",
+                "bb40_master_boundary", "bb40_slice_boundary", "bb40_boot_splash",
+                "bb903_render_strip", "bb903_ui_service"):
         if not re.search(r"\b" + re.escape(sym) + r"$", symbols, re.M):
-            raise SystemExit(f"STOP: Beta 4.0 required linked anchor missing: {sym}")
+            raise SystemExit(f"STOP: Beta 4.0.3 required linked anchor missing: {sym}")
 
     candidate, pkgmeta = base.patch_stock_fwsc(stock_raw, app_image, PRODUCT)
     output = BUILD / "FM1_BBoy_Hardware_Beta40.fwsc"

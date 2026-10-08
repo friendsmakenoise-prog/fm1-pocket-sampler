@@ -161,3 +161,42 @@ Per-chop K3/K4 tune/level also use this tiny status path.
 
 Full cooperative redraw remains for genuine geometry/page changes: K1/K2
 boundaries, PRESETS mode, ALGORITHM zoom, SELECT stage and manual chop geometry.
+
+
+BETA 4.0.3 / FM-1_903 — STOCK-STYLE STRIP UI INFRASTRUCTURE ALPHA
+------------------------------------------------------------------
+This is an infrastructure milestone rather than another cursor patch.
+
+The recovered stock FM-1 firmware uses RGB565 strip buffers, dirty regions and
+deferred LCD flushing. FM-1_903 recreates the useful principles in a deliberately
+small B-Boy renderer.
+
+- two 240x24 RGB565 RAM buffers (~23 KB total)
+- nonblocking SPI-DMA completion polling
+- one bounded UI job per main-loop visit
+- dirty 10-strip mask and stale-strip rejection
+- eight waveform columns analysed per scheduler visit
+- playing/audio always wins over cosmetics
+- ALGORITHM/K1 focus START; K2 focuses END
+- START orange, END yellow, including the viewport right edge
+
+This lays the foundation for later smooth envelopes, meters, sequencer playheads
+and oscillator-style graph animation.
+
+FM-1_903 LINK-GATE CORRECTION
+-----------------------------
+The first 903 overlay compiled and linked successfully, but its post-link
+symbol check still required bb40_ui_redraw_safe(), an obsolete 902 redraw
+function which is deliberately not referenced by the 903 normal loop.
+
+With section garbage collection enabled, the linker correctly removes that
+dead symbol.
+
+This correction does NOT weaken the 903 UI proof. The post-link gate now
+requires the live strip architecture:
+- bb903_render_strip
+- bb903_ui_service
+alongside the proven audio/chop/edit anchors.
+
+An additional source gate explicitly rejects any normal_loop reference to the
+legacy redraw function.
