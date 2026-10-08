@@ -1,0 +1,118 @@
+FM-1 B-BOY EDITION
+BETA 4.2 / FM-1_920 — THREE-SOURCE SAMPLE BANK ALPHA
+=====================================================
+
+BASELINE
+--------
+Built directly on the hardware-proven FM-1_910 / Beta 4.1 sampler-track
+architecture and FM-1_903 strip UI.
+
+SOURCE SELECTION
+----------------
+The uploaded soul/funk 90 BPM pack contained 80 usable 5.333-second WAV loops:
+32 Beats, 24 Guitars and 24 Bass.
+
+Beta 4.2 uses three C-family loops so they can be layered musically:
+
+A / DRUMS
+  Original: SF_BeatC90-07.wav
+  Overlay:  assets/sampler/beta42/A_DRUMS.wav
+  44.1 kHz stereo PCM16, 235200 frames
+  SHA256: 105f37e5b3f52a14a36b1a8e670e82a6d75b313813bbce4948de4fb961a59154
+
+B / GUITAR
+  Original: SF_ChopGuitar90C-03.wav
+  Overlay:  assets/sampler/beta42/B_GUITAR.wav
+  44.1 kHz mono PCM16, 235200 frames
+  SHA256: 41bc00ee1371cf7f9f0a080042af66db2475928578cddf4b3268ff4a8fa20a8a
+
+C / BASS
+  Original: SF_MRonBass90C-02.wav
+  Overlay:  assets/sampler/beta42/C_BASS.wav
+  44.1 kHz mono PCM16, 235200 frames
+  SHA256: 8060c5e7f9f838ccc3a42841778e741d3b2c4eecf7b449e201c3d73dc972a5ba
+
+WHY THE SOURCE FORMAT CHANGES
+-----------------------------
+FM-1_910 had only ~99 KB free in the stock app slot. Three full PCM16 loops
+would not fit.
+
+For this hardware-bank alpha, each WAV is therefore converted deterministically:
+- stereo -> mono where needed;
+- peak normalised;
+- resampled 44.1 kHz -> 14.4 kHz;
+- stored as 8-bit G.711-style mu-law;
+- decoded to PCM16 during playback through a fixed 256-entry table.
+
+At 90 BPM, two bars are exactly 5.333333 seconds.
+At 14.4 kHz that is exactly 76800 samples.
+
+Three complete source payloads therefore use:
+  76800 x 3 = 230400 bytes
+
+This preserves:
+- complete two-bar loops;
+- random-access trim/chop starts;
+- variable pitch/tune;
+- independent A/B/C simultaneous playback;
+- identical timing geometry between tracks.
+
+Expected encoded payload identities:
+A DRUMS:
+  46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc
+B GUITAR:
+  ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a
+C BASS:
+  eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14
+
+PLAYBACK / UI
+-------------
+- A, B and C retain their hardware-proven independent mono current/tail voices.
+- A/B/C can overlap one another.
+- A track voice always reads its own source even if the UI switches to B or C.
+- MASTER audition and waveform display follow the active source.
+- Source labels DRUMS / GUITAR / BASS are added to the strip UI.
+- FM-1_903 double-buffered strip rendering remains the live UI transport.
+- Zero-semitone playback step is recalculated for 14.4 -> 44.1 kHz.
+
+HARDWARE TEST
+-------------
+1. EDIT + top keys A/B/C: confirm DRUMS / GUITAR / BASS labels.
+2. MASTER audition each: the source should be unmistakably different.
+3. Try 8, 16 and 24 chop modes on every source.
+4. Confirm waveform changes when selecting A/B/C.
+5. Give each track different trim/tune/chop settings; switch and confirm recall.
+6. In FX Chop mode trigger long 8-chop slices from A, then B, then C.
+7. Confirm all three overlap.
+8. Retrigger one track: only that track should restart/crossfade.
+9. Hammer chops/track switches and confirm the 903 UI remains smooth.
+
+LIMITS
+------
+- These three source loops are still compiled into the firmware.
+- USB/user sample loading and persistent sample storage come later.
+- 14.4 kHz / 8-bit mu-law is a deliberate flash-budget compromise for this
+  complete three-loop architecture test.
+- A/B/C remain mono internally but can overlap one another.
+- Edits are still RAM-only.
+- Sequencer is not part of 4.2.
+
+SAFETY
+------
+All inherited package/recovery/protected-region/entry/RAM/RAMTEXT/SLOOP/Dexed
+gates remain active.
+
+Do not flash a generated candidate until the .fwsc, Beta42_Build_Report.txt
+and Beta42_Preflight.txt have been independently reviewed.
+
+
+BETA 4.2 SOURCE-MIGRATION FIX
+------------------------------
+The first 4.2 overlay used exact-text substitutions for the inherited
+BB_BREAK_PCM reads. One inherited read was formatted differently and the
+post-materialisation stale-source gate correctly stopped the build.
+
+This fixed overlay does not weaken that gate. It now enumerates every indexed
+BB_BREAK_PCM read, accepts only the known preview/wave/playback index forms,
+rewrites all of them through bb420_sample_at(), makes the playback renderer
+explicitly use the voice-owning track, and then requires zero old PCM reads.
