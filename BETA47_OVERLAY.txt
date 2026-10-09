@@ -1,0 +1,13 @@
+Beta 4.7 / FM-1_947 - controlled polyphonic live keybed exploration.
+
+Base: Beta 4.6 FIX1: hardware-tested eight original FM-1 preset parameters.
+Inherits: Beta 4.5 held-note live capture, Beta 4.4 sequencing and Beta 4.2
+three sample banks + eight drums; frozen original stock V15 package gates.
+
+TWO-VOICE KEYBED ONLY: HOME -> SYNTH; global transport must be stopped.
+Two independent operator/envelope states share the unchanged msfa algorithm
+kernel serially. Single-note sound remains the original factory preset.
+
+FM sequencer/recording remains explicitly MONO; no chords in the sequence yet.
+Preserve previously working firmware images as recovery checkpoints.
+Never flash an unreviewed candidate.
