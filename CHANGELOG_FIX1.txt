@@ -1,0 +1,35 @@
+FM-1 B-BOY BETA 4.6 — FIX1 (2026-10-09)
+=======================================
+CAUSE:
+  Beta 4.6 routed the real FM voice init exclusively through the new eight
+  factory patches. The original five diagnostic VCEDs remained in C source,
+  but the unused BB_DX7_VOICE_BANK reference was eliminated by the linker.
+  The inherited linked-app 'PITCH TEST' marker gate therefore correctly STOPped.
+
+FIX:
+  Audio note-init first uses the factory VCED whenever factory index is 0..7.
+  For an invalid factory index only, it falls back to the original A-E
+  diagnostic bank. Synth screen also handles invalid factory index safely.
+  The original five voices are now *reachable in linked code*, so all their
+  embedded names must survive section garbage collection.
+  Explicit retained diagnostic labels checked in post-build gates:
+  PITCH TEST, FM STACK, FEEDBACK, FIXED316, MULTI ALG5.
+
+SAFE SCOPE:
+  No change to five diagnostic patch bytes, authentic factory patch bytes,
+  sequencer, 96 PPQN timing, audio click logic, sampler/drum PCM, recovery
+  packaging, stock V15, protected UBOOT, or hardware flashing process.
+
+LOCAL VERIFICATION:
+  17 unittest cases passed, including a host-compiler -Os link experiment
+  that reproduces removal of PITCH TEST without the fallback, and confirms
+  retention of all five labels with the fallback.
+  This is NOT a full AC791N JieLi toolchain build. Mac build still required.
+
+INSTALL:
+  cd ~/Documents/GitHub/fm1-pocket-sampler
+  unzip -o ~/Downloads/FM1_BBoy_Beta46_Source_Patch_FIX1.zip -d .
+  python3 -m unittest discover -s tests -p 'test_beta46_*.py' -v
+  bash ./scripts/build-hardware-beta46-macos.sh
+
+DO NOT FLASH UNTIL REVIEW OF THE GENERATED FWSC + BUILD REPORT + PREFLIGHT.

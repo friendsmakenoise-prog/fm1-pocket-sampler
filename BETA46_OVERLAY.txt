@@ -1,0 +1,41 @@
+FM-1 B-BOY HARDWARE BETA 4.6 / FM-1_946
+=======================================
+FIRST FACTORY SOUND AUTHENTICITY PASS — SOURCE CANDIDATE ONLY
+
+BASELINE: Beta 4.5 / FM-1_945 confirmed working on hardware by user.
+
+BETA 4.6 TARGET:
+A/B/C sample bank, drums, 96-PPQN sequencer, click, note length capture and
+recovery are carried forward untouched. Synthesis now uses real 128-byte VMEM
+factory voices converted reversibly to 155-byte VCED data. The first eight
+sonic reference voices represent piano, organ, lead, pad, guitar and bass.
+
+PATCHES: original factory indices 0,1,2,3,32,33,34,35.
+  PIANO 1, ORGAN 1, SYN LEAD 1, SYN PAD 1
+  GUITAR 1, DS GUITAR1, BASS 1, SYN BASS1
+
+NAVIGATION: HOME > SYNTH, PRESETS steps cycle the 8 patches, display patch name.
+Selected sound applies from the next synth key-on or FM sequence note.
+
+VALIDATION:
+- exact factory 1024-byte reference snapshot hash
+- all 8 128B VMEM -> 155B VCED -> 128B VMEM roundtrips
+- 8 actual linked VCED payloads exactly once each
+- frozen Beta 4.5 FM recorded-note timing source retained
+- frozen Beta 4.4 five-track sequencer, samples, drum bank preserved
+- original five diagnostic DX patches retained for bank integrity regression
+- exact app slot and minimum 8KiB free tail, RAM/recovery guards
+- golden stock V15 patcher and protected outer package preflight
+
+IMPORTANT LIMITATION:
+- The current compact msfa hardware DSP is NOT yet fully DX7 authentic:
+  pitch EG, LFO depth/modulation, controllers and full polyphony are missing.
+  User listening assessment with these 8 real reference voices is necessary
+  before we port those behaviours or expand to 128 factory patches.
+- Hardware build has NOT been run in this environment; requires your Mac.
+
+DO NOT FLASH UNTIL INDEPENDENT FIRMWARE/BUILD/PREFLIGHT REVIEW.
+
+FIX1: Retains every original A-E engineering voice in the *linked* binary
+through a guarded fallback for out-of-range factory selections. Prevents
+the inherited linked-app `PITCH TEST` gate from failing under --gc-sections.
