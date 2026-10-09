@@ -1,0 +1,29 @@
+FM-1 B-BOY BETA 4.7.1 — RAPID RETRIGGER / RELEASE-TAIL RECYCLING
+Identity: FM-1_9471
+Base: Beta 4.7 / FM-1_947 (two-voice live SYNTH; mono FM sequencer)
+
+WHY:
+In Beta 4.7, a released key relinquishes its physical key slot, but the MSFA
+voice's release envelope can stay audible/active for some time. The existing
+no-voice-steal policy treated the released voice as unavailable, causing fast
+retrigger notes to be silently dropped after both slots became busy with tails.
+
+FIX:
+1. Both held notes still protected from voice stealing.
+2. Prefer an idle/inactive voice, otherwise reuse a released tail.
+3. Main voice: use the existing hardware-proven 64-sample mono handoff fade.
+4. Second voice: fade existing voice over 64 samples before block-boundary restart.
+5. Cancel pending retrigger when its key is released before audio processing.
+6. Do not clear the main handoff on every SYNTH key scan (Beta 4.7 regression).
+
+UNCHANGED:
+- Eight factory preset VCED parameters and exact core DSP algorithms.
+- Monophonic hardware FM SEQ recording/playback and all timing/click functions.
+- A/B/C sample banks, drum engine, UI DMA, UBOOT/OTA/recovery.
+- A third physical key while two notes are held remains ignored until re-pressed.
+- No VM writes, persistence, expanded poly count, LFO/pitch EG implementation.
+
+This is a SOURCE PATCH, not verified hardware firmware. Never flash without full
+cross-build and independent inspection of fwsc, build report, and preflight.
+
+FIX2: Eight-character uploader package identity FM-1_948; embedded Beta 4.7.1 synth remains unchanged.
