@@ -1,0 +1,11 @@
+BETA 5.1 FIX2 — OPTIMISED DRUM MIXER SYMBOL CHECK
+================================================
+The static drum mixer may be inlined by -Os into the live audio path,
+so it may not have a separate linked ELF symbol.
+
+- Remove only bb_sample_mix_one from the linked name checks.
+- Require the generated audio render to call the mixer exactly once.
+- Require exactly one mixer implementation and both shared u-law lookup reads.
+- Keep the other five linked symbol checks and binary audio validations.
+- No actual drum sounds, audio DSP, controls, or synth code changed.
+- Candidate identifier remains FM-1_953. DO NOT FLASH before file audit.
