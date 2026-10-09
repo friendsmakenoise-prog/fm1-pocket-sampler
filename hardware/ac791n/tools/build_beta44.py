@@ -30,6 +30,12 @@ def load_beta432_seed():
     if not B432_PATH.is_file():
         raise SystemExit("STOP: hardware/ac791n/tools/build_beta432.py is required")
     src = B432_PATH.read_text()
+    # Promote the inherited 4.3.2 identity BEFORE executing its builder chain.
+    # This matters because the deepest build_app() link gate is inherited from
+    # that chain and validates the product marker itself.  Promoting only the
+    # final generated C leaves that earlier gate expecting FM-1_932.
+    src = src.replace("FM-1_932", PRODUCT)
+    src = src.replace("BBOY STARTUP 932", "BBOY STARTUP 940")
     ns = {"__name__": "build_beta432_seed_for_beta44", "__file__": str(B432_PATH), "__package__": None}
     exec(compile(src, str(B432_PATH), "exec"), ns)
     needed = ("SEED","DXBANK","DRUM","base","BUILD","GEN","SOURCE_BANK","B42_VALIDATE",
@@ -103,13 +109,12 @@ def replace_c_function(src: str, signature: str, replacement: str, why: str) -> 
 
 
 def patch_beta44_source(main: str) -> str:
-    if '"BBOY STARTUP 932"' not in main:
-        raise SystemExit("STOP: Beta 4.4 inherited startup marker missing")
-    main = main.replace('"BBOY STARTUP 932"', '"BBOY STARTUP 940"', 1)
-    # Promote the identity token in every generated-source spelling, not only
-    # an exact quoted C literal.  The transformed 4.3.2 seed can materialise
-    # the product ID through more than one source form.
-    main = main.replace("FM-1_932", "FM-1_940")
+    # The 4.3.2 builder chain is identity-promoted when loaded, so the inherited
+    # generated source must already be a 940 source before feature patching.
+    if '"BBOY STARTUP 940"' not in main or "FM-1_940" not in main:
+        raise SystemExit("STOP: Beta 4.4 inherited seed identity was not promoted before materialisation")
+    if "FM-1_932" in main or "BBOY STARTUP 932" in main:
+        raise SystemExit("STOP: Beta 4.4 inherited seed still contains stale 932 identity")
     main = replace_once(main, '"FIXED 1/16 FIRST PASS"', '"VARIABLE GRID DESKTOP PASS"', "grid identity")
 
     # The click mixer is called from the existing audio path, which appears
@@ -411,9 +416,9 @@ def main() -> int:
     DXBANK["validate_bank_source"](src)
     drums = DRUM["read_bank"]()
     B432_FINAL_DRUM(src, drums)
-    # Beta 4.2 bank validator is intentionally reused with only the promoted
-    # startup identity normalized back to the value that validator was frozen on.
-    B42_VALIDATE(src.replace('"BBOY STARTUP 940"', '"BBOY STARTUP 932"'), bank)
+    # The inherited Beta 4.2/4.3.2 validator was identity-promoted to 940 when
+    # the seed chain was loaded, so validate the real generated source directly.
+    B42_VALIDATE(src, bank)
     validate_beta44_source(src)
 
     required_markers = [

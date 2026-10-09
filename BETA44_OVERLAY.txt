@@ -130,3 +130,16 @@ incorrectly referenced a non-existent BB40_BTN_OCT_UP alias. All new SEQ OCT+
 button/LED paths now use the authoritative HAL constant FM1_BTN_OCT_UP, and the
 Beta 4.4 source validator requires that exact mapping. OCT- retains the inherited
 hardware-proven BB40_BTN_OCT_DOWN alias.
+
+FIX4 - EARLY SEED IDENTITY PROMOTION
+------------------------------------
+Beta 4.4 now promotes the inherited Beta 4.3.2 identity to FM-1_940 / BBOY
+STARTUP 940 in memory before executing the 4.3.2 builder chain.  This is
+required because the inherited low-level build_app() link gate validates the
+product marker before Beta 4.4's own post-link gates run.
+
+The on-disk build_beta432.py is NOT modified: FM-1_932 remains a valid rollback
+builder.  The 940 builder transforms a temporary in-memory copy only.
+
+Beta 4.4 still rejects FM-1_932 and BBOY STARTUP 932 in generated source and in
+the final linked app, so this does not weaken the stale-identity gate.
