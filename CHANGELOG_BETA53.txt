@@ -1,0 +1,12 @@
+B-BOY BETA 5.3 / FM-1_956 (Mac compilation required)
+-------------------------------------------------------
+- BB-01 16 original desktop one-shots, verified by raw Git hashes, mu-law.
+- Intelligent 12/16/24k sample-rate budget, lowpass resampler, speed correction.
+- First 8 drum keys unaltered; 9-16 new sounds, with 16 independent seq lanes.
+- Real 5-bus mixer gain control A/B/C/FM/DR, FM defaults to 65%.
+- Five white-key channel mute controls and corresponding LEDs.
+- Drum page sixteen names / selected lane visual; mode-relevant button LEDs.
+- No change to tested 5.2.1 sequencer timing or strip-DMA state machine.
+- Abort on wrong source WAVs, missing source anchors, oversized app or RAM.
+- Source patch includes uncommitted Beta 5.2.1 files absent from repo main.
+- Persistent user audio bank and editable upload reserved for later Beta.

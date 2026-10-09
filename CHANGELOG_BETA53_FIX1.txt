@@ -1,0 +1,32 @@
+B-BOY BETA 5.3 FIX1 - TARGET C COMPILER CORRECTIONS
+====================================================
+Original firmware product identity remains FM-1_956.
+This FIX1 replaces the original source patch; it is not a finished firmware.
+
+1. Existing eight BB_DRUM_* _Static_assert tests were still checking original
+   44.1-kHz frame counts after the 5.3 conversion to shorter 12/16/24-kHz
+   G.711 arrays. FIX1 verifies the original expected count, then updates each
+   assertion to match the exact size of the new encoded array. All eight new
+   samples also receive their own compile-time size assertions.
+
+2. bb53_gain_i32() was defined later than the drum mixer that used it, which
+   produced an implicit declaration and static declaration conflict under
+   the JieLi C99 compiler. FIX1 places its definition before
+   bb_sample_mix_one(), which is also before bb_fm_render().
+
+Host validation (not a target firmware compile): 11 Beta 5.3 tests plus
+7 inherited Beta 5.2.1 tests pass with the complete local source baseline.
+New tests verify exact frame-assertion rewriting and declaration order via
+native C11 compilation. User Mac JieLi target build remains essential.
+
+The sixteen WAV source files, their rates, 16 sequencer lanes, five mixer
+buses, UI, LED states, Beta 5.2.1 DMA service, and stock repacker unchanged.
+
+INSTALL:
+cd ~/Documents/GitHub/fm1-pocket-sampler
+unzip -o ~/Downloads/FM1_BBoy_Beta53_Source_Patch_FIX1.zip -d .
+python3 -m unittest discover -s tests -p 'test_beta53_*.py' -v
+bash ./scripts/build-hardware-beta53-macos.sh
+
+DO NOT FLASH until the new .fwsc, Beta53_Build_Report.txt and
+Beta53_Preflight.txt have been reviewed independently.
