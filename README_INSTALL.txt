@@ -1,44 +1,36 @@
-B-BOY HARDWARE BETA 4.7.1 — RETRIGGER + UPLOADER ID FIX2
-======================================================
+FM-1 B-Boy Beta 4.8 FIX4 source overlay — 2026-10-09
 
-Apply this source overlay to your existing fm1-pocket-sampler repository AFTER
-installing the working Beta 4.7 source patch. This FIX2 package overwrites only the original Beta 4.7.1 overlay
-source/build script and contains NO precompiled firmware. The firmware
-package ID is now FM-1_948 (eight bytes); the underlying 4.7.1 application
-remains FM-1_9471 and is unchanged. Beta 4.7 (FM-1_947) remains
-your confirmed two-voice rollback. The full firmware build still requires the
-pinned JieLi/SLOOP toolchain and frozen official V15 package.
+Use same four-command Mac workflow as Beta 4.7.1:
 
-HOW TO INSTALL (macOS)
-----------------------
-cd ~/Documents/GitHub/fm1-pocket-sampler
-unzip -o ~/Downloads/FM1_BBoy_Beta471_Source_Patch_FIX2.zip -d .
-python3 -m unittest discover -s tests -p 'test_beta471_*.py' -v
-bash ./scripts/build-hardware-beta471-macos.sh
+  cd ~/Documents/GitHub/fm1-pocket-sampler
+  unzip -o ~/Downloads/FM1_BBoy_Beta48_Source_Patch_FIX4.zip -d .
+  python3 -m unittest discover -s tests -p 'test_beta48_*.py' -v
+  bash ./scripts/build-hardware-beta48-macos.sh
 
-If your stock V15 reference is not stored in hardware/ac791n/reference/FM-1.fwsc
-(standard path), pass its actual path explicitly to the build shell script.
+Expected candidate files:
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta48.fwsc
+  hardware/ac791n/build/Beta48_Build_Report.txt
+  hardware/ac791n/build/Beta48_Preflight.txt
 
-AFTER BUILD: THE NEW FIRMWARE REPLACES THE OLD 9-CHAR BUILD UNDER THE SAME FILENAME.
-DO NOT FLASH YET. Upload these three files for review:
-  hardware/ac791n/build/FM1_BBoy_Hardware_Beta471.fwsc
-  hardware/ac791n/build/Beta471_Build_Report.txt
-  hardware/ac791n/build/Beta471_Preflight.txt
+Firmware identifies as FM-1_949 (8 ASCII bytes). This is a direct overlay of
+4.7.1 FIX2; do not rename output or reuse previously built fwsc.
 
-FIRST LISTENING CHECK AFTER PACKAGE REVIEW
-------------------------------------------
-* SYNTH > PIANO 1: rapidly tap one note ten times. No missing notes expected.
-* SYN LEAD 1, SYN PAD 1, BASS 1 and SYN BASS 1: repeat same test.
-* Hold one note, play and release a second, immediately play a third.
-  First held note must keep sustaining; third must sound after second release.
-* Hold two notes, press a third; third is still deliberately ignored.
-* Release a new note before a 64-sample block completes: must NOT sound later.
-* Cycle presets after released tails, check for missing/delayed notes.
-* Start transport and check A/B/C, click, DR and FM SEQ timing unchanged.
-* Listen closely for an audible pop on repeated-note transitions.
+IMPORTANT: upload all THREE generated files for independent binary checks
+BEFORE flashing. The C unit tests validate the timing helpers locally but do
+not demonstrate real AC791N audio timing, hardware control behavior or OTA.
 
-POLYPHONY LIMITS
-----------------
-Live SYNTH keyboard: maximum 2 simultaneous held FM notes while transport
-stopped. The FM sequencer is still MONOPHONIC. Patch algorithms and envelopes
-have NOT changed; this is purely voice allocation and click-safe recycling.
+FIX2: The full Beta 4.4 safety validator now receives a temporary source copy with only its obsolete mono route normalised. The actual 4.8 C source stays polyphonic. Separate negative tests reject a missing or duplicated poly route.
+
+FIX4: Correct the earlier Beta 4.7 materialisation-time validator, which
+ran BEFORE Beta 4.8's explicit post-build validation. Its retained-payload
+check expected both an obsolete mono SYNTH keyboard route and mono FM
+sequencer note-on call. On a temporary in-memory copy only, adapt these two
+legacy assertions after validating the real two-voice route, FM step dispatch
+and independent note-off scheduler. The unchanged legacy array/bank/sampler/
+drum checks continue to execute. The actual C firmware source is NOT changed
+by this fix. An executable regression test reproduces the exact old STOP and
+checks reject unsafe polyphonic route mutations.
+
+FIX4: Adapt the final Beta 4.3.2 FM/drum validation copy in Beta 4.8 main(). The original validator remains fully active (including PCM/sample/DRUM checks). Its single obsolete monophonic SYNTH call is normalised only in memory after checking the real polyphonic route. Added exact upstream-validator regression test (runs on Mac where build_beta432.py exists).
+
+FIX5: Keep the four poly sequencing entry points as non-inlined, used functions so the Jieli ELF symbol checks are satisfied after compiler optimisation. Audio and sequencing algorithms unchanged. Run the same four command workflow.

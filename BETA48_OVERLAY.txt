@@ -1,0 +1,42 @@
+FM-1 B-BOY BETA 4.8 — TWO-NOTE FM SEQUENCER PILOT
+==================================================
+Status: SOURCE PATCH, NOT FLASHABLE FIRMWARE. Requires the Beta 4.7.1 FIX2 tree.
+
+TARGETED DESKTOP-WORKFLOW ADAPTATION
+- One FM lane; up to two separate pitches stored at each of 64 visible steps.
+- 96 PPQN note starts and INDEPENDENT per-pitch note-off times.
+- Live FM recording of two notes with independent physical key-up duration.
+- Existing REC / OVR / WAIT; FREE / CURR / QNTZ; click; count-in.
+- FM two-note step entry; no more than two notes at a step.
+- Existing FM step edit and gate (K4 edits PRIMARY gate; SECONDARY gate set by live note length).
+- FM quantisation moves each two-note cell as one event; nearest collision wins.
+- FM undo, half/double and clear apply to both notes.
+- Two MSFA synthesis voices and Beta 4.7.1 release-tail recycling unchanged.
+- Factory bank, DSP algorithms, source sample data, drums and OTA retained.
+
+LIMITATIONS (NOT FULL DESKTOP PARITY YET)
+- The desktop software has up to SIX notes per step and 12 FM synthesis voices.
+- This hardware test intentionally supports TWO total sounded notes, not six.
+- Hardware chord templates, arp/chord capture, full per-note step cursor, and
+  the desktop's 256-event tick lane are for later revisions.
+- FREE timing keeps a single onset per step; independently timed off values are
+  captured but two different starts in the same step share the latest raw tick.
+- A third held key may be ignored; release and re-press it to audition.
+- In live record while playing, physical notes and sequenced notes share the
+  same two-voice budget. Dense overdub content may cause rejected notes.
+- Beta48 is a PILOT. Use Beta 4.7.1 (FM-1_948) as proven rollback.
+
+Safety process: install ZIP source overlay, run beta48 tests, build candidate,
+upload firmware + build report + preflight for independent review.
+DO NOT FLASH until hardware package checks pass.
+
+FIX1 (2026-10-09): Correct duplicate sampler/drum FM-off anchor in the FM SEQ\nkey router; guarded two-site replacement. No changes to engine math or note timing.\n
+FIX2: The full Beta 4.4 safety validator now receives a temporary source copy with only its obsolete mono route normalised. The actual 4.8 C source stays polyphonic. Separate negative tests reject a missing or duplicated poly route.
+
+FIX3: Adapt the inherited Beta 4.7 materialiser-time Beta 4.4 retained-payload
+validator to the two-note SYNTH keyboard AND SEQ dispatch on an in-memory copy;
+all original array/safety checks still run. No DSP or sequencer code change.
+
+FIX4: The later Beta 4.3.2 final FM/drum validator is also still called during Beta48 main after firmware linking. Pass it the same guarded in-memory compatibility copy; no changes to actual synth, sequencer, drum, banks, or binary identity.
+
+FIX5: Declare bb48_step_play, bb48_tick_noteoffs, bb48_record_press and bb48_drive noinline/used to retain the exact ELF symbols required by the firmware safety report. Added optimised C+nm regression test. Logic, sound banks, note timing, user controls unchanged.
