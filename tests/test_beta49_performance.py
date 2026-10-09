@@ -1,5 +1,5 @@
 """Desktop performance contracts plus compiled C behavior for Beta 4.9."""
-import pathlib, tempfile, subprocess, shutil, unittest
+import pathlib, tempfile, subprocess, shutil, unittest, ast, types, re
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 C=(ROOT/'hardware/ac791n/tools/beta49/performance.inc').read_text()
 PY=(ROOT/'hardware/ac791n/tools/build_beta49.py').read_text()
@@ -103,6 +103,95 @@ int main(void){
 '''
 
 class Beta49PerformanceTests(unittest.TestCase):
+    def test_factory_screen_anchor_matches_inherited_beta46(self):
+        """Regression: original PATCH A declaration is gone since Beta 4.6."""
+        tree=ast.parse(PY)
+        once_node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='once')
+        func_node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='func')
+        patch_node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='patch_beta49')
+        call=next(n.value for n in patch_node.body
+                  if isinstance(n,ast.Assign) and isinstance(n.value,ast.Call)
+                  and isinstance(n.value.func,ast.Name) and n.value.func.id=='func'
+                  and n.value.args and n.value.args[-1].value=='desktop-like performance screen')
+        signature, before, after, why=[ast.literal_eval(a) for a in call.args[1:]]
+        self.assertIn('const char *p=bb46_factory_index',before)
+        self.assertNotIn('char p[8]="PATCH A"',before)
+        def brace_close(src,openpos):
+            depth=0
+            for i in range(openpos,len(src)):
+                if src[i]=='{':depth+=1
+                if src[i]=='}':
+                    depth-=1
+                    if depth==0:return i
+            raise AssertionError('unterminated C function')
+        namespace={'base':types.SimpleNamespace(_find_matching_brace=brace_close)}
+        module=ast.fix_missing_locations(ast.Module(body=[once_node,func_node],type_ignores=[]))
+        exec(compile(module,'isolated_patch.py','exec'),namespace)
+        factory='''static void bb430_render_synth(uint16_t *px,uint32_t sy)
+{
+    const char *p=bb46_factory_index < BB46_FACTORY_COUNT ?
+        BB46_FACTORY_NAMES[bb46_factory_index] : "ENGINEERING";
+    bb903_text(px,sy,8,108,"PRESETS = 8 FACTORY PATCHES",BB_GREEN,1);
+    bb903_text(px,sy,8,86,"2-VOICE RETRIGGER 4.7.1",BB_WHITE,1);
+}'''
+        patched=namespace['func'](factory,signature,before,after,why)
+        self.assertEqual(patched.count('bb49_render_perf(px,sy);'),1)
+        self.assertEqual(patched.count('const char *p=bb46_factory_index'),1)
+        self.assertIn('PRESETS = 8 FACTORY PATCHES',patched)
+        self.assertLess(patched.index('bb49_render_perf(px,sy)'),patched.index('const char *p='))
+        # If the inherited factory screen changes, fail closed.
+        with self.assertRaises(SystemExit):
+            namespace['func'](factory.replace('bb46_factory_index','bb46_unknown_index'),
+                              signature,before,after,why)
+
+    def test_print_helper_declarations_precede_all_bet44_callers(self):
+        # Regression for Mac pi32v2 clang: implicit declarations become fatal
+        # static-vs-nonstatic conflicts at the later performance.inc definitions.
+        tree=ast.parse(PY)
+        patch=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='patch_beta49')
+        assignments=[n for n in patch.body if isinstance(n,ast.Assign)
+                     and len(n.targets)==1 and isinstance(n.targets[0],ast.Name)
+                     and n.targets[0].id=='forward']
+        self.assertEqual(len(assignments),1)
+        forward=ast.literal_eval(assignments[0].value)
+        expected={
+            'bb49_print_clear':'void',
+            'bb49_print_capture_undo':'void',
+            'bb49_print_restore_undo':'void',
+            'bb49_print_step_clear':'uint32_t step',
+            'bb49_print_resize':'uint32_t old_period,uint32_t new_period,uint32_t doubling',
+        }
+        for name,args in expected.items():
+            if args=='void':args='void'
+            self.assertIn(f'static void {name}({args});',forward)
+            self.assertRegex(C,rf'static void {name}\s*\({re.escape(args)}\)')
+        first_decl=PY.index("src=once(src,'static void bb440_clear_track(uint32_t track)'")
+        first_usage=PY.index("src=func(src,'static void bb440_clear_track(uint32_t track)'")
+        self.assertLess(first_decl,first_usage)
+
+        # Compile with the exact generated order: early Beta44 SEQ callers,
+        # THEN the inserted performance.inc definitions. The original FIX1
+        # fails this same test with 3 implicit/nonstatic declaration conflicts.
+        early=r'''
+static void bb440_clear_track(uint32_t track){if(track==BB430_TRACK_FM)bb49_print_clear();}
+static void bb440_capture_undo(uint32_t t){if(t==BB430_TRACK_FM)bb49_print_capture_undo();}
+static void bb440_undo(uint32_t t){if(t==BB430_TRACK_FM)bb49_print_restore_undo();}
+static void bb431_seq_clear_current(uint32_t s){bb49_print_step_clear(s);}
+static void bb440_half_double(uint32_t a){bb49_print_resize(24u,48u,a);}
+'''
+        cc=shutil.which('clang') or shutil.which('gcc')
+        if not cc:self.skipTest('C compiler not present')
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);src=d/'test.c';exe=d/'test'
+            src.write_text(STUB+'\n'+forward+early+C+'\n'+TAIL)
+            cp=subprocess.run([cc,'-std=c11','-Os','-Wall','-Wextra',
+                               '-Wno-unused-function','-Wno-unused-variable',
+                               '-Wno-unused-parameter','-Werror=implicit-function-declaration',
+                               '-Werror',str(src),'-o',str(exe)],capture_output=True,text=True)
+            self.assertEqual(cp.returncode,0,cp.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True)
+            self.assertEqual(run.returncode,0,run.stderr)
+
     def test_native_compiled_performance_engine(self):
         cc=shutil.which('gcc') or shutil.which('clang')
         if not cc:self.skipTest('C compiler not present')
@@ -114,6 +203,35 @@ class Beta49PerformanceTests(unittest.TestCase):
             run=subprocess.run([str(exe)],capture_output=True,text=True)
             self.assertEqual(run.returncode,0,run.stderr)
             self.assertIn('PASS: desktop mode',run.stdout)
+    def test_linked_app_identity_has_two_expected_distinct_contexts(self):
+        """Regression: proven Beta 4.8 has TWO linked ID string sites, not one."""
+        tree=ast.parse(PY)
+        validate=next(n for n in tree.body if isinstance(n,ast.FunctionDef)
+                      and n.name=='validate_beta49_linked_identity')
+        ns={}
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[validate],type_ignores=[])),
+                     'identity_only.py','exec'),ns)
+        check=ns['validate_beta49_linked_identity']
+        one=b'BETA 4.3.2 FM-1_950\x00'
+        two=b'IDENTITY FM-1_950\x00'
+        check(b'prefix'+one+b'middle'+two+b'suffix')
+        for bad in (one, two, one+one+two, one+two+two,
+                    one+two+b'unexpected FM-1_950',
+                    b'BETA 4.3.2 FM-1_949\x00'+two):
+            with self.subTest(bad=bad),self.assertRaises(SystemExit):check(bad)
+        # The C source + firmware-package ID remain new, never normalize back.
+        self.assertIn("PRODUCT='FM-1_950'",PY)
+        self.assertIn('validate_beta49_linked_identity(app)',PY)
+        self.assertIn("src=src.replace('FM-1_949','FM-1_950')",PY)
+
+    def test_identity_guard_preserves_other_linked_image_checks(self):
+        self.assertIn("app.count(marker)!=1",PY)
+        self.assertIn('base.base.patch_stock_fwsc(raw,app,PRODUCT)',PY)
+        self.assertIn('MIN_FREE_APP=8192',PY)
+        self.assertIn('preflight.py',PY)
+        # The main linked loop must not accidentally duplicate the bare 950 guard.
+        self.assertNotIn("for marker in (b'FM-1_950'",PY)
+
     def test_eight_char_uploader_identity(self):self.assertIn("PRODUCT='FM-1_950'",PY)
     def test_compiled_and_stock_package_safety_checks(self):
         for token in ('STOCK_SHA256','patch_stock_fwsc','validate_beta44_source','B432_FINAL_DRUM','validated_voices','preflight.py','MIN_FREE_APP','MIN_FREE_APP=8192','promote_linked_guard'):

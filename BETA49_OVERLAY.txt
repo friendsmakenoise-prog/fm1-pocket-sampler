@@ -1,3 +1,6 @@
-Hardware Beta 4.9 source patch. Overlay files under hardware/ac791n/tools,
-scripts and tests. Requires Beta48 FIX5 with source trees from Beta44–Beta471.
-Build output identity exactly FM-1_950. Hardware install not yet attempted.
+FM-1 B-Boy Beta 4.9 FIX3 source overlay — 2026-10-09
+
+Fix: compiled eight-character application ID is retained TWICE by design, as
+BETA 4.3.2 FM-1_950 and IDENTITY FM-1_950. Validate each entire text site
+exactly once, and require total two appearances. Source identity, firmware
+features, payloads, preservation gates, compiler arguments are unchanged.

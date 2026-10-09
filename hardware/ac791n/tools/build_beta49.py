@@ -61,6 +61,19 @@ def patch_beta49(src):
        'bb48_record_cancel(); bb48_seq_reset();',
        'bb48_record_cancel(); bb48_seq_reset(); bb49_perf_reset();',
        'stop resets arp performance')
+    # Beta 4.4 clear/undo functions appear BEFORE the performance.inc block.
+    # Keep true C11 compatibility: declare every downstream helper before its
+    # earliest call, without moving/restructuring any proven SEQ functions.
+    forward=(
+        'static void bb49_print_clear(void);\n'
+        'static void bb49_print_capture_undo(void);\n'
+        'static void bb49_print_restore_undo(void);\n'
+        'static void bb49_print_step_clear(uint32_t step);\n'
+        'static void bb49_print_resize(uint32_t old_period,uint32_t new_period,uint32_t doubling);\n'
+    )
+    src=once(src,'static void bb440_clear_track(uint32_t track)',
+        forward+'static void bb440_clear_track(uint32_t track)',
+        'early FM printed-lane helper forward declarations')
     src=func(src,'static void bb440_clear_track(uint32_t track)',
        '    if (track>=BB430_SEQ_TRACKS) return;',
        '    if (track>=BB430_SEQ_TRACKS) return;\n    if(track==BB430_TRACK_FM)bb49_print_clear();',
@@ -114,9 +127,13 @@ def patch_beta49(src):
        'fm1_led_key(BB440_BTN_ARP,(bb430_page==BB430_PAGE_SEQ && bb440_click_on) || '
        '(bb430_page==BB430_PAGE_SYNTH && bb49_perf_open));',
        'SYNTH ARP button indicator')
+    # Beta 4.6 replaced the original `char p[8]="PATCH A"` with a factory
+    # VCED name lookup. Assert the current 4.6/4.7/4.8 route, then insert the
+    # performance-panel early return WITHOUT replacing the factory name/UI.
     src=func(src,'static void bb430_render_synth(uint16_t *px,uint32_t sy)',
-       '    char p[8]="PATCH A";',
-       '    if(bb49_perf_open){bb49_render_perf(px,sy);return;}\n    char p[8]="PATCH A";',
+       'const char *p=bb46_factory_index < BB46_FACTORY_COUNT',
+       'if(bb49_perf_open){bb49_render_perf(px,sy);return;}\n    '
+       'const char *p=bb46_factory_index < BB46_FACTORY_COUNT',
        'desktop-like performance screen')
     # The existing encoder dispatcher is in normal_loop, not SYNTH controls.
     src=func(src,'static void normal_loop(void)',
@@ -181,6 +198,27 @@ def promote_linked_guard():
 promote_linked_guard()
 
 
+
+def validate_beta49_linked_identity(app:bytes)->None:
+    """Validate BOTH physical ID text sites inherited from the proven 4.8 app.
+
+    4.8's linked binary genuinely includes the eight-character marker twice:
+    once after 'BETA 4.3.2 ' and once after 'IDENTITY '.  A bare
+    app.count(b'FM-1_950') == 1 is therefore an incorrect link check.
+    Require each expected entire diagnostic string ONCE, and NO third copy.
+    Do not change the actual source ID, app, boot image or FWSC header.
+    """
+    expected=(b'BETA 4.3.2 FM-1_950', b'IDENTITY FM-1_950')
+    for marker in expected:
+        count=app.count(marker)
+        if count!=1:
+            raise SystemExit('STOP: Beta49 linked app ID context missing/duplicated '
+                             +repr(marker)+f' (found {count})')
+    count=app.count(b'FM-1_950')
+    if count!=2:
+        raise SystemExit(f'STOP: Beta49 linked app ID multiplicity {count} != 2')
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--stock',type=Path,required=True)
     args=parser.parse_args()
@@ -202,7 +240,8 @@ def main():
     legacy=source.replace('"BBOY STARTUP 950"','"BBOY STARTUP 940"').replace(
         '"SEQ DESKTOP PARITY 950"','"SEQ DESKTOP PARITY 940"').replace('FM-1_950','FM-1_940')
     base.validate_beta44_source(b48.beta44_validation_copy(legacy))
-    for marker in (b'FM-1_950',b'BBOY STARTUP 950',b'SEQ DESKTOP PARITY 950',
+    validate_beta49_linked_identity(app)
+    for marker in (b'BBOY STARTUP 950',b'SEQ DESKTOP PARITY 950',
                    b'FM PERFORMANCE CHORD ARP 950',b'FM TWO NOTE SEQ 949',
                    b'FM RETRIGGER 9471',b'FM TWO VOICE KEYBED 947',
                    b'FM1 FACTORY VOICES 8 946',b'FM HELD NOTE CAPTURE 945',
