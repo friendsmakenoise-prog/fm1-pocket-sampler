@@ -1,0 +1,28 @@
+B-BOY HARDWARE BETA 5.2.1 - UI SELECT/REDRAW REGRESSION FIXES (2026-10-09)
+
+Reported on hardware-running Beta 5.2:
+  - Pressing a drum key for lane navigation unexpectedly added a step hit.
+  - During playback the sequencer sometimes appeared stuck until page reentry.
+  - Half-width/half-height block artifacts survived step changes and edits.
+
+Root causes found in sources:
+  - bb430_seq_keys always called bb440_handle_key_event after selecting drum.
+  - 4th grid row y=137..152 spanned 24px LCD strips 5 and 6, but old
+    BB431_SEQ_ROW3_MASK = 0x0040 refreshed only strip 6.
+  - bb903_ui_service invalidated prepared redraws when another dirty update
+    arrived, potentially starving the DR view under continuous tick updates.
+  - bb52_render rescanned all sorted events inside every cell and strip, which
+    increased work under dense patterns; plus page 2 did not auto-follow play.
+
+Fixes:
+  - stopped REC-OFF first tap selects+auditions, second tap enters hit;
+    REC/OVR/WAIT all retain immediate first-hit capture.
+  - dirty mask now 0x0060 (strip 5 + 6).
+  - send DR prepared strip when ready, preserve dirty bit for subsequent redraw,
+    reset prepared on page and lane change.
+  - use two 32-bit occupancy bitsets for 64-cell page; calculate playhead once.
+  - follow playhead into 64..127 second page while running.
+  - change linked build version to FM-1_955 / Beta521 reports.
+
+No audio data altered, no boot/flash write mechanism added.
+Flash only after a separate build/artifact/stock protection audit.
