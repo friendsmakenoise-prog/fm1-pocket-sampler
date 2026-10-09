@@ -1,0 +1,3 @@
+Hardware Beta 4.9 source patch. Overlay files under hardware/ac791n/tools,
+scripts and tests. Requires Beta48 FIX5 with source trees from Beta44–Beta471.
+Build output identity exactly FM-1_950. Hardware install not yet attempted.
