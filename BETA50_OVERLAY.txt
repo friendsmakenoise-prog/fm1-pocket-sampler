@@ -1,0 +1,23 @@
+FM-1 B-Boy Edition Beta 5.0 — Source overlay
+Date: 2026-10-09
+Product: FM-1_952
+Parent: hardware-tested Beta 4.9 FIX5 (FM-1_951)
+
+Voice allocation: The original 4.7.1 MSFA two-voice renderer and 64-sample
+fade remain unchanged. A deterministic input-selector only offers two pitches
+to that proven allocator. One held physical pitch is protected; the other
+slot prioritises the most recently triggered note. When no physical notes
+are held, the two most recently triggered sequenced pitches win.
+
+SEQ tools: long GLO -> SELECT cycles HALF / DOUBLE / CLEAR TRACK -> short SEL.
+CLEAR TRACK snapshots undo first, clears selected A/B/C/FM/DR pattern, and
+for FM also erases the printed arp event lane, secondary note/gate slots,
+and playing sequencer masks. Long SEL remains single-level undo.
+
+Visual: local J glyph fix for MAJOR and MAJ7 names, avoiding changes to the
+older 5x7 shared font renderer.
+
+Safety: inherited sample/factory bank exact checks, 4.3.2/4.4 baseline safety,
+linked markers, protected V15 OTA/boot preflight, 8KB app reserve and RAM bounds.
+
+Software tests are not a completed AC791N build. Wait for independent review.
