@@ -1,6 +1,9 @@
-FM-1 B-Boy Beta 4.9 FIX3 source overlay — 2026-10-09
+FM-1 B-Boy Beta 4.9 FIX5 source overlay — 2026-10-09
 
-Fix: compiled eight-character application ID is retained TWICE by design, as
-BETA 4.3.2 FM-1_950 and IDENTITY FM-1_950. Validate each entire text site
-exactly once, and require total two appearances. Source identity, firmware
-features, payloads, preservation gates, compiler arguments are unchanged.
+Fix: CHORD performance generated a two-note live sound but Beta 4.8's
+record handler previously received only the physical root note. The FM
+sequence now captures the same two generated pitches, including separate
+release gate lengths. Works on FM SEQ page (incl STEP/WAIT) and the SYNTH page
+when actively recording / in WAIT mode. Full desktop polyphony is NOT added;
+the established 2-voice cap remains. ARP print engine and bank payloads
+remain unchanged. Native tests and source-anchor regressions included.

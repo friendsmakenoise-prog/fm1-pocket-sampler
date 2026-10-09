@@ -17,7 +17,7 @@ spec=importlib.util.spec_from_file_location('bboy_beta48_proven',B48)
 b48=importlib.util.module_from_spec(spec);spec.loader.exec_module(b48)
 base=b48.base
 b47=b48.b47
-PRODUCT='FM-1_950'
+PRODUCT='FM-1_951'
 if len(PRODUCT)!=8:raise SystemExit('STOP: 8-character identity required')
 MIN_FREE_APP=8192
 
@@ -37,9 +37,9 @@ def patch_beta49(src):
     for marker in ('"BBOY STARTUP 949"','"SEQ DESKTOP PARITY 949"',
                    '"FM TWO NOTE SEQ 949"','"FM RETRIGGER 9471"'):
         if src.count(marker)!=1:raise SystemExit('STOP: Beta49 wrong baseline '+marker)
-    src=once(src,'"BBOY STARTUP 949"','"BBOY STARTUP 950"','startup')
-    src=once(src,'"SEQ DESKTOP PARITY 949"','"SEQ DESKTOP PARITY 950"','sequencer')
-    src=src.replace('FM-1_949','FM-1_950')
+    src=once(src,'"BBOY STARTUP 949"','"BBOY STARTUP 951"','startup')
+    src=once(src,'"SEQ DESKTOP PARITY 949"','"SEQ DESKTOP PARITY 951"','sequencer')
+    src=src.replace('FM-1_949','FM-1_951')
     # Before bb48_drive is defined, introduce the performance mapper prototype.
     src=once(src,'static __attribute__((noinline,used)) void bb48_drive(uint32_t notes)',
        'static __attribute__((noinline,used)) uint32_t bb49_perf_map(uint32_t physical);\n'
@@ -102,6 +102,46 @@ def patch_beta49(src):
        '    if(t==BB430_TRACK_FM)bb49_print_resize(oldperiod,bb440_track_period(t),tool==BB440_TOOL_DOUBLE);\n'
        '    if (bb440_seq_edit_step[t]>=bb440_seq_length[t])',
        'HALF/DOUBLE printed arp events')
+    # Record the SAME two expanded pitches heard live in CHORD mode.
+    # Helper is after original BB48 store/record declarations (C11 ordering).
+    chord_rec=r'''
+static void bb49_chord_record_route(uint32_t physical,uint32_t allow_step)
+{
+    uint32_t pressed,mapped,k;
+    physical&=BB49_MASK;
+    pressed=physical&~bb49_chord_rec_prev;
+    bb49_chord_rec_prev=physical;
+    if(bb49_mode!=2u)return;
+    /* Hold generated notes until the physical root is released. */
+    mapped=bb49_two_lowest(bb49_chord_pool(physical));
+    bb48_record_release(mapped);
+    if(!pressed || bb430_seq_track!=BB430_TRACK_FM)return;
+    if(!allow_step &&
+        !(bb430_seq_running && bb440_recording_active &&
+          bb440_record_track==BB430_TRACK_FM) &&
+        !(bb440_rec_mode==BB440_REC_WAIT && !bb430_seq_running))return;
+    for(k=0u;k<BB49_NOTES;k++)if(mapped&(1u<<k)){
+        bb440_handle_key_event(k);
+        bb48_record_press(k);
+    }
+}
+'''
+    src=once(src,'static void bb430_seq_keys(uint32_t notes)',
+       chord_rec+'\nstatic void bb430_seq_keys(uint32_t notes)',
+       'chord recording helper after inherited Beta48 store functions')
+    src=func(src,'static void bb430_seq_keys(uint32_t notes)',
+       '''        bb48_record_release(notes);
+        for(k=0u;k<27u;k++)if(pressed&(1u<<k)){
+            bb440_handle_key_event(k);bb48_record_press(k);
+        }''',
+       '''        if(bb49_mode==2u) bb49_chord_record_route(notes,1u);
+        else {
+            bb48_record_release(notes);
+            for(k=0u;k<27u;k++)if(pressed&(1u<<k)){
+                bb440_handle_key_event(k);bb48_record_press(k);
+            }
+        }''',
+       'FM SEQ CHORD records expanded generated notes')
     # Legacy SYNTH no-transport route retains the proven POLY fast path;
     # MONO/CHORD/ARP go through the sequencer-aware two-voice mapper.
     src=func(src,'static void bb430_route_keys(uint32_t notes)',
@@ -109,6 +149,13 @@ def patch_beta49(src):
        '            if(bb49_mode==0u) bb47_poly_keys(notes);\n'
        '            else bb49_stopped_play(notes);',
        'SYNTH stopped keyboard mode route')
+    # Record chords while viewing SYNTH, as well as on the FM SEQ page.
+    src=func(src,'static void bb430_route_keys(uint32_t notes)',
+       '            else bb49_stopped_play(notes);\n        }\n        return;',
+       '            else bb49_stopped_play(notes);\n        }\n'
+       '        if(bb49_mode==2u)bb49_chord_record_route(notes,0u);\n'
+       '        return;',
+       'FM chord recording on SYNTH performance page')
     src=func(src,'static void bb430_handle_buttons(uint32_t notes)',
        '    if (p&(1u<<BB430_BTN_SEQ))',
        '''    if(bb430_page==BB430_PAGE_SYNTH){
@@ -145,8 +192,8 @@ def patch_beta49(src):
        '        bb430_seq_service(now);',
        '        bb430_seq_service(now);\n        bb49_service_local(now);',
        'stopped ARP 96-PPQN clock')
-    for marker in ('"BBOY STARTUP 950"','"SEQ DESKTOP PARITY 950"',
-                   '"FM PERFORMANCE CHORD ARP 950"'):
+    for marker in ('"BBOY STARTUP 951"','"SEQ DESKTOP PARITY 951"',
+                   '"FM PERFORMANCE CHORD ARP 951"'):
         if src.count(marker)!=1:raise SystemExit('STOP: Beta49 generated marker absent '+marker)
     if 'bb49_process_tick(tick);' not in src or 'bb49_perf_controls();' not in src:
         raise SystemExit('STOP: Beta49 musical routing disconnected')
@@ -155,21 +202,23 @@ def patch_beta49(src):
 
 def validate_before_legacy(src: str)->str:
     """Compatibility copy ONLY: satisfy Beta48 inherited 949 identity checks."""
-    if src.count('"BBOY STARTUP 950"')!=1 or src.count('"FM PERFORMANCE CHORD ARP 950"')!=1:
+    if src.count('"BBOY STARTUP 951"')!=1 or src.count('"FM PERFORMANCE CHORD ARP 951"')!=1:
         raise SystemExit('STOP: Beta49 identity mismatch before validation')
     # Assert the real code calls performance functions, then normalise only
-    # its identity. The actual source and firmware retain 950.
+    # its identity. The actual source and firmware use 951.
     for route in ('bb49_perf_map(bb48_held_physical)','bb49_process_tick(tick);',
-                  'bb49_perf_controls();','bb49_service_local(now);'):
+                  'bb49_perf_controls();','bb49_service_local(now);',
+                  'bb49_chord_record_route(notes,1u);',
+                  'bb49_chord_record_route(notes,0u);'):
         if route not in src:raise SystemExit('STOP: Beta49 performance route removed: '+route)
-    return src.replace('"BBOY STARTUP 950"','"BBOY STARTUP 949"').replace(
-        '"SEQ DESKTOP PARITY 950"','"SEQ DESKTOP PARITY 949"').replace('FM-1_950','FM-1_949')
+    return src.replace('"BBOY STARTUP 951"','"BBOY STARTUP 949"').replace(
+        '"SEQ DESKTOP PARITY 951"','"SEQ DESKTOP PARITY 949"').replace('FM-1_951','FM-1_949')
 
 
 _previous_retained=base.validate_beta44_retained_payloads
 
 def guarded_retained(before,after,drums):
-    if '"BBOY STARTUP 950"' not in after:return _previous_retained(before,after,drums)
+    if '"BBOY STARTUP 951"' not in after:return _previous_retained(before,after,drums)
     return _previous_retained(before,validate_before_legacy(after),drums)
 
 base.validate_beta44_retained_payloads=guarded_retained
@@ -187,9 +236,9 @@ def promote_linked_guard():
     if len(positions)!=1 or 'required_markers' not in code.co_varnames:
         raise SystemExit('STOP: Beta49 inherited 949 link guard mismatch')
     i,j=positions[0]
-    if j is None:const[i]=b'FM-1_950'
+    if j is None:const[i]=b'FM-1_951'
     else:
-        ls=list(const[i]);ls[j]=b'FM-1_950';const[i]=tuple(ls)
+        ls=list(const[i]);ls[j]=b'FM-1_951';const[i]=tuple(ls)
     updated=code.replace(co_consts=tuple(const))
     if updated.co_code!=code.co_code or updated.co_names!=code.co_names or updated.co_varnames!=code.co_varnames:
         raise SystemExit('STOP: unsafe 949 linked guard adaptation')
@@ -204,17 +253,17 @@ def validate_beta49_linked_identity(app:bytes)->None:
 
     4.8's linked binary genuinely includes the eight-character marker twice:
     once after 'BETA 4.3.2 ' and once after 'IDENTITY '.  A bare
-    app.count(b'FM-1_950') == 1 is therefore an incorrect link check.
+    app.count(b'FM-1_951') == 1 is therefore an incorrect link check.
     Require each expected entire diagnostic string ONCE, and NO third copy.
-    Do not change the actual source ID, app, boot image or FWSC header.
+    Compare actual linked source ID against both expected contexts.
     """
-    expected=(b'BETA 4.3.2 FM-1_950', b'IDENTITY FM-1_950')
+    expected=(b'BETA 4.3.2 FM-1_951', b'IDENTITY FM-1_951')
     for marker in expected:
         count=app.count(marker)
         if count!=1:
             raise SystemExit('STOP: Beta49 linked app ID context missing/duplicated '
                              +repr(marker)+f' (found {count})')
-    count=app.count(b'FM-1_950')
+    count=app.count(b'FM-1_951')
     if count!=2:
         raise SystemExit(f'STOP: Beta49 linked app ID multiplicity {count} != 2')
 
@@ -236,13 +285,13 @@ def main():
     base.DXBANK['validate_bank_source'](source)
     base.B432_FINAL_DRUM(b48.beta44_validation_copy(checked),drums)
     bank=base.SOURCE_BANK()
-    b47.b46.b45.validate_beta45_source_bank(source.replace('"BBOY STARTUP 950"','"BBOY STARTUP 945"'),bank)
-    legacy=source.replace('"BBOY STARTUP 950"','"BBOY STARTUP 940"').replace(
-        '"SEQ DESKTOP PARITY 950"','"SEQ DESKTOP PARITY 940"').replace('FM-1_950','FM-1_940')
+    b47.b46.b45.validate_beta45_source_bank(source.replace('"BBOY STARTUP 951"','"BBOY STARTUP 945"'),bank)
+    legacy=source.replace('"BBOY STARTUP 951"','"BBOY STARTUP 940"').replace(
+        '"SEQ DESKTOP PARITY 951"','"SEQ DESKTOP PARITY 940"').replace('FM-1_951','FM-1_940')
     base.validate_beta44_source(b48.beta44_validation_copy(legacy))
     validate_beta49_linked_identity(app)
-    for marker in (b'BBOY STARTUP 950',b'SEQ DESKTOP PARITY 950',
-                   b'FM PERFORMANCE CHORD ARP 950',b'FM TWO NOTE SEQ 949',
+    for marker in (b'BBOY STARTUP 951',b'SEQ DESKTOP PARITY 951',
+                   b'FM PERFORMANCE CHORD ARP 951',b'FM TWO NOTE SEQ 949',
                    b'FM RETRIGGER 9471',b'FM TWO VOICE KEYBED 947',
                    b'FM1 FACTORY VOICES 8 946',b'FM HELD NOTE CAPTURE 945',
                    b'96 PPQN TRANSPORT',b'CLICK COUNTIN UNDO'):
@@ -252,7 +301,7 @@ def main():
     for item in bank:
         if app.count(item['encoded'])!=1:raise SystemExit('STOP: retained sampler sample changed')
     if any(x in app for x in (b'FM-1_940',b'FM-1_945',b'FM-1_946',b'FM-1_9471',
-                               b'FM-1_949',b'usb_update_mode')):
+                               b'FM-1_949',b'FM-1_950',b'usb_update_mode')):
         raise SystemExit('STOP: stale identity/unsafe marker in linked application')
     free=base.base.STOCK_APP_SLOT-len(app)
     if free<MIN_FREE_APP:raise SystemExit(f'STOP: insufficient app headroom ({free} bytes)')
@@ -286,11 +335,14 @@ def main():
         'NEW: UP/DOWN/UPDN/RND, five rates, 10%-100% gate, stopped/local arp clock',
         'NEW: printed ARP at 96 PPQN in 256-event tick lane, independent of step cells',
         'NEW: synthesizer performance panel: ARP toggle; K1 mode K2 chord K3 rate K4 gate',
+        'FIX4: CHORD REC stores both generated pitches with independent gates from SYNTH and SEQ',
+        'FIX5: unique uploader and embedded identity FM-1_951 (from previous FM-1_950)',
         'NEW: PRESETS changes arp pattern; hold 2 keys and press SEL to capture USER shape',
         'LIMIT: max two simultaneous FM voices, chord mode chooses lowest two available notes',
         'LIMIT: chord notes outside 27 hardware keys are dropped; high-root chords may truncate',
         'LIMIT: printed ARP tick lane has a 256-event bounded capacity and one event per tick',
         'UNCHANGED: Beta 4.8 two-note FM sequencer, stock factory patches, A/B/C, drums, click',
+        'VERIFY: FM CHORD REC two generated pitches from SYNTH and SEQ, release gates and WAIT',
         'VERIFY: ARP open/close, chords, held capture, local/transport clock and print/overdub',
         'DO NOT FLASH without independent file/recovery and report validation',
     ]

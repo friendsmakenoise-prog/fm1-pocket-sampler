@@ -1,14 +1,15 @@
-FM-1 B-Boy Edition — Hardware Beta 4.9 — Source Patch FIX3
+FM-1 B-Boy Edition — Hardware Beta 4.9 — Source Patch FIX5
 =========================================================
 
-This ZIP overlays the existing Mac repo (which must include Beta 4.8 FIX5).
-It corrects the post-link identity-count guard. No chord/ARP/synth source changes.
+This ZIP overlays your existing Mac repo, which already has Beta 4.8 FIX5.
+It fixes live CHORD notes not being recorded as a chord into the FM sequencer.
+It changes the uploader/app identity from FM-1_950 to FM-1_951. The ARP, chord recording and factory banks remain unchanged.
 
 SAME FOUR TERMINAL COMMANDS:
 
 cd ~/Documents/GitHub/fm1-pocket-sampler
 
-unzip -o ~/Downloads/FM1_BBoy_Beta49_Source_Patch_FIX3.zip -d .
+unzip -o ~/Downloads/FM1_BBoy_Beta49_Source_Patch_FIX5.zip -d .
 
 python3 -m unittest discover -s tests -p 'test_beta49_*.py' -v
 
@@ -20,9 +21,11 @@ hardware/ac791n/build/FM1_BBoy_Hardware_Beta49.fwsc
 hardware/ac791n/build/Beta49_Build_Report.txt
 hardware/ac791n/build/Beta49_Preflight.txt
 
-Uploader package identity: FM-1_950 (exactly 8 chars).
-Distinct linked-app version text sites include the same 950 identity twice;
-this was true of FM-1_949 in hardware-proven Beta 4.8.
+TEST AFTER REVIEW AND FLASH:
+- SYNTH performance panel: K1 CHORD / K2 MAJOR, record one held key on FM.
+- Replay: hear the same two notes, not just the root.
+- Record from both FM SEQ and SYNTH view.
+- Try stopped step-entry and WAIT recording, then ARP recording regression.
 
-Do not flash until binary, build report and stock preflight are verified.
-Keep hardware-proven Beta 4.8 as rollback.
+Keep verified Beta 4.9 (FIX3 build) and Beta 4.8 as recovery candidates.
+Do not flash FIX5 firmware until binary, build report and stock preflight verified.

@@ -6,12 +6,13 @@
 #define BB49_NOTES 27u
 #define BB49_MASK 0x07FFFFFFu
 #define BB49_PRINT_MAX 256u
-static const char BB49_MARKER[] __attribute__((used))="FM PERFORMANCE CHORD ARP 950";
+static const char BB49_MARKER[] __attribute__((used))="FM PERFORMANCE CHORD ARP 951";
 static uint8_t bb49_perf_open;
 static uint8_t bb49_mode,bb49_chord,bb49_pattern,bb49_rate=1u,bb49_gate=75u;
 static uint8_t bb49_user_count=4u;
 static int8_t bb49_user_intervals[6]={0,3,7,10,0,0};
 static uint32_t bb49_physical,bb49_prev_physical,bb49_newest_serial=1u;
+static uint32_t bb49_chord_rec_prev;
 static uint32_t bb49_note_serial[BB49_NOTES];
 static uint8_t bb49_arp_note=0xFFu,bb49_arp_index,bb49_arp_dir=1u;
 static uint32_t bb49_random=0x1f2e3d4cu,bb49_arp_off;
@@ -80,7 +81,7 @@ static void bb49_perf_reset(void)
 {
     bb49_arp_note=0xFFu;bb49_arp_index=0u;bb49_arp_dir=1u;
     bb49_arp_off=0u;bb49_local_tick=0u;bb49_local_running=0u;
-    bb49_prev_physical=0u;bb49_physical=0u;
+    bb49_prev_physical=0u;bb49_physical=0u;bb49_chord_rec_prev=0u;
 }
 static void bb49_capture_chord(uint32_t physical)
 {

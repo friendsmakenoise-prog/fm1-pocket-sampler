@@ -212,27 +212,37 @@ static void bb440_half_double(uint32_t a){bb49_print_resize(24u,48u,a);}
         exec(compile(ast.fix_missing_locations(ast.Module(body=[validate],type_ignores=[])),
                      'identity_only.py','exec'),ns)
         check=ns['validate_beta49_linked_identity']
-        one=b'BETA 4.3.2 FM-1_950\x00'
-        two=b'IDENTITY FM-1_950\x00'
+        one=b'BETA 4.3.2 FM-1_951\x00'
+        two=b'IDENTITY FM-1_951\x00'
         check(b'prefix'+one+b'middle'+two+b'suffix')
         for bad in (one, two, one+one+two, one+two+two,
-                    one+two+b'unexpected FM-1_950',
-                    b'BETA 4.3.2 FM-1_949\x00'+two):
+                    one+two+b'unexpected FM-1_951',
+                    b'BETA 4.3.2 FM-1_949\x00'+two,
+                    b'BETA 4.3.2 FM-1_950\x00'+two):
             with self.subTest(bad=bad),self.assertRaises(SystemExit):check(bad)
         # The C source + firmware-package ID remain new, never normalize back.
-        self.assertIn("PRODUCT='FM-1_950'",PY)
+        self.assertIn("PRODUCT='FM-1_951'",PY)
         self.assertIn('validate_beta49_linked_identity(app)',PY)
-        self.assertIn("src=src.replace('FM-1_949','FM-1_950')",PY)
+        self.assertIn("src=src.replace('FM-1_949','FM-1_951')",PY)
+
+    def test_fix5_rejects_old_firmware_identity_and_preserves_feature_code(self):
+        self.assertIn("PRODUCT='FM-1_951'",PY)
+        self.assertIn("b'FM-1_950',b'usb_update_mode'",PY)
+        self.assertIn('bb49_chord_record_route(notes,1u)',PY)
+        self.assertIn('bb49_chord_record_route(notes,0u)',PY)
+        self.assertIn('FM PERFORMANCE CHORD ARP 951',C)
+        self.assertIn("'FM-1_949','FM-1_951'",PY)
+        self.assertNotIn("'FM-1_949','FM-1_950'",PY)
 
     def test_identity_guard_preserves_other_linked_image_checks(self):
         self.assertIn("app.count(marker)!=1",PY)
         self.assertIn('base.base.patch_stock_fwsc(raw,app,PRODUCT)',PY)
         self.assertIn('MIN_FREE_APP=8192',PY)
         self.assertIn('preflight.py',PY)
-        # The main linked loop must not accidentally duplicate the bare 950 guard.
-        self.assertNotIn("for marker in (b'FM-1_950'",PY)
+        # The main linked loop must not accidentally duplicate the bare 951 guard.
+        self.assertNotIn("for marker in (b'FM-1_951'",PY)
 
-    def test_eight_char_uploader_identity(self):self.assertIn("PRODUCT='FM-1_950'",PY)
+    def test_eight_char_uploader_identity(self):self.assertIn("PRODUCT='FM-1_951'",PY)
     def test_compiled_and_stock_package_safety_checks(self):
         for token in ('STOCK_SHA256','patch_stock_fwsc','validate_beta44_source','B432_FINAL_DRUM','validated_voices','preflight.py','MIN_FREE_APP','MIN_FREE_APP=8192','promote_linked_guard'):
             self.assertIn(token,PY)
@@ -262,8 +272,132 @@ static void bb440_half_double(uint32_t a){bb49_print_resize(24u,48u,a);}
         self.assertIn('bb48_seq_off_tick[key]=tick+',C)
         self.assertNotIn('bb_msfa_voice_t',C)
     def test_marker_present_and_no_inherited_fm_synth_changes(self):
-        self.assertIn('FM PERFORMANCE CHORD ARP 950',C)
+        self.assertIn('FM PERFORMANCE CHORD ARP 951',C)
         self.assertNotIn('bb_msfa_voice_init',C)
         self.assertIn('bb48_drive',C)
 
 if __name__=='__main__':unittest.main()
+
+class Beta49ChordRecordingFix4Tests(unittest.TestCase):
+    """CHORD mode must print both generated notes, not just the physical root."""
+
+    @staticmethod
+    def chord_helper():
+        tree=ast.parse(PY)
+        patch=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='patch_beta49')
+        ass=next(n for n in patch.body if isinstance(n,ast.Assign) and
+                 len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and
+                 n.targets[0].id=='chord_rec')
+        return ast.literal_eval(ass.value)
+
+    def test_native_chord_recording_matches_audible_notes_and_gate_lengths(self):
+        cc=shutil.which('clang') or shutil.which('gcc')
+        if not cc:self.skipTest('No native C compiler available')
+        helper=self.chord_helper()
+        mock=r'''
+#define BB440_REC_WAIT 3u
+static uint8_t bb430_seq_track=BB430_TRACK_FM,bb440_rec_mode=0u;
+static uint32_t recorded[16],recorded_count,record_active_mask;
+static void bb440_handle_key_event(uint32_t note){
+    if(recorded_count<16u)recorded[recorded_count++]=note;
+    if(bb440_rec_mode==BB440_REC_WAIT&&!bb430_seq_running){
+        bb430_seq_running=1u;bb440_recording_active=1u;
+        bb440_record_track=BB430_TRACK_FM;
+    }
+}
+static void bb48_record_press(uint32_t pitch){record_active_mask|=1u<<pitch;}
+static void bb48_record_release(uint32_t pitchmask){record_active_mask&=pitchmask;}
+static void bb48_drive(uint32_t physical){
+    bb48_held_physical=physical;
+    bb47_poly_keys(bb49_perf_map(physical)|bb48_seq_mask);
+}
+'''
+        main=r'''
+int main(void){
+    uint32_t notes;
+    bb440_seq_length[BB430_TRACK_FM]=64u;
+    bb49_mode=2u;bb49_chord=1u; /* MAJOR */
+    bb49_perf_reset();
+    bb430_seq_running=1u;bb440_recording_active=1u;
+    bb440_record_track=BB430_TRACK_FM;
+    notes=1u<<5;
+    bb48_drive(notes);
+    assert(stub_last_mask==((1u<<5)|(1u<<9)));
+    bb49_chord_record_route(notes,1u);
+    assert(recorded_count==2u && recorded[0]==5u && recorded[1]==9u);
+    assert(record_active_mask==stub_last_mask);
+    bb49_chord_record_route(notes,1u);
+    assert(recorded_count==2u);
+    bb49_chord_record_route(0u,1u);
+    assert(record_active_mask==0u);
+    /* SYNTH can record, but idle SYNTH must not enter step edit. */
+    bb49_perf_reset();recorded_count=0u;bb430_seq_running=0u;
+    bb440_recording_active=0u;bb440_rec_mode=0u;
+    bb49_chord_record_route(1u<<7,0u);
+    assert(recorded_count==0u);
+    bb49_chord_record_route(0u,0u);
+    bb430_seq_running=1u;bb440_recording_active=1u;
+    bb49_chord_record_route(1u<<7,0u);
+    assert(recorded_count==2u && recorded[0]==7u && recorded[1]==11u);
+    /* Step entry records both tones with stopped transport. */
+    bb49_perf_reset();recorded_count=0u;bb430_seq_running=0u;
+    bb440_recording_active=0u;bb440_rec_mode=0u;
+    bb49_chord_record_route(1u<<3,1u);
+    assert(recorded_count==2u && recorded[0]==3u && recorded[1]==7u);
+    /* WAIT starts on first note and inserts both. */
+    bb49_perf_reset();recorded_count=0u;bb430_seq_running=0u;
+    bb440_recording_active=0u;bb440_rec_mode=BB440_REC_WAIT;
+    bb49_chord_record_route(1u<<3,0u);
+    assert(recorded_count==2u && bb430_seq_running && bb440_recording_active);
+    /* ARP is never touched by the new CHORD recorder. */
+    bb49_mode=3u;bb49_perf_reset();recorded_count=0u;
+    bb49_chord_record_route(1u<<3,0u);
+    assert(recorded_count==0u);
+    puts("PASS: generated CHORD pairs, releases, SEQ/SYNTH, STEP and WAIT recording");
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);c=d/'test.c';exe=d/'test'
+            c.write_text(STUB+'\n'+C+'\n'+mock+'\n'+helper+'\n'+main)
+            build=subprocess.run([cc,'-std=c11','-Os','-Wall','-Wextra','-Werror',
+                '-Wno-unused-function','-Wno-unused-variable','-Wno-unused-parameter',
+                str(c),'-o',str(exe)],capture_output=True,text=True)
+            self.assertEqual(build.returncode,0,build.stderr)
+            run=subprocess.run([str(exe)],capture_output=True,text=True)
+            self.assertEqual(run.returncode,0,run.stderr)
+            self.assertIn('PASS: generated CHORD pairs',run.stdout)
+
+    def test_chord_recorder_routed_from_both_pages_and_arp_unchanged(self):
+        h=self.chord_helper()
+        self.assertIn('mapped=bb49_two_lowest(bb49_chord_pool(physical));',h)
+        self.assertIn('bb48_record_release(mapped);',h)
+        self.assertIn('bb49_chord_rec_prev=0u;',C)
+        self.assertIn('if(bb49_mode==2u) bb49_chord_record_route(notes,1u);',PY)
+        self.assertIn('if(bb49_mode==2u)bb49_chord_record_route(notes,0u);',PY)
+        self.assertIn('bb49_print_note(tick,key,rate);live_owner=1u;',C)
+
+    def test_new_source_anchors_patch_exact_beta48_and_beta49_route_shapes(self):
+        tree=ast.parse(PY)
+        fun=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='patch_beta49')
+        change_calls=[]
+        for stmt in fun.body:
+            if isinstance(stmt,ast.Assign) and isinstance(stmt.value,ast.Call) and \
+                isinstance(stmt.value.func,ast.Name) and stmt.value.func.id=='func':
+                call=stmt.value
+                if len(call.args)>=5:
+                    try: why=ast.literal_eval(call.args[-1])
+                    except ValueError:continue
+                    if why in ('FM SEQ CHORD records expanded generated notes',
+                               'FM chord recording on SYNTH performance page'):
+                        change_calls.append((why,)+tuple(ast.literal_eval(a) for a in call.args[1:]))
+        self.assertEqual(len(change_calls),2)
+        for why,signature,old,new,label in change_calls:
+            self.assertEqual(why,label)
+            self.assertEqual(old.count('bb49_chord_record_route('),0)
+            self.assertEqual(new.count('bb49_chord_record_route('),1)
+            # The splice must occur in the precise inherited C function, not
+            # just leave a comment or unlinked helper in the generated app.
+            sample=signature+'\n{\n'+old+'\n}'
+            self.assertEqual(sample.count(old),1)
+            self.assertEqual(sample.replace(old,new).count('bb49_chord_record_route('),1)
