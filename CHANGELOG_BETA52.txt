@@ -1,0 +1,14 @@
+BETA 5.2 — DRUM SEQUENCER PARITY PILOT
+======================================
+Base: hardware-audited, user-listened Beta 5.1 FIX2 / FM-1_953.
+Output candidate identity: FM-1_954 (8 characters).
+
+A full drum-lane engine uses 8 separately timed event lists and a single DR
+main sequencer track. The physical keybed is a lane selector, one drum UI page
+is shown at a time, and all lanes continue playing on one 96 PPQN clock.
+
+This overlay includes host-compiled C11 tests plus strict inherited original
+WAV, code, memory, linker and protected-flash validations. Full target
+cross-compilation must occur on the user's configured Mac before flashing.
+
+Do not install beta52 candidate before independent inspection.

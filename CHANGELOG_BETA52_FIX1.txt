@@ -1,0 +1,27 @@
+B-BOY EDITION BETA 5.2 FIX1 — 2026-10-09
+=======================================
+Fix: STOP: Beta 4.4 C function brace scan ran off end of source
+
+Cause:
+The source builder performed an unbalanced two-phase replacement of the
+DR sequencer PRESETS (grid) and K1 (bars) encoder blocks.  It injected an
+open if/else and then asked the inherited brace scanner to find the end
+of that same function before inserting the missing closing brace.
+
+Correction:
+Make each DR encoder branch a complete, syntactically balanced source
+replacement before the next source transformation.  This preserves the
+existing A/B/C/FM encoder behaviour and the intended DR controls.
+
+Safety:
+- No changes to beta52/lane_engine.inc.
+- No changes to encoded drum assets, drum sample decoding, boot or storage.
+- No changes to approved Beta 5.1 source patch or known-good firmware.
+- New regression extracts the actual Python builder's encoder replacements
+  and scans the controls function after each atomic replacement.
+- 6 Beta 5.2 tests passed locally; 11 inherited Beta 5.1 tests passed,
+  1 skipped because original repository WAVs are on the Mac.
+
+This is still UNBUILT on the target JieLi toolchain and is NOT approved for
+hardware flashing.  Run the build on your Mac and upload firmware + both
+reports for independent audit before flashing.

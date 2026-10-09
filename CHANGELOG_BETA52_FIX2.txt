@@ -1,0 +1,32 @@
+B-BOY EDITION BETA 5.2 FIX2 — 2026-10-09
+=======================================
+Error reported by Mac pi32v2:
+  warning: implicit declaration of function bb52_init
+  error: static declaration of bb52_init follows non-static declaration
+  warning: unused variable p in bb440_dispatch_event
+
+Root cause:
+  The inherited bb430_init() appears earlier than the inserted 5.2 drum
+  lane engine. The old builder injected the bb52_init prototype too late.
+  The old multi-pad DR dispatch loop was removed but its local variable p
+  remained in the inherited dispatcher.
+
+Correction:
+  1. Insert a forward declaration of bb52_init beside the early drum
+     voice globals, before bb430_init(). Keep the full lane implementation
+     at the original late location. Remove duplicate late prototype.
+  2. Remove only the now-unused local p declaration from the legacy
+     dispatcher, leaving FM/sampler event handling unchanged.
+  3. Reject generated sources where bb52_init is used before its prototype
+     or obsolete p survived in the shared dispatcher.
+  4. Add a native C11 -Werror compilation regression for early init order,
+     and a transformation-specific local-variable regression.
+
+Tests on local host:
+  Beta 5.2: 8 passed.
+  Beta 5.1: 11 passed, 1 skipped (original source WAVs live on Mac).
+  Target pi32v2 compile, link and packaging: NOT run in this environment.
+
+No changes to lane_engine.inc, compressed drum samples, A/B/C sample data,
+FM voices, stock protected firmware or rollback firmware.
+Do not flash Beta 5.2 until actual built firmware + both reports are audited.

@@ -1,0 +1,7 @@
+Beta 5.2 FIX1 source overlay
+Product marker: FM-1_954
+Build-script syntax: PASS
+Beta 5.2 isolated host tests: 6 PASS
+Beta 5.1 inherited host tests: 11 PASS, 1 skipped (Mac WAV assets absent)
+JieLi target build: NOT RUN HERE (requires user's local toolchain)
+Physical hardware: NOT TESTED, DO NOT FLASH BEFORE INDEPENDENT AUDIT
