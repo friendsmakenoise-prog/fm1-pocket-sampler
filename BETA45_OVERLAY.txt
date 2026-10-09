@@ -1,0 +1,59 @@
+FM-1 B-BOY HARDWARE BETA 4.5 — FM HELD NOTE CAPTURE
+===================================================
+Package identity: FM-1_945 (candidate, not yet built or hardware validated)
+
+Target: address the only issue reported after the physically successful Beta 4.4
+session: recorded synth notes do not reflect how long a key is held.
+
+Baseline: EXACT Beta 4.4 sequencer synthesis and the proven 4.3.2
+nonblocking five-track UI, A/B/C sources and boot/recovery layout.
+
+What this changes:
+- Tracks one current (monophonic) physical synth key press during active FM SEQ
+  REC/OVR/WAIT recording.
+- On key release stores performed duration as FM gate percentage at 96 PPQN,
+  rounded to the selected FM grid and bounded 10..6400%.
+- A new key press closes the previously held note in the mono FM lane.
+- Keeps FREE/CURR/QNTZ note start placement unchanged.
+- Does not change generated FM audio/envelopes, sampler, drums, click, or UI.
+- Does not add storage, flash writes, new pages, or new sample payloads.
+
+KNOWN LIMIT: a long gate is not the same thing as a sustain envelope. If the FM
+patch dies away before note-off, audible duration may still be short even though
+its gate value is recorded. Diagnose this before changing the audio engine.
+
+BUILD:
+  bash ./scripts/build-hardware-beta45-macos.sh
+
+REVIEW:
+  hardware/ac791n/build/FM1_BBoy_Hardware_Beta45.fwsc
+  hardware/ac791n/build/Beta45_Build_Report.txt
+  hardware/ac791n/build/Beta45_Preflight.txt
+
+NEVER flash an unreviewed candidate. Retain the archived Beta 4.4 package.
+
+FIX1 -- STRICT LINKED-APP IDENTITY GATE
+-------------------------------------
+The inherited generated build_app() validator was still requiring FM-1_940,
+rejecting the correctly promoted FM-1_945 application. Update only its one
+expected compiled marker byte literal to FM-1_945, failing closed unless the
+old anchor occurs exactly once. All other linked symbol, embedded marker,
+RAM, stock-layout, boot/recovery and 8-KiB-tail guards remain unchanged.
+
+FIX2: inherited Beta 4.3.2 linked-app guard promotion
+------------------------------------------------------
+FIX1 accidentally inspected only top-level standalone byte constants of the
+inherited build_app Python function. The original inherited `required_markers`
+list can be compiled into a tuple inside co_consts, which caused FIX1 to abort.
+FIX2 identifies the strict linked-image checker, detects the marker inside an
+immutable tuple or a standalone constant (as dictated by local Python version),
+and changes ONLY the product marker b'FM-1_940' -> b'FM-1_945' in a cloned
+in-memory function code object. No validators are removed or suppressed; other
+linked-app markers including the official stock OTA/success signatures are
+still required. The identity correction must be unique and fail-closed.
+
+FIX3: HISTORICAL SOURCE-BANK GATE EXPECTATION
+--------------------------------------------
+Do not assume B42_VALIDATE always expects STARTUP 932; the on-Mac chain can
+expect STARTUP 940. Adapt only the identity in a temporary source validation
+copy, using the inherited validator's own constant. Keep all bank comparisons.
