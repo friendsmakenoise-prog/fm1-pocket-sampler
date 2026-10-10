@@ -1,0 +1,25 @@
+B-BOY Beta 5.3.1 -- FM sequencer MONO/POLY rules -- FM-1_957
+
+Fix: MONO now enforces a single note in the FM step-event insertion code.
+Fix: last entered MONO pitch replaces entire FM step, including secondary
+      note and secondary gate; preserve first-note gate for repeated pitch.
+Fix: MONO playback releases previously scheduled FM notes at the start
+      of a new sequenced pitch (long gates may not stack across steps).
+Fix: MONO voice routing silences live physical key overlap while a sequenced
+      note is active, while preserving the existing no-steal/release allocator.
+Fix: switching POLY > MONO mid-pattern collapses two active sequence pitches
+      without deleting historical two-note step data.
+Fix: stale FM gate-capture slots are cancelled when MONO writes a different
+      pitch at the same step during real-time recording.
+UI: FM sequencer shows MONO 1 NOTE or POLY 2 NOTES.
+
+This narrow Beta 5.3 post-processing overlay retains the proven 5.3 kit,
+16 drum sequencer lanes, A/B/C loops, FM factory voice payloads, channel
+mixer, LED mapping, and 5.2.1 LCD DMA code. Full inherited source gates
+run before the patch; a unique new compiled feature marker and uploader
+identity are required before the final FWSC can be written.
+
+Host regressions: 8 new tests (including C11 compilation of the mono event
+storage and gate scheduling payload), 11 Beta53, 7 Beta521, 8 Beta52.
+Real-time JieLi cross-compilation and hardware behaviour still unverified.
+DO NOT FLASH until the three generated outputs are independently audited.

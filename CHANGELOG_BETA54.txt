@@ -1,0 +1,20 @@
+BETA 5.4 SOURCE CANDIDATE — NOT FLASH-APPROVED
+
+- 128 original FM-1 factory patches (pinned 16 KB VMEM bank); retained 8
+  byte-identical original VCED patches and A-E fallback bank.
+- One-preset-at-a-time lossless packed->155-byte VCED scratch expansion.
+- PRESETS control 0..127; 001..128 numbered names on original synth page.
+- Mono 5.3.1 source compile-order fix: early static bb49_mode declaration
+  BEFORE bb48_drive, rather than its later erroneous first use.
+- Unchanged core synth oscillator/envelopes/dual-voice allocation; no unsafe
+  global FM volume boost or audio-rate decoder.
+- Entire Beta5.3 drum, A/B/C, mixer, LEDs, LCD and flash layout retained.
+- New tests: native C decoder/different preset indices, C declaration-order
+  regression, exact-bank validation and 16-sound/baseline safety checks.
+- Pinned bank fetched only on first build, validates full Git blob SHA1 and
+  original eight reference voices; no third-party network data trusted.
+- Build aborts if 16 KB bank not linked exactly once, stock resources change,
+  protected partition preflight fails, or free firmware space <16 KB.
+
+Build and supply FWSC + Beta54 report/preflight. DO NOT FLASH before
+independent binary audit.

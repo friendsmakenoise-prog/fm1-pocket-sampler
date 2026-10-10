@@ -1,0 +1,10 @@
+Beta 5.4 FIX1 / FM-1_958 / source-only
+
+- MOVED BB54_FACTORY_COUNT 128u before PRESETS selector (C translation order).
+- REMOVED duplicate late definition in generated packed voice bank.
+- PREVENTED stale signed 32-bit LCD deadline after long idle by rebasing
+  bb903_not_before when bb903_due(now) succeeds.
+- No LCD DMA/transport or LED hardware reset introduced.
+- Regression: 10 Beta54 tests; 8 Beta531; 11 Beta53; 7 Beta521;
+  8 Beta52 = 44 passing host checks on clean development tree.
+- Real hardware compile and binary audit still required before flashing.
