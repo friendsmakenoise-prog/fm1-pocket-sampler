@@ -173,11 +173,20 @@ FM_RENDER=r'''static __attribute__((noinline,used)) void bb_fm_render(int32_t *o
             if(active==2u)sum=(sum*3)/4;
             else if(active==3u)sum=(sum*3)/5;
             else if(active>=4u)sum=sum/2;
-            sum=(sum*(int64_t)master)>>12;
+            /* Keep the full original five-bus audio route. Only the FM
+             * voice sum above differs from Beta5.4; each other source uses
+             * its inherited synthesis/mixer/level and mute implementation. */
             if(sum>0x7FFFFFLL)sum=0x7FFFFFLL;
             if(sum<(-0x800000LL))sum=-0x800000LL;
-            out[2u*pos]=(int32_t)sum;
-            out[2u*pos+1u]=(int32_t)sum;
+            int32_t s=bb53_gain_i32((int32_t)sum,3u);
+            s=bb_sample_mix_one(s);
+            s=bb440_click_mix_one(s);
+            s=bb_chop_mix_one(s);
+            s=bb40_preview_mix_one(s);
+            s=(int32_t)(((int64_t)s*(int64_t)master)>>12);
+            s=bb_clip24(s);
+            out[2u*pos]=s;
+            out[2u*pos+1u]=s;
         }
         if(handoff)bb_fm_commit_pending();
     }
@@ -299,6 +308,22 @@ def validate_source(src:str)->None:
     render_open=src.index('{',render_start+len(render_sig))
     render_end=base._find_matching_brace(src,render_open)+1
     rendered=src[render_start:render_end]
+    # Validate the *final* Beta5.5 renderer, not just the earlier source
+    # inheritance checks: replacing a whole function must keep ALL audio buses.
+    audio_path=(
+        'bb53_gain_i32((int32_t)sum,3u)',
+        's=bb_sample_mix_one(s);',
+        's=bb440_click_mix_one(s);',
+        's=bb_chop_mix_one(s);',
+        's=bb40_preview_mix_one(s);',
+        's=(int32_t)(((int64_t)s*(int64_t)master)>>12);',
+        's=bb_clip24(s);',
+    )
+    if any(rendered.count(tok)!=1 for tok in audio_path) or \
+       list(map(rendered.index,audio_path))!=sorted(map(rendered.index,audio_path)):
+        raise SystemExit('STOP: Beta55 final 5-bus audio mix path missing or reordered')
+    if rendered.count('out[2u*pos]=s;')!=1 or rendered.count('out[2u*pos+1u]=s;')!=1:
+        raise SystemExit('STOP: Beta55 final audio output does not use full mix')
     if rendered.count('BB_MONO_XFADE_SAMPLES - i')!=1 or \
        rendered.count('if(handoff)bb_fm_commit_pending();')!=1:
         raise SystemExit('STOP: Beta55 lost inherited mono 64-sample handoff fade')
@@ -306,10 +331,34 @@ def validate_source(src:str)->None:
         raise SystemExit('STOP: new voices defined after first audio use')
 
 
+
+def retain_bb_fm_note_on_linker(linker_path:Path)->str:
+    """Retain the inherited real mono note-on entry after 5.5's allocator
+    stops referencing it directly. The validated legacy linker symbol gate
+    stays active; no C voice logic, old builder, or firmware is modified.
+    """
+    src=linker_path.read_text()
+    original="        KEEP(*(.text.crt0))\n        *(.text*)"
+    new="        KEEP(*(.text.crt0))\n        KEEP(*(.text.bb_fm_note_on))\n        *(.text*)"
+    if src.count(original)!=1 or "KEEP(*(.text.bb_fm_note_on))" in src:
+        raise SystemExit("STOP: Beta55 linker layout changed or FM note-on already retained")
+    patched=src.replace(original,new,1)
+    if patched.count("KEEP(*(.text.bb_fm_note_on))")!=1:
+        raise SystemExit("STOP: Beta55 FM note-on linker retention failed")
+    linker_path.write_text(patched)
+    return hashlib.sha256(linker_path.read_bytes()).hexdigest()
+
 _old_mat=base.SEED['materialise_beta43']
 def materialise_beta55():
     hashes=_old_mat()  # ALL previous exhaustive provenance checks run first
     main=base.GEN/'bboy_beta43.c';src=patch_source(main.read_text());main.write_text(src)
+    # Legacy Beta 4.3.2's post-link symbol validation requires this original
+    # function. Beta 5.5's four-voice allocator now calls bb_fm_start_now()
+    # directly, so --gc-sections would otherwise discard bb_fm_note_on().
+    # Preserve it as a real compiled function, not a placeholder or bypass.
+    if src.count('static __attribute__((noinline,used)) void bb_fm_note_on(uint32_t key)')!=1:
+        raise SystemExit('STOP: Beta55 original mono note-on function lost or ambiguous')
+    hashes['app.ld']=retain_bb_fm_note_on_linker(base.GEN/'app.ld')
     core=base.GEN/'bboy_msfa_core.c'
     if not core.is_file():raise SystemExit('STOP: generated FM core missing')
     updated=patch_dsp(core.read_text());core.write_text(updated)
