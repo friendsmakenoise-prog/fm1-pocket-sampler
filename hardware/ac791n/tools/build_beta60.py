@@ -192,25 +192,8 @@ CANCEL_C=r'''static void bb48_record_cancel(void)
 }
 '''
 
-# ARP must own the live FM bus from the first key. An already-running
-# sequence may have a six-note chord in bb48_seq_mask. Passing that mask
-# into the poly allocator while ARP is being played causes an unwanted
-# chord underneath (or ahead of) the first arp tick. Preserve stored
-# playback when no physical ARP keys are down.
-ARP_DRIVE_C=r'''static __attribute__((noinline,used)) void bb48_drive(uint32_t notes)
-{
-    uint32_t mapped;
-    bb48_held_physical=notes&0x07FFFFFFu;
-    mapped=bb49_perf_map(bb48_held_physical);
-    if(bb49_mode==3u && bb48_held_physical){
-        /* Held ARP notes take priority over stored six-note FM chords.
-         * bb49_perf_map returns at most ONE tick-scheduled arp note. */
-        bb47_poly_keys(mapped);
-    }else{
-        bb47_poly_keys(mapped|bb48_seq_mask);
-    }
-}
-'''
+# ARP note isolation now lives in the inherited priority function.
+# Keep the proven bb48_drive route and its call ordering unchanged.
 
 
 def func(src,sig):return b59.func(src,sig)
@@ -228,7 +211,7 @@ def patch_source(src):
     if PRODUCT in src or 'FM SIX NOTE CHORD SEQ 965' in src:
         raise SystemExit('STOP: Beta60 already patched')
     # All real-time/boot/drum paths MUST remain byte-identical.
-    protected=(VOICE_RENDER,b58.ALLOC_SIG,b58.OFF_SIG,b58.PRIOR_SIG,b58.AUDIO_STOP,
+    protected=(VOICE_RENDER,b58.ALLOC_SIG,b58.OFF_SIG,b58.AUDIO_STOP,
                'static __attribute__((noinline,used)) void bb_audio_service(void)',
                'static __attribute__((noinline,used)) void bb903_ui_service(uint32_t notes)',
                b58.DRUM_TAKE,b58.DRUM_WAIT,b58.DRUM_DISPATCH,
@@ -236,8 +219,23 @@ def patch_source(src):
     before={s:func(src,s) for s in protected}
     old_drive=func(src,ARP_DRIVE)
     old_perf_controls=func(src,ARP_CONTROLS)
-    if 'bb49_perf_map(bb48_held_physical) | bb48_seq_mask' not in old_drive:
-        raise SystemExit('STOP: Beta60 unexpected inherited FM/ARP drive route')
+    old_perf_ui=func(src,PERF_UI)
+    # Beta 5.0 introduced bounded voice priority; never bypass or replace it.
+    # FIX3: retain exactly the inherited drive route; apply the ARP takeover guard
+    # inside the already-verified bounded priority function instead.
+    old_priority=func(src,b58.PRIOR_SIG)
+    # The inherited validator established the audio route before this overlay.
+    # Keep the drive function byte-for-byte instead of reinterpreting its form.
+    allowed_priority_assignments=(
+        'uint32_t requested=(physical|sequenced)&0x07FFFFFFu;',
+        'uint32_t requested=(physical|sequenced);',
+    )
+    found=[x for x in allowed_priority_assignments if old_priority.count(x)==1]
+    if len(found)!=1:
+        raise SystemExit('STOP: Beta60 unexpected inherited voice-priority accumulator')
+    original_request=found[0]
+    guarded_request=original_request.replace('(physical|sequenced)',
+        '(physical|((bb49_mode==3u && bb49_physical)?0u:sequenced))')
     if old_perf_controls.count('bb49_mode=(uint8_t)(n%4);bb49_perf_reset();')!=1:
         raise SystemExit('STOP: Beta60 unexpected ARP K1 mode transition')
     if src.count('static uint8_t bb48_q_note2[BB430_SEQ_STEPS];static uint16_t bb48_q_gate2[BB430_SEQ_STEPS];')!=1:
@@ -261,16 +259,21 @@ def patch_source(src):
              'six-note USER capture')
     src=edit(src,CHORD_RECORD,'bb49_two_lowest(bb49_chord_pool(physical))',
              'bb60_six_lowest(bb49_chord_pool(physical))','six-note recorded CHORD expansion')
-    # Stop direct/replayed chord bleed BEFORE the arpeggiator's first note.
+    # Stop the already sequenced full chord from bleeding into held live ARP.
+    # Only the priority accumulator is changed. bb48_drive is untouched.
+    src=edit(src,b58.PRIOR_SIG,original_request,guarded_request,
+             'ARP while keys are held suppresses sequenced notes')
     # Re-route immediately when K1 changes mode; the 96-PPQN ARP tick still
-    # controls when its first note starts. Other transports remain untouched.
-    src=replace_body(src,ARP_DRIVE,ARP_DRIVE_C,'live ARP takes priority over stored FM chord mask')
+    # controls when the first arp note starts. Other transports are preserved.
     src=edit(src,ARP_CONTROLS,
              'bb49_mode=(uint8_t)(n%4);bb49_perf_reset();',
              'bb49_mode=(uint8_t)(n%4);bb49_perf_reset();bb48_drive(fm1_in.notes&BB49_MASK);',
              'release previous mode voices immediately on K1 ARP transition')
     src=edit(src,PERF_UI,'"HOLD 2-4 KEYS + SEL USER"',
              '"HOLD 2-6 KEYS + SEL USER"','performance capture instructions')
+    # The old 4-note capability label ceased to exist in Beta5.8. Beta5.9
+    # replaced the entire bottom strip with VPEK / HPEK / FMUS diagnostics.
+    # Preserve the inherited footer rather than trying to overwrite it.
     # Retain two inherited slots while appending the other four, preserving
     # each note's own gate duration and retrigger schedule.
     src=replace_body(src,STEP_PLAY,STEP_PLAY_C,'six-note step trigger')
@@ -292,10 +295,9 @@ def patch_source(src):
         'six-slot insert while protecting prior voices')
     # FM REC/WAIT clears: do not change drum lane-specific first-take logic.
     src=edit(src,DR_CLEAR,
-       '        if (track==BB430_TRACK_FM) bb440_fm_gate[s]=75u;',
-       '        if (track==BB430_TRACK_FM){\n'
-       '            uint32_t j;bb440_fm_gate[s]=75u;bb48_note2[s]=BB48_NONE;bb48_gate2[s]=75u;\n'
-       '            for(j=0u;j<BB60_EXTRA_SLOTS;j++){bb60_note[j][s]=BB48_NONE;bb60_gate[j][s]=75u;}\n'
+       '        if (track==BB430_TRACK_FM) { bb440_fm_gate[s]=75u; bb48_note2[s]=BB48_NONE; bb48_gate2[s]=75u; }',
+       '        if (track==BB430_TRACK_FM) { bb440_fm_gate[s]=75u; bb48_note2[s]=BB48_NONE; bb48_gate2[s]=75u;\n'
+       '            for(uint32_t j=0u;j<BB60_EXTRA_SLOTS;j++){bb60_note[j][s]=BB48_NONE;bb60_gate[j][s]=75u;}\n'
        '        }', 'FM take-clear all six notes')
     # Undo snapshot and restore for notes 3..6.
     src=edit(src,UNDO_SAVE,
@@ -356,7 +358,12 @@ def patch_source(src):
     if src.count(PRODUCT)!=n:raise SystemExit('STOP: Beta60 incomplete product identity promotion')
     for sig,old in before.items():
         if func(src,sig)!=old:raise SystemExit('STOP: Beta60 protected DSP/drum/LCD function changed '+sig)
-    if func(src,ARP_DRIVE)!=ARP_DRIVE_C.rstrip() or \
+    # Changing only the capture legend MUST NOT erase VPEK/HPEK/FMUS.
+    if func(src,PERF_UI)!=old_perf_ui.replace('"HOLD 2-4 KEYS + SEL USER"',
+                                                '"HOLD 2-6 KEYS + SEL USER"',1):
+        raise SystemExit('STOP: Beta60 changed the inherited performance diagnostics footer')
+    if func(src,ARP_DRIVE)!=old_drive or \
+       func(src,b58.PRIOR_SIG)!=old_priority.replace(original_request,guarded_request,1) or \
        func(src,ARP_CONTROLS)!=old_perf_controls.replace(
            'bb49_mode=(uint8_t)(n%4);bb49_perf_reset();',
            'bb49_mode=(uint8_t)(n%4);bb49_perf_reset();bb48_drive(fm1_in.notes&BB49_MASK);',1):
@@ -386,9 +393,7 @@ def validate_source(src):
               'bb60_note[j][s]=bb60_undo_note[j][s]',
               'bb60_q_note[j][q]=bb60_note[j][s]',
               'bb60_note[j][s]=bb60_q_note[j][s]',
-              'bb47_poly_keys(mapped|bb48_seq_mask);',
-              'if(bb49_mode==3u && bb48_held_physical)',
-              'bb47_poly_keys(mapped);',
+              'physical|((bb49_mode==3u && bb49_physical)?0u:sequenced)',
               'bb48_drive(fm1_in.notes&BB49_MASK);'):
         if x not in src:raise SystemExit('STOP: Beta60 new FM six-note feature missing '+x)
     if func(src,PERF_MAP).count('bb60_six_lowest(bb49_chord_pool(physical))')!=1 or \
@@ -402,6 +407,15 @@ def validate_source(src):
         raise SystemExit('STOP: Beta60 old 2-note recording cap still active')
     if 'bb56_four_lowest(bb49_chord_pool(physical))' in func(src,PERF_MAP):
         raise SystemExit('STOP: Beta60 old 4-note chord cap still active')
+    ui=func(src,PERF_UI)
+    for diagnostic in ('"VPEK"','"HPEK"','"FMUS"',
+                       'bb591_drawn_active=bb59_peak_active;',
+                       'bb591_drawn_held=bb59_peak_held;',
+                       'bb591_drawn_us=bb_fm_peak_us;'):
+        if ui.count(diagnostic)!=1:
+            raise SystemExit('STOP: Beta60 inherited six-voice diagnostic footer altered '+diagnostic)
+    if '"CHORD 4 VOICE / SEQ REC 2"' in ui:
+        raise SystemExit('STOP: Beta60 obsolete performance capability label was restored')
     b591.require_current_lcd_guard(src)
 
 _previous_materialise=base.SEED['materialise_beta43']
@@ -496,7 +510,7 @@ def main():
       'LIVE USER CHORD: capture/play up to six distinct pitches',
       'FM SEQ: six events per step; independent recorded held-note gate lengths',
       'FM TOOLS: clear, undo, quantize, half, double retain all six note slots',
-      'ARP FIX: held ARP takes priority over stored FM chord, no initial chord burst',
+      'ARP FIX: held ARP suppresses stored chord, preserving Beta50 priority allocator',
       'ARP SWITCH: immediate voice reroute on K1 mode change, no pre-roll chord',
       'RETAINED: Beta591 six-voice DSP / CPU meters / LCD idle refresh',
       'RETAINED: Beta57 selected drum lane Replace, 16 pads, five-bus mixer',

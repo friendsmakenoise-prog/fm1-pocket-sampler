@@ -14,9 +14,9 @@ def constants():
     for node in tree.body:
         if isinstance(node,ast.Assign) and len(node.targets)==1 and isinstance(node.targets[0],ast.Name):
             name=node.targets[0].id
-            if name in ('EXTRA_STATE','STEP_PLAY_C','FINISH_C','PRESS_C','CANCEL_C','ARP_DRIVE_C','PRODUCT'):
+            if name in ('EXTRA_STATE','STEP_PLAY_C','FINISH_C','PRESS_C','CANCEL_C','PRODUCT'):
                 found[name]=ast.literal_eval(node.value)
-    assert len(found)==7,found.keys()
+    assert len(found)==6,found.keys()
     return found
 
 class SixNoteSequencing(unittest.TestCase):
@@ -32,8 +32,10 @@ class SixNoteSequencing(unittest.TestCase):
         self.assertIn('bb60_note[j][s]=bb60_undo_note[j][s]',src)
         self.assertIn('bb60_q_note[j][q]=bb60_note[j][s]',src)
         self.assertIn('bb60_note[j][s]=bb60_q_note[j][s]',src)
-        self.assertIn('if(bb49_mode==3u && bb48_held_physical)',d['ARP_DRIVE_C'])
-        self.assertIn('bb47_poly_keys(mapped);',d['ARP_DRIVE_C'])
+        self.assertIn('func(src,ARP_DRIVE)!=old_drive',src)
+        self.assertIn('func(src,b58.PRIOR_SIG)!=old_priority.replace(',src)
+        self.assertIn('physical|((bb49_mode==3u && bb49_physical)?0u:sequenced)',src)
+        self.assertNotIn('src=replace_body(src,ARP_DRIVE',src)
         for key in ('b591.validate_source(src)', 'b591.require_current_lcd_guard(src)',
                     'base.base.patch_stock_fwsc(raw,app,PRODUCT)',
                     'b58.DRUM_TAKE','b58.DRUM_WAIT','b58.DRUM_DISPATCH',
@@ -129,33 +131,39 @@ int main(void){
     def test_native_C_arp_has_no_six_note_preroll_chord(self):
         cc=shutil.which('cc') or shutil.which('clang')
         if not cc:self.skipTest('native C compiler unavailable')
-        arp=constants()['ARP_DRIVE_C']
+        # Compile the exact guarded priority assignment used in the patch,
+        # with the UNCHANGED drive call. No new ARP-specific drive body.
+        source=SCRIPT.read_text()
+        self.assertIn("'(physical|((bb49_mode==3u && bb49_physical)?0u:sequenced))'",source)
         head=r'''
 #include <stdint.h>
 #include <assert.h>
-#define BB49_MASK 0x07FFFFFFu
 static uint8_t bb49_mode=3u,bb49_arp_note=255u;
-static uint32_t bb48_seq_mask=0x3Fu,bb48_held_physical,output,drive_count;
+static uint32_t bb49_physical,bb48_seq_mask=0x3Fu,bb48_held_physical,output,drive_count;
 static uint32_t bb49_perf_map(uint32_t physical){
+    bb49_physical=physical;
     if(bb49_mode==3u)return bb49_arp_note<27u?(1u<<bb49_arp_note):0u;
     return physical;
 }
+static uint32_t bb50_priority_mask(uint32_t physical,uint32_t sequenced){
+    uint32_t requested=(physical|((bb49_mode==3u && bb49_physical)?0u:sequenced))&0x07FFFFFFu;
+    return requested;
+}
 static void bb47_poly_keys(uint32_t notes){output=notes;drive_count++;}
-'''
-        tail=r'''
+static void bb48_drive(uint32_t notes){
+    bb48_held_physical=notes&0x07FFFFFFu;
+    bb47_poly_keys(bb50_priority_mask(bb49_perf_map(bb48_held_physical),bb48_seq_mask));
+}
 int main(void){
-    /* Already sequenced six-note chord must NOT leak into new live ARP. */
     bb48_drive(0x3Fu);assert(drive_count==1u);assert(output==0u);
     bb49_arp_note=4u;bb48_drive(0x3Fu);assert(output==(1u<<4u));
-    /* Stored sequence still plays when physical keys are released. */
     bb48_drive(0u);assert(output==0x3Fu);
-    /* POLY remains six-note live plus sequenced notes as before. */
     bb49_mode=0u;bb48_drive(0xFC0u);assert(output==(0xFC0u|0x3Fu));
     return 0;
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:
-            code=Path(tmp)/'arp.c';exe=Path(tmp)/'arp';code.write_text(head+arp+tail)
+            code=Path(tmp)/'arp.c';exe=Path(tmp)/'arp';code.write_text(head)
             proc=subprocess.run([cc,'-std=c11','-O0',str(code),'-o',str(exe)],capture_output=True,text=True)
             self.assertEqual(proc.returncode,0,proc.stderr)
             run=subprocess.run([str(exe)],capture_output=True,text=True)
@@ -172,6 +180,10 @@ if __name__=='__main__':unittest.main()
 # inherited Beta591 source validator with a realistic SEQ2 synthetic fragment.
 class SixNoteSourcePatchFixture(unittest.TestCase):
     def test_complete_overlay_on_minimal_inherited_source(self):
+        import importlib.util
+        if (importlib.util.find_spec('test_beta58_six_voice_cpu') is None or
+            importlib.util.find_spec('test_beta591_idle_lcd') is None):
+            self.skipTest('requires inherited Beta5.8 and Beta5.9.1 source-fixture tests')
         import test_beta58_six_voice_cpu as t58
         import test_beta591_idle_lcd as t591
         old=t591.extract()['patch_source'](t591.fixture())
@@ -179,10 +191,16 @@ class SixNoteSourcePatchFixture(unittest.TestCase):
         # Full hardware source includes this label from beta49/performance.inc.
         a,b=t58.bounds(old,'static void bb49_render_perf(uint16_t *px,uint32_t sy)')
         old=old[:b-1]+' bb903_text(px,sy,8u,201u,\"HOLD 2-4 KEYS + SEL USER\",BB_GREEN,1);\n'+old[b-1:]
+        # The real 5.9.1 Performance footer displays VPEK/HPEK/FMUS.
+        # NEVER invent the obsolete "CHORD 4 VOICE / SEQ REC 2" label here.
+        real_footer=t58.func(old,'static void bb49_render_perf(uint16_t *px,uint32_t sy)')
+        for label in ('"VPEK"','"HPEK"','"FMUS"'):
+            self.assertIn(label,real_footer)
+        self.assertNotIn('"CHORD 4 VOICE / SEQ REC 2"',real_footer)
         fs={
          'static void bb440_clear_track(uint32_t track)':'''static void bb440_clear_track(uint32_t track){
            for(uint32_t s=0u;s<64u;s++){
-             if (track==BB430_TRACK_FM) bb440_fm_gate[s]=75u;
+             if (track==BB430_TRACK_FM) { bb440_fm_gate[s]=75u; bb48_note2[s]=BB48_NONE; bb48_gate2[s]=75u; }
            }
          }''',
         }
@@ -287,12 +305,17 @@ static __attribute__((noinline,used)) void bb430_seq_stop(void){
   bb48_record_cancel();
 }
 '''
+        # Match the real Beta4.8 two-slot clear; the former one-slot source
+        # must NEVER reappear in this fixture or its safety checks will lie.
+        clear=t58.func(old,'static void bb440_clear_track(uint32_t track)')
+        self.assertIn('if (track==BB430_TRACK_FM) { bb440_fm_gate[s]=75u; bb48_note2[s]=BB48_NONE; bb48_gate2[s]=75u; }',clear)
+        self.assertNotIn('if (track==BB430_TRACK_FM) bb440_fm_gate[s]=75u;',clear)
         # The miniature inherited source fixture omits unchanged ARP drive.
-        # Supply the original Beta4.9 path so Beta6.0 can verify/replace it.
+        # Supply the actual inherited Beta5.0 bounded-priority route, not obsolete 4.9.
         old+='''
 static __attribute__((noinline,used)) void bb48_drive(uint32_t notes){
     bb48_held_physical=notes&0x07FFFFFFu;
-    bb47_poly_keys(bb49_perf_map(bb48_held_physical) | bb48_seq_mask);
+    bb47_poly_keys(bb50_priority_mask(bb49_perf_map(bb48_held_physical),bb48_seq_mask));
 }
 '''
         tree=ast.parse(SCRIPT.read_text());ns={}
@@ -327,20 +350,60 @@ static __attribute__((noinline,used)) void bb48_drive(uint32_t notes){
         names={'func','edit','once','replace_body','patch_source','validate_source'}
         nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
         exec(compile(ast.fix_missing_locations(ast.Module(body=nodes,type_ignores=[])),str(SCRIPT),'exec'),ns)
+        # A regression fixture with the obsolete pre-4.8 one-note clear must
+        # be rejected; otherwise future tests could mask this exact Mac STOP.
+        obsolete=old.replace(
+            'if (track==BB430_TRACK_FM) { bb440_fm_gate[s]=75u; bb48_note2[s]=BB48_NONE; bb48_gate2[s]=75u; }',
+            'if (track==BB430_TRACK_FM) bb440_fm_gate[s]=75u;',1)
+        with self.assertRaisesRegex(SystemExit,'FM take-clear all six notes'):
+            ns['patch_source'](obsolete)
         result=ns['patch_source'](old)
         ns['validate_source'](result)
         self.assertEqual(result.count('FM SIX NOTE CHORD SEQ 965'),1)
+        patched_clear=t58.func(result,'static void bb440_clear_track(uint32_t track)')
+        self.assertIn('bb60_note[j][s]=BB48_NONE;bb60_gate[j][s]=75u;',patched_clear)
+        self.assertIn('bb48_note2[s]=BB48_NONE; bb48_gate2[s]=75u;',patched_clear)
         self.assertIn('FM-1_965',result)
+        # A newly captured six-note chord must not destroy the inherited live
+        # peak/CPU telemetry at bottom of SYNTH PERFORMANCE.
+        old_ui=t58.func(old,'static void bb49_render_perf(uint16_t *px,uint32_t sy)')
+        new_ui=t58.func(result,'static void bb49_render_perf(uint16_t *px,uint32_t sy)')
+        self.assertEqual(new_ui,old_ui.replace('"HOLD 2-4 KEYS + SEL USER"',
+                                               '"HOLD 2-6 KEYS + SEL USER"',1))
+        for label in ('"VPEK"','"HPEK"','"FMUS"'):
+            self.assertEqual(new_ui.count(label),1)
+        self.assertIn('"HOLD 2-6 KEYS + SEL USER"',new_ui)
+        self.assertNotIn('"CHORD 4 VOICE / SEQ REC 2"',new_ui)
+        with self.assertRaises(SystemExit):
+            ns['validate_source'](result.replace('"VPEK"','"VPKX"',1))
+        with self.assertRaises(SystemExit):
+            ns['validate_source'](result.replace('"HPEK"','"HPKX"',1))
         self.assertLess(result.index('#define BB60_SEQ_VOICES 6u'),
                         result.index('static uint8_t bb48_record_active[BB60_SEQ_VOICES]'))
         self.assertLess(result.index('static uint8_t bb48_record_active[BB60_SEQ_VOICES]'),
                         result.index('static uint32_t bb48_record_begin[BB60_SEQ_VOICES]'))
         self.assertLess(result.index('#define BB60_SEQ_VOICES 6u'),
                         result.index('_Static_assert(BB60_SEQ_VOICES==BB55_POLY_VOICES'))
-        self.assertEqual(t58.func(result,'static __attribute__((noinline,used)) void bb48_drive(uint32_t notes)'),
-                         ns['ARP_DRIVE_C'].rstrip())
+        drive='static __attribute__((noinline,used)) void bb48_drive(uint32_t notes)'
+        self.assertEqual(t58.func(result,drive),t58.func(old,drive))
+        priority='static __attribute__((noinline,used)) uint32_t bb50_priority_mask(uint32_t physical,uint32_t sequenced)'
+        self.assertIn('bb49_mode==3u && bb49_physical',t58.func(result,priority))
         self.assertIn('bb48_drive(fm1_in.notes&BB49_MASK);',
                       t58.func(result,'static void bb49_perf_controls(void)'))
+        # The inherited drive may use an equivalent two-stage voice-priority
+        # call; the six-note overlay must preserve it, not reject its spelling.
+        changed_drive=old.replace(
+            'bb47_poly_keys(bb50_priority_mask(bb49_perf_map(bb48_held_physical),bb48_seq_mask));',
+            'uint32_t live=bb49_perf_map(bb48_held_physical);\n'
+            '    bb47_poly_keys(bb50_priority_mask(live,bb48_seq_mask));',1)
+        self.assertNotEqual(changed_drive,old)
+        upgraded_variant=ns['patch_source'](changed_drive)
+        self.assertEqual(t58.func(upgraded_variant,drive),t58.func(changed_drive,drive))
+        self.assertIn('bb49_mode==3u && bb49_physical',t58.func(upgraded_variant,priority))
+        tampered=old.replace('uint32_t requested=(physical|sequenced);',
+            'uint32_t requested=sequenced;',1)
+        self.assertNotEqual(tampered,old)
+        with self.assertRaises(SystemExit):ns['patch_source'](tampered)
         self.assertEqual(t58.func(result,'static __attribute__((noinline,used)) void bb430_seq_stop(void)'),
                          t58.func(old,'static __attribute__((noinline,used)) void bb430_seq_stop(void)'))
         for sig in (Fake58.RENDER_SIG,Fake58.ALLOC_SIG,Fake58.DRUM_TAKE,Fake58.DRUM_WAIT):
