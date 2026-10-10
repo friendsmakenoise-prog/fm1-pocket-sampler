@@ -1,0 +1,19 @@
+Beta 5.5 -- 10 October 2026
+Identity: FM-1_959
+* Four-slot (primary, secondary, third, fourth) FM poly allocator, 4-note
+  priority, released-tail slot reuse, 64-frame continuity ramp.
+* FM four-voice serial compute, 64-bit summation, dynamic chord headroom and
+  explicit signed 24-bit clamp.
+* MSFA operator bus/feedback overflow protection and defined phase arithmetic.
+* Uppercase preset display glyphs without modifying the recovered 128 bank.
+* Stock firmware repack/preflight and entire Beta 5.4 source gate retained.
+* Added native-C and transformation tests, including a compiler/allocator test.
+* No changes to sampler/drums/mixer/sequencer/LCD runtime.
+* Full target JieLi build and independent binary audit PENDING.
+
+FIX1: Corrected Beta 5.4 synth page caption anchor (128 factory patches),
+which previously made the source transformation stop before compilation.
+Scoped text update to bb430_render_synth(); updated source QA fixture.
+No changes to FM DSP, voice allocation, drum kit, mixer or bank payloads.
+
+FIX2 (same FM-1_959 identity): Restore the exact historical mono crossfade expression spacing inside the four-voice FM render routine; validate the expression and pending-note commit in the complete generated C function; add regression coverage for the inherited 3.4.1/4.3.2 source gate. No audible changes.
