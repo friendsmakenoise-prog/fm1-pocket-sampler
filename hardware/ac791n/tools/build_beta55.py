@@ -306,10 +306,34 @@ def validate_source(src:str)->None:
         raise SystemExit('STOP: new voices defined after first audio use')
 
 
+
+def retain_bb_fm_note_on_linker(linker_path:Path)->str:
+    """Retain the inherited real mono note-on entry after 5.5's allocator
+    stops referencing it directly. The validated legacy linker symbol gate
+    stays active; no C voice logic, old builder, or firmware is modified.
+    """
+    src=linker_path.read_text()
+    original="        KEEP(*(.text.crt0))\n        *(.text*)"
+    new="        KEEP(*(.text.crt0))\n        KEEP(*(.text.bb_fm_note_on))\n        *(.text*)"
+    if src.count(original)!=1 or "KEEP(*(.text.bb_fm_note_on))" in src:
+        raise SystemExit("STOP: Beta55 linker layout changed or FM note-on already retained")
+    patched=src.replace(original,new,1)
+    if patched.count("KEEP(*(.text.bb_fm_note_on))")!=1:
+        raise SystemExit("STOP: Beta55 FM note-on linker retention failed")
+    linker_path.write_text(patched)
+    return hashlib.sha256(linker_path.read_bytes()).hexdigest()
+
 _old_mat=base.SEED['materialise_beta43']
 def materialise_beta55():
     hashes=_old_mat()  # ALL previous exhaustive provenance checks run first
     main=base.GEN/'bboy_beta43.c';src=patch_source(main.read_text());main.write_text(src)
+    # Legacy Beta 4.3.2's post-link symbol validation requires this original
+    # function. Beta 5.5's four-voice allocator now calls bb_fm_start_now()
+    # directly, so --gc-sections would otherwise discard bb_fm_note_on().
+    # Preserve it as a real compiled function, not a placeholder or bypass.
+    if src.count('static __attribute__((noinline,used)) void bb_fm_note_on(uint32_t key)')!=1:
+        raise SystemExit('STOP: Beta55 original mono note-on function lost or ambiguous')
+    hashes['app.ld']=retain_bb_fm_note_on_linker(base.GEN/'app.ld')
     core=base.GEN/'bboy_msfa_core.c'
     if not core.is_file():raise SystemExit('STOP: generated FM core missing')
     updated=patch_dsp(core.read_text());core.write_text(updated)
