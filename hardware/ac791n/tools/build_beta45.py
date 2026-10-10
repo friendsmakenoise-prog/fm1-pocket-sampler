@@ -164,6 +164,24 @@ def materialise_beta45():
     b44.validate_beta44_retained_payloads(original, result, drums)
     path.write_text(result)
     hashes["bboy_beta43.c"] = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    # The legacy link runs with --gc-sections. Keep the single original
+    # FM note-on entry (not a copy/shim) in the output ELF so both live playing
+    # and sequencer dispatch continue to share the proven Beta 4.4 path.
+    #
+    # This edits ONLY the freshly materialised Beta 4.5 linker map: the
+    # Beta 4.4 linker template and its known-good firmware stay untouched.
+    note_sig = "static __attribute__((noinline,used)) void bb_fm_note_on(uint32_t key)"
+    if result.count(note_sig) != 1 or result.count("bb_fm_note_on((uint32_t)ev);") != 1:
+        raise SystemExit("STOP: Beta 4.5 lost original FM note-on or live sequencer call")
+    linker_path = b44.GEN / "app.ld"
+    linker_text = linker_path.read_text()
+    old_text = "        KEEP(*(.text.crt0))\\n        *(.text*)".replace("\\n", "\n")
+    new_text = "        KEEP(*(.text.crt0))\\n        KEEP(*(.text.bb_fm_note_on))\\n        *(.text*)".replace("\\n", "\n")
+    linker_text = replace_once(linker_text, old_text, new_text,
+                               "FM note-on link-section retention")
+    linker_path.write_text(linker_text)
+    hashes["app.ld"] = hashlib.sha256(linker_path.read_bytes()).hexdigest()
     return hashes
 
 b44.SEED["materialise_beta43"] = materialise_beta45
