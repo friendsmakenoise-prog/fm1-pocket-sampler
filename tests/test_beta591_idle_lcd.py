@@ -29,7 +29,7 @@ def extract():
             if node.targets[0].id in {'PRODUCT','LCD_SNAPSHOT','PROMOTE','PERF_RENDER',
                                       'PERF_CONTROLS','AUDIO_SERVICE','UI_SERVICE'}:
                 exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),str(SCRIPT),'exec'),ns)
-    fns={'func','once','patch_source','validate_source'}
+    fns={'func','once','patch_source','validate_source','require_current_lcd_guard'}
     nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in fns]
     assert {n.name for n in nodes}==fns
     exec(compile(ast.fix_missing_locations(ast.Module(body=nodes,type_ignores=[])),str(SCRIPT),'exec'),ns)
@@ -39,12 +39,26 @@ def extract():
 def fixture(real=False):
     prior=t59.get_source59()['patch_source'](t59.prior_source(real=real))
     if UI_SERVICE in prior:raise AssertionError('fixture already defines LCD UI service')
-    # Complete generated C carries bb903_ui_service(). Mini DSP fixtures do not.
-    # Model *only* the invariant inherited safety guard and status-mask API.
+    # Beta 4.3.2+ service is cooperative, non-blocking, with V5.4 tick rebase.
+    # Recreate its characteristic safety gates rather than the obsolete
+    # pre-4.3.2 wait-for-idle rule.
     prior+='\n'+UI_SERVICE+'''\n{
     uint32_t now=fm1_ticks(),strip,bit,buf;
-    if (notes || !bb40_audio_idle() || !bb903_due(now)) return;
-    bb903_mark(BB903_STATUS_MASK);
+    (void)notes;
+    if (!bb903_due(now)) return;
+    bb903_not_before=now; /* refresh signed-tick deadline, wrap safe */
+    if (bb903_prepared) {
+        bit=1u<<bb903_prepared_strip;
+        if (!bb903_lcd_ready()) return;
+        lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H,240u,BB903_STRIP_H,bb903_strip[bb903_prepared_buf]);
+        bb903_dma_buf=bb903_prepared_buf;bb903_prepared=0u;bb_audio_service(); return;
+    }
+    if (!bb903_dirty_mask) return;
+    if(bb40_cursor_dirty)bb903_mark(BB903_STATUS_MASK);
+    strip=bb903_first_dirty();
+    if(lcd_busy) buf=bb903_dma_buf^1u;else buf=bb903_next_buf;
+    bb903_render_strip(strip,buf);
+    bb903_prepared=1u;
 }
 '''
     # Miniature Beta58/59 fixture has a shortened performance-control body.
@@ -74,8 +88,10 @@ class Beta591IdleLCDTests(unittest.TestCase):
         self.assertEqual(t58.func(self.old,self.ns['AUDIO_SERVICE']),
                          t58.func(self.new,self.ns['AUDIO_SERVICE']))
         self.assertEqual(t58.func(self.old,UI_SERVICE),t58.func(self.new,UI_SERVICE))
-        self.assertIn('if (notes || !bb40_audio_idle() || !bb903_due(now)) return;',
+        self.assertIn('bb903_not_before=now; /* refresh signed-tick deadline, wrap safe */',
                       t58.func(self.new,UI_SERVICE))
+        self.assertNotIn('if (notes || !bb40_audio_idle() || !bb903_due(now)) return;',
+                         t58.func(self.new,UI_SERVICE))
 
     def test_exact_six_voice_renderer_allocator_and_sequencer_preserved(self):
         ns59=t59.get_source59()
@@ -93,6 +109,9 @@ class Beta591IdleLCDTests(unittest.TestCase):
                   'bb591_drawn_us!=bb_fm_peak_us'):
             self.assertIn(s,ctrl)
         self.assertEqual(ctrl.count('bb903_mark(BB903_STATUS_MASK);'),1)
+        self.assertIn('bb55_key[j]<27u || bb_msfa_voice_active(bb55_voice[j])',ctrl)
+        self.assertIn('!(bb903_dirty_mask&BB903_STATUS_MASK)',ctrl)
+        self.assertIn('!(bb903_prepared && bb903_prepared_strip==9u)',ctrl)
 
     def test_footer_acknowledges_only_when_rendered_strip_nine(self):
         ui=t58.func(self.new,self.ns['PERF_RENDER'])
@@ -116,10 +135,21 @@ class Beta591IdleLCDTests(unittest.TestCase):
     def test_reapply_rejected(self):
         with self.assertRaises(SystemExit):self.ns['patch_source'](self.new)
 
-    def test_missing_original_busy_audio_guard_rejected(self):
-        bad=self.old.replace('if (notes || !bb40_audio_idle() || !bb903_due(now)) return;',
-                             'if (!bb903_due(now)) return;')
-        with self.assertRaises(SystemExit):self.ns['patch_source'](bad)
+    def test_missing_current_nonblocking_lcd_guard_rejected(self):
+        for old,replacement in [
+            ('if (!bb903_lcd_ready()) return;','/* missing ready gate */'),
+            ('bb903_not_before=now; /* refresh signed-tick deadline, wrap safe */',
+             '/* missing 54 tick rebase */'),
+            ('bb_audio_service(); return;','return;'),
+        ]:
+            bad=self.old.replace(old,replacement)
+            with self.subTest(old=old),self.assertRaises(SystemExit):
+                self.ns['patch_source'](bad)
+
+    def test_real_guard_no_longer_matches_obsolete_beta40_rule(self):
+        self.assertNotIn('if (notes || !bb40_audio_idle() || !bb903_due(now)) return;',
+                         t58.func(self.old,UI_SERVICE))
+        self.ns['require_current_lcd_guard'](self.old)
 
     def test_real_mac_source_fragments_if_available(self):
         if not t58.old_fragments():self.skipTest('full Beta55 historical C source lives on user Mac')
@@ -130,19 +160,32 @@ class Beta591IdleLCDTests(unittest.TestCase):
         cc=shutil.which('cc') or shutil.which('clang')
         if not cc:self.skipTest('native C compiler unavailable')
         state=self.ns['LCD_SNAPSHOT']
-        code='''#include <stdint.h>\n#include <assert.h>\n'''+state+'''
+        code='''#include <stdint.h>
+#include <assert.h>
+'''+state+'''
 #define BB903_STATUS_MASK 0x200u
 #define BB903_STRIP_H 24u
+#define BB55_POLY_VOICES 6u
 static volatile uint8_t bb59_peak_active,bb59_peak_held;
 static volatile uint32_t bb_fm_peak_us;
-static uint16_t dirty;
+static uint16_t bb903_dirty_mask;
+static uint8_t bb903_prepared,bb903_prepared_strip;
+static uint32_t fm1_notes,active_voices;
 static uint32_t calls;
-static void bb903_mark(uint16_t x){dirty|=x;}
+static uint8_t keys[BB55_POLY_VOICES]={255,255,255,255,255,255};
+static void bb903_mark(uint16_t x){bb903_dirty_mask|=x;}
 static int bb40_audio_idle(void){return 1;}
 static void perf_control(void){
-    if(bb591_drawn_active!=bb59_peak_active ||
+    uint32_t j;
+    uint8_t quiet=(uint8_t)(!fm1_notes && bb40_audio_idle());
+    for(j=0u;quiet && j<BB55_POLY_VOICES;j++)
+        if(keys[j]<27u || (active_voices&(1u<<j)))quiet=0u;
+    if(quiet && (bb591_drawn_active!=bb59_peak_active ||
        bb591_drawn_held!=bb59_peak_held ||
-       bb591_drawn_us!=bb_fm_peak_us)bb903_mark(BB903_STATUS_MASK);
+       bb591_drawn_us!=bb_fm_peak_us) &&
+       !(bb903_dirty_mask&BB903_STATUS_MASK) &&
+       !(bb903_prepared && bb903_prepared_strip==9u))
+        bb903_mark(BB903_STATUS_MASK);
 }
 static void render(uint32_t sy){
     if(sy==9u*BB903_STRIP_H){
@@ -151,20 +194,28 @@ static void render(uint32_t sy){
         bb591_drawn_us=bb_fm_peak_us;
     }
 }
-static void service(int keys){
-    if(keys||!bb40_audio_idle())return;
-    if(dirty&BB903_STATUS_MASK){dirty=0;render(9u*BB903_STRIP_H);calls++;}
+static void service(void){
+    if(bb903_prepared){bb903_prepared=0;calls++;return;}
+    if(bb903_dirty_mask&BB903_STATUS_MASK){
+        bb903_dirty_mask=0;render(9u*BB903_STRIP_H);
+        bb903_prepared=1;bb903_prepared_strip=9;
+    }
 }
 int main(void){
-    perf_control();assert(dirty==BB903_STATUS_MASK);service(1);
-    assert(calls==0);service(0);assert(calls==1);
-    perf_control();assert(!dirty);
+    perf_control();assert(bb903_dirty_mask==BB903_STATUS_MASK);
+    perf_control();assert(bb903_dirty_mask==BB903_STATUS_MASK);
+    service();assert(bb903_prepared==1);
     bb59_peak_held=6;bb59_peak_active=6;bb_fm_peak_us=3341;
-    perf_control();assert(dirty==BB903_STATUS_MASK);
-    service(6);assert(calls==1);
-    service(0);assert(calls==2);
-    perf_control();assert(!dirty);
-    bb_fm_peak_us=3500;perf_control();service(0);assert(calls==3);
+    perf_control();assert(bb903_dirty_mask==0); /* do not cancel DMA */
+    service();assert(calls==1);
+    fm1_notes=0x3fu;active_voices=0x3fu;
+    perf_control();assert(!bb903_dirty_mask); /* keys/envelopes active */
+    fm1_notes=0;perf_control();assert(!bb903_dirty_mask); /* tails */
+    active_voices=0;perf_control();assert(bb903_dirty_mask==BB903_STATUS_MASK);
+    service();service();assert(calls==2);
+    perf_control();assert(!bb903_dirty_mask);
+    bb_fm_peak_us=3500;perf_control();assert(bb903_dirty_mask==BB903_STATUS_MASK);
+    service();service();assert(calls==3);
     return 0;
 }
 '''

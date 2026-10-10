@@ -3,8 +3,9 @@
 
 Builds on hardware-tested Beta 5.9 (FM-1_963). Updates only the existing
 SYNTH PERFORMANCE status-strip invalidation and its displayed-value snapshot.
-The audio/LCD-DMA idle guard, DSP, notes, memory banks, recovery and flash
-geometry are inherited unmodified. New 8-char identity FM-1_964.
+The Beta 4.3.2+ cooperative LCD-DMA scheduler, DSP, notes, memory banks,
+recovery and flash geometry are inherited unmodified. Only the diagnostic
+footer requests are deferred until the full six-voice engine is silent. New 8-char identity FM-1_964.
 """
 from __future__ import annotations
 import argparse,hashlib,importlib.util,subprocess,sys
@@ -63,6 +64,41 @@ def once(src,old,new,where):
     return src.replace(old,new,1)
 
 
+def require_current_lcd_guard(src):
+    """Verify the ACTIVE 4.3.2+ cooperative LCD path, not obsolete 4.0.3 rule.
+
+    This same service function is compared byte-for-byte before/after overlay.
+    Neither this checker nor the overlay disables or patches its DMA/audio gates.
+    """
+    service=func(src,UI_SERVICE)
+    gates=(
+        '(void)notes;',
+        'if (!bb903_due(now)) return;',
+        'bb903_not_before=now; /* refresh signed-tick deadline, wrap safe */',
+        'if (bb903_prepared)',
+        'if (!bb903_lcd_ready()) return;',
+        'lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H',
+        'bb_audio_service(); return;',
+        'if (!bb903_dirty_mask) return;',
+        'bb903_render_strip(strip,buf);',
+        'bb903_prepared=1u;',
+    )
+    for token in gates:
+        if service.count(token)!=1:
+            raise SystemExit('STOP: Beta591 inherited cooperative LCD guard missing/ambiguous '+token)
+    if 'if (notes || !bb40_audio_idle() || !bb903_due(now)) return;' in service:
+        raise SystemExit('STOP: old pre-4.3.2 LCD service unexpectedly restored')
+    if not (service.index('if (!bb903_due(now)) return;') <
+            service.index('bb903_not_before=now;') <
+            service.index('if (bb903_prepared)') <
+            service.index('if (!bb903_lcd_ready()) return;') <
+            service.index('lcd_blit(') <
+            service.index('bb_audio_service(); return;') <
+            service.index('bb903_render_strip(strip,buf);')):
+        raise SystemExit('STOP: Beta591 cooperative LCD timing/DMA order changed')
+    return service
+
+
 def patch_source(src):
     # Verify the complete inherited Beta59 source before any changes.
     b59.validate_source(src)
@@ -75,8 +111,7 @@ def patch_source(src):
     preserve={sig:func(src,sig) for sig in keep_sigs}
     before_ctrl=func(src,PERF_CONTROLS)
     before_ui=func(src,PERF_RENDER)
-    if 'if (notes || !bb40_audio_idle() || !bb903_due(now)) return;' not in preserve[UI_SERVICE]:
-        raise SystemExit('STOP: inherited audio/LCD safety guard is missing')
+    require_current_lcd_guard(src)
     if 'bb903_mark(BB903_STATUS_MASK);' not in src:
         raise SystemExit('STOP: inherited bounded LCD dirty-mask support missing')
     # Place state where both the audio meter and the performance UI can see it.
@@ -86,13 +121,22 @@ def patch_source(src):
     src=b59.edit(src,PERF_CONTROLS,
        '    if(k1||k2||k3||k4||pre)bb430_mark_page();',
        '    if(k1||k2||k3||k4||pre)bb430_mark_page();\n'
-       '    /* Only request bottom-strip redraw; the existing audio-idle gate\n'
-       '     * continues to postpone the actual LCD transfer while playing. */\n'
-       '    if(bb591_drawn_active!=bb59_peak_active ||\n'
-       '       bb591_drawn_held!=bb59_peak_held ||\n'
-       '       bb591_drawn_us!=bb_fm_peak_us)\n'
-       '        bb903_mark(BB903_STATUS_MASK);',
-       'automatic diagnostic invalidation while performance page is open')
+       '    /* The 4.3.2+ UI can service strips during audio. Only request\n'
+       '     * a diagnostic refresh after all six FM envelopes and sampler\n'
+       '     * voices are idle, and never invalidate a prepared footer DMA. */\n'
+       '    {\n'
+       '        uint32_t j;\n'
+       '        uint8_t quiet=(uint8_t)(!fm1_in.notes && bb40_audio_idle());\n'
+       '        for(j=0u;quiet && j<BB55_POLY_VOICES;j++)\n'
+       '            if(bb55_key[j]<27u || bb_msfa_voice_active(bb55_voice[j]))quiet=0u;\n'
+       '        if(quiet && (bb591_drawn_active!=bb59_peak_active ||\n'
+       '           bb591_drawn_held!=bb59_peak_held ||\n'
+       '           bb591_drawn_us!=bb_fm_peak_us) &&\n'
+       '           !(bb903_dirty_mask&BB903_STATUS_MASK) &&\n'
+       '           !(bb903_prepared && bb903_prepared_strip==9u))\n'
+       '            bb903_mark(BB903_STATUS_MASK);\n'
+       '    }',
+       'idle-only, non-starving diagnostic footer invalidation')
     src=b59.edit(src,PERF_RENDER,
        'bb903_text(px,sy,185u,220u,peak,BB_GREEN,1);',
        'bb903_text(px,sy,185u,220u,peak,BB_GREEN,1);\n'
@@ -131,7 +175,11 @@ def validate_source(src):
     for term in ('bb591_drawn_active!=bb59_peak_active',
                  'bb591_drawn_held!=bb59_peak_held',
                  'bb591_drawn_us!=bb_fm_peak_us',
-                 'bb903_mark(BB903_STATUS_MASK);'):
+                 'bb903_mark(BB903_STATUS_MASK);',
+                 '!fm1_in.notes && bb40_audio_idle()',
+                 'bb55_key[j]<27u || bb_msfa_voice_active(bb55_voice[j])',
+                 '!(bb903_dirty_mask&BB903_STATUS_MASK)',
+                 '!(bb903_prepared && bb903_prepared_strip==9u)'):
         if ctrl.count(term)!=1:raise SystemExit('STOP: Beta591 missing selective dirty mark '+term)
     if ctrl.count('if(k1||k2||k3||k4||pre)bb430_mark_page();')!=1:
         raise SystemExit('STOP: Beta591 changed inherited page-navigation repaint')
@@ -141,8 +189,7 @@ def validate_source(src):
                  'bb591_drawn_held=bb59_peak_held;',
                  'bb591_drawn_us=bb_fm_peak_us;'):
         if ui.count(term)!=1:raise SystemExit('STOP: Beta591 drawn-value snapshot missing '+term)
-    if 'if (notes || !bb40_audio_idle() || !bb903_due(now)) return;' not in service:
-        raise SystemExit('STOP: Beta591 removed protected audio/LCD throttle')
+    require_current_lcd_guard(src)
     # Normalise only feature identity for full inherited Beta59 source checks;
     # the *actual* new UI logic stays present for independent structural checks.
     legacy=src.replace(PRODUCT,'FM-1_963')
@@ -241,8 +288,9 @@ def main():
         f'Entry point: 0x{meta["entry"]:08X}',
         f'Stock SHA256: {info["stock_sha256"]}',
         f'SLOOP HAL: {meta["sloop_commit"]}',
-        'DIAGNOSTICS: only bottom performance strip invalidated on VPEK/HPEK/FMUS change',
-        'AUDIO SAFETY: original busy-notes/audio-idle/LCD-DMA guard preserved exactly',
+        'DIAGNOSTICS: bottom strip refresh only when six FM voices and samples are idle',
+        'AUDIO SAFETY: original 4.3.2+ cooperative LCD/DMA scheduler preserved',
+        'LCD: no repeated invalidation of pending or prepared diagnostic strip',
         'FM DSP: Beta59 verified 6-voice engine, six-slot allocators unchanged',
         'RETAINED: Beta57 lane-specific REC, Beta56 4-note chord, 2-note FM SEQ',
         'RETAINED: original factory banks, five-channel mixer, boot and recovery',

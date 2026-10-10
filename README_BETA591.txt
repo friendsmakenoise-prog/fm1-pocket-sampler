@@ -4,24 +4,30 @@ STATUS: source patch candidate only. Not yet flashed or hardware-tested.
 Product identity: FM-1_964
 Parent: user-tested six-voice Beta 5.9 (FM-1_963)
 
-BUG CONFIRMED FROM SOURCE
-The performance footer's VPEK, HPEK and FMUS meters read live peak state,
-but the LCD only refreshes a strip after a page/control-dirty event. Changing
-K1 MODE marks the entire page dirty, explaining why readings appeared to
-change when flicking modes. K1 also resets the peak measurements, so using it
-during a test makes the result ambiguous.
+FIX1 (source-check correction + diagnostic strip throttling)
+The original 5.9.1 build stopped at "inherited audio/LCD safety guard is
+missing" because its validator expected an obsolete Beta 4.0.3 LCD idle gate.
+Beta 4.3.2 deliberately REPLACED that rule with the proven all-page
+cooperative 240x24 strip scheduler, subsequently improved in 5.2.1 and 5.4.
+FIX1 verifies the CURRENT safety gates (due-time, wrap rebase, DMA-ready,
+cooperative audio service and strip preparation) rather than the removed rule.
+The complete bb903_ui_service() function remains BYTE-IDENTICAL.
+
+Beta59's peak counters change internally without dirtying the LCD screen.
+K1 MODE marks the page dirty, explaining the apparently frozen numbers; it
+also resets the peak counters, so it must not be used while measuring.
 
 FIX
-- The existing SYNTH PERFORMANCE control service compares VPEK / HPEK / FMUS
-  with the values rendered most recently and requests an update of ONLY the
-  bottom (y=216..239) status strip if any peak changed.
-- The footer renderer acknowledges the new readings ONLY when strip nine is
-  actually rendered. No repeated refresh requests once readings are caught up.
-- The original bb903_ui_service gate (notes || !bb40_audio_idle() || !due)
-  is explicitly verified and not edited. LCD DMA is NEVER forced while keys
-  are held or audio is active. The prior audio-declick protection remains.
-- Hence the new peak figures should appear AUTOMATICALLY after releasing
-  keys and waiting for the release tails to end, not while holding notes.
+- SYNTH PERFORMANCE detects changed VPEK/HPEK/FMUS, waits until physical
+  keys and all six FM envelopes plus sampler audio are idle, then requests ONLY
+  the bottom (y=216..239) status strip.
+- It never re-marks an already dirty or prepared footer strip: this avoids
+  starving the existing nonblocking LCD-DMA transfer with repeated invalidation.
+- The footer renderer snapshots values ONLY when strip nine is rendered.
+- The CURRENT 4.3.2+ bb903_ui_service() scheduler is verified byte-for-byte
+  unchanged, including LCD-ready, due-time, DMA and cooperative audio guards.
+  That underlying scheduler can update OTHER pages during active audio;
+  only new diagnostic requests are deferred until all voices are idle.
 - When sequencer/drum/sample playback remains busy, STOP playback and allow
   tails to end to see the final diagnostic readings.
 - K1 still resets all three counters. Use it once before each test and do
@@ -37,7 +43,7 @@ PRESERVED BYTE-EXACT AT C FUNCTION LEVEL
 
 INSTALL SOURCE ZIP (save in ~/Downloads)
 cd ~/Documents/GitHub/fm1-pocket-sampler
-unzip -o ~/Downloads/FM1_BBoy_Beta591_Auto_Refresh_Meters_Source_Patch.zip -d .
+unzip -o ~/Downloads/FM1_BBoy_Beta591_Auto_Refresh_Meters_Source_Patch_FIX1.zip -d .
 python3 -m unittest discover -s tests -p 'test_beta5[6789]*.py' -v
 bash ./scripts/build-hardware-beta591-macos.sh
 
@@ -57,7 +63,8 @@ EXPECTED HARDWARE TEST (after independent binary audit)
 6. No pops/dropouts or recovery issues. Roll back to working Beta59/Beta58
    if display or audio becomes unstable.
 
-Local source tests: 44 run, 40 passed, 4 environment-dependent skips.
+FIX1 local regression tests: 45 run, 41 passed, 4 Mac-only skips.
+The full Mac build plus independent firmware package audit is required.
 Your Mac should run additional historical-source regressions. The device build
 and hardware behaviour have not yet been validated.
 This ZIP contains NO precompiled/flashable firmware. Independent audit of the
