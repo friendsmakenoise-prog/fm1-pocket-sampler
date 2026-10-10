@@ -48,6 +48,20 @@ static void bb_fm_commit_pending(void){bb_pending_key=255u;bb_mono_handoff_pendi
 static void bb_msfa_voice_compute(bb_msfa_voice_t *v,int32_t out[BB_MSFA_N]){
  for(unsigned i=0;i<BB_MSFA_N;i++)out[i]=v->sample;
 }
+/* FIX4 restored these live post-FM audio buses. Neutral host fakes keep the
+ * allocator/render test focused on voices; FM gain matches the real 65% default. */
+static int32_t bb53_gain_i32(int32_t s,uint32_t channel){
+ assert(channel==3u);return (int32_t)(((int64_t)s*65LL)/100LL);
+}
+static int32_t bb_sample_mix_one(int32_t s){return s;}
+static int32_t bb440_click_mix_one(int32_t s){return s;}
+static int32_t bb_chop_mix_one(int32_t s){return s;}
+static int32_t bb40_preview_mix_one(int32_t s){return s;}
+static int32_t bb_clip24(int32_t s){
+ if(s>0x7fffff)return 0x7fffff;
+ if(s<(-0x800000))return -0x800000;
+ return s;
+}
 ''' + c['VOICE_GLOBALS'] + c['POLY_OFF'] + c['POLY_KEYS'] + c['PRIORITY'] + c['FM_RENDER'] + r'''
 int main(void){
     uint32_t notes=0u;
@@ -78,10 +92,10 @@ int main(void){
     bb_voice.active=1u;bb47_extra_voice.active=1u;
     int32_t out[BB_HALF_FRAMES*2];
     bb_fm_render(out);
-    assert(out[0]==6000000 && out[1]==6000000);
+    assert(out[0]==3900000 && out[1]==3900000); /* 6m x 65% FM gain */
     bb55_voice3.active=1u;bb55_voice4.active=1u;
     bb_fm_render(out);
-    assert(out[0]>=0 && out[0]<=0x7fffff);
+    assert(out[0]==5200000 && out[1]==5200000); /* 16m / 2 x 65% */
     return 0;
 }
 '''
