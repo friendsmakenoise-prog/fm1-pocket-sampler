@@ -43,21 +43,27 @@ static int32_t bb686_waveform(uint32_t n,uint32_t phase)
     if(bb686_shape[n]==3u)return phase&0x80000000u?-127:127;
     return (int32_t)((bb686_random[n]>>24u)&255u)-128;
 }
-/* Run 64-bit divisions in the foreground ONLY when BPM or a rate changes. */
-static void bb686_update_rate(void)
+/* 44.1 kHz, 64-sample blocks: increment ~= 2^32 * 64 * BPM / (44100*60).
+ * Coefficient 103884 is 3.1 ppm below its exact value 103884.31857...
+ * The maximum intermediate, 240 * 8 * 103884 = 199457280, fits uint32_t.
+ * Never use a variable 64-bit divide: JieLi pi32v2 does not link __udivdi3. */
+static void bb686_update_rate(uint32_t bpm)
 {
     static const uint8_t mul[8]={1u,1u,1u,2u,4u,8u,3u,6u};
-    static const uint8_t div[8]={4u,2u,1u,1u,1u,1u,1u,1u};
     uint32_t l;
-    if(bb686_cached_bpm==bb430_bpm &&
+    if(bpm<40u)bpm=40u;
+    if(bpm>240u)bpm=240u;
+    if(bb686_cached_bpm==bpm &&
        bb686_cached_rate[0]==bb686_rate[0] &&
        bb686_cached_rate[1]==bb686_rate[1])return;
-    bb686_cached_bpm=bb430_bpm;
+    bb686_cached_bpm=bpm;
     for(l=0u;l<2u;l++){
         uint32_t r=bb686_rate[l]&7u;
+        uint32_t step=bpm*(uint32_t)mul[r]*103884u;
         bb686_cached_rate[l]=(uint8_t)r;
-        bb686_increment[l]=(uint32_t)((4294967296ULL*64ULL*(uint64_t)bb430_bpm*(uint64_t)mul[r])/
-                                    (44100ULL*60ULL*(uint64_t)div[r]));
+        if(r==0u)step>>=2u;      /* whole note: quarter-frequency */
+        else if(r==1u)step>>=1u; /* half note: half-frequency */
+        bb686_increment[l]=step;
     }
 }
 static void bb686_lfo_block(void)
@@ -177,7 +183,7 @@ def patch(src):
     src=replace_function(src,RENDER,disp,'LFO LCD')
     a,b,loop=cdef(src,LOOP)
     loop=edit_once(loop,'        bb65_local_arp(now);',
-       '        bb65_local_arp(now);\n        bb686_update_rate();',
+       '        bb65_local_arp(now);\n        bb686_update_rate(bb430_bpm);',
        'LFO foreground tempo cache')
     loop=edit_once(loop,'        if (bb430_page==BB430_PAGE_HOME) bb430_home_controls();',
        '        if(bb686_page)bb686_controls();\n        else if (bb430_page==BB430_PAGE_HOME) bb430_home_controls();',
@@ -228,7 +234,7 @@ def validate(src):
         raise SystemExit('STOP: no LFO cycle')
     if audio.count('bb686_lfo_block();')!=1 or audio.count('bb686_gain_sample(')!=2:
         raise SystemExit('STOP: LFO audio buses missing')
-    if 'bb686_update_rate();' not in cdef(src,LOOP)[2]:
+    if 'bb686_update_rate(bb430_bpm);' not in cdef(src,LOOP)[2]:
         raise SystemExit('STOP: LFO tempo precompute absent from foreground')
     if 'bb686_page)bb686_controls();' not in cdef(src,LOOP)[2]:
         raise SystemExit('STOP: editor controls not connected')

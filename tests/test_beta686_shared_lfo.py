@@ -118,13 +118,45 @@ class SharedLFO(unittest.TestCase):
     def test_inherited_click_fix_retained(self):
         self.assertEqual(p.cdef(self.new,p.prev.BUTTON)[2].count('bb903_mark((uint16_t)BB440_INFO_MASK);'),2)
 
+    def test_bpm_rate_cache_is_not_bound_to_late_global(self):
+        # Generated C declares bb430_bpm after the Bass state anchor where
+        # RUNTIME is injected. Read that value from the late normal_loop call,
+        # rather than from an early C function with no declaration in scope.
+        runtime=p.RUNTIME
+        self.assertIn('static void bb686_update_rate(uint32_t bpm)',runtime)
+        self.assertNotIn('bb430_bpm',runtime)
+        self.assertIn('bb686_update_rate(bb430_bpm);',p.cdef(self.new,p.LOOP)[2])
+        self.assertNotIn('bb686_update_rate();',self.new)
+
     def test_nominal_pitch_lfo_rate_math(self):
+        # No 64-bit denominator: 103884 ~= 2^32*64/(44100*60).
+        # Compare against the original formula across every supported tempo.
         mul=[1,1,1,2,4,8,3,6]
         div=[4,2,1,1,1,1,1,1]
-        for bpm in (40,120,240):
+        for bpm in range(40,241):
             for m,d in zip(mul,div):
-                step=(2**32*64*bpm*m)//(44100*60*d)
-                self.assertGreater(step,0)
-                self.assertLess(step,2**32)
+                original=(2**32*64*bpm*m)//(44100*60*d)
+                computed=(103884*bpm*m)//d
+                self.assertGreater(computed,0)
+                self.assertLess(computed,2**32)
+                self.assertLess(abs(computed-original)/original, 0.000005,
+                                (bpm,m,d,original,computed))
+
+    def test_lfo_rate_avoids_missing_jieli_64bit_divide_helper(self):
+        # FIX1 solved declaration order, but the original unsigned 64-bit
+        # variable division then failed the JieLi link with __udivdi3.
+        rate=p.RUNTIME.split('static void bb686_update_rate(uint32_t bpm)',1)[1]
+        rate=rate.split('static void bb686_lfo_block(void)',1)[0]
+        self.assertIn('103884u',rate)
+        self.assertIn('if(r==0u)step>>=2u;',rate)
+        self.assertIn('else if(r==1u)step>>=1u;',rate)
+        self.assertNotIn('ULL',rate)
+        self.assertNotIn('uint64_t',rate)
+        # Executable C code (not comments) cannot introduce a 64-bit division.
+        import re
+        code=re.sub(r'/\*.*?\*/','',rate,flags=re.S)
+        self.assertNotIn('/',code)
+        self.assertIn('if(bpm<40u)bpm=40u;',rate)
+        self.assertIn('if(bpm>240u)bpm=240u;',rate)
 
 if __name__=='__main__':unittest.main()
