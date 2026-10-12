@@ -1,0 +1,74 @@
+{
+  "format": "BBOY_PREP_BANK_V1",
+  "firmware": "NOT A FIRMWARE FILE \u2014 DO NOT FLASH",
+  "output_rate_hz": 14400,
+  "encoding": "ITU-T G.711 mu-law 8-bit",
+  "frames_per_track": 76800,
+  "seconds_per_track": 5.333333333333333,
+  "track_order": "ABC",
+  "total_payload_bytes": 230400,
+  "total_payload_sha256": "56f27a50497163f78d599dc46afe6688e5664bc9fb89db2aa6e697ab8e1cb99f",
+  "tracks": {
+    "A": {
+      "source": "Moths Break (two bars, ~90 BPM)",
+      "source_sha256": "eed4367880482a018868772cedbe4ce64a303cda488e95a230995ee1cbdc7f1b",
+      "source_rate": 44100,
+      "source_channels": 2,
+      "source_bits": 16,
+      "start_seconds": 0,
+      "available_after_start_seconds": 5.333333,
+      "cropped": false,
+      "used_seconds": 5.333333,
+      "padded_seconds": 0.0,
+      "original_peak": 32203,
+      "target_peak": 30000,
+      "payload_bytes": 76800,
+      "payload_sha256": "3c1ef9cb0344e294b2c756ed7a797e6504ff55da5996e30dc02638b9a141c932"
+    },
+    "B": {
+      "source": "SSF J-Bass (two bars, 110 BPM)",
+      "source_sha256": "d3070ab60ad4e2b59f20d45d1b2f06594fcfca6cb97acebf75cfe2c1c8d2a608",
+      "source_rate": 44100,
+      "source_channels": 2,
+      "source_bits": 24,
+      "start_seconds": 0,
+      "available_after_start_seconds": 4.363628,
+      "cropped": false,
+      "used_seconds": 4.363681,
+      "padded_seconds": 0.969653,
+      "original_peak": 20254,
+      "target_peak": 30000,
+      "payload_bytes": 76800,
+      "payload_sha256": "3689eeac2e01b072b95918ecf7de8db85a65ff8bf135f9199abf7cdcdc7bc958"
+    },
+    "C": {
+      "source": "Vocal excerpt (16.12-20.52 s)",
+      "source_sha256": "0720a0e385f1b774d8f167f2d39d6662658278c4225e769870888d75454845d1",
+      "source_rate": 44100,
+      "source_channels": 1,
+      "source_bits": 16,
+      "start_seconds": 0,
+      "available_after_start_seconds": 4.4,
+      "cropped": false,
+      "used_seconds": 4.4,
+      "padded_seconds": 0.933333,
+      "original_peak": 28530,
+      "target_peak": 30000,
+      "payload_bytes": 76800,
+      "payload_sha256": "9d6cba1f3b7bf3e7b296bd259acc207870a4948c9f64e01d5f8f6d7dff0dbc59"
+    }
+  },
+  "notes": "Preparation only. Audio is not installed on the device until a separately audited firmware/package is built.",
+  "bank_name": "BBOY FIRST CUSTOM BANK / A Moths / B J-Bass / C Vocal",
+  "loop_notes": {
+    "A": "Complete two bars time-compressed preserving approximate pitch, ~83 BPM source to 90 BPM over 5.3333 seconds",
+    "B": "Original 110 BPM two-bar loop, 4.3636 seconds, padded with silence to 5.3333; set master trim end to 4.364 seconds for tight loop",
+    "C": "4.4 second vocal phrase selected from MP3 about 16.12 to 20.52 seconds; padded with silence to 5.3333"
+  },
+  "original_track_sources": [
+    "Moths Break.wav",
+    "SSF_JBassProc1_110B.wav",
+    "Eminem - My Name Is (Acapella).mp3"
+  ],
+  "provenance_note": "Private, user-supplied experimental samples; do not redistribute/upload to public source repository."
+}
