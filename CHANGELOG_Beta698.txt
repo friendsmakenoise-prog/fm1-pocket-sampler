@@ -1,0 +1,9 @@
+Beta698 / FM-1_993 - read-only 240KiB page survey candidate
+- Inherits Beta697/Beta694 build, USB, samples, source markers and OTA guards.
+- Adds bounded SysEx 0x03: 3 x 320 pages, exactly 256B max read, no address selection.
+- Returns 7-bit page counters + FNV hash; no raw flash contents.
+- Foreground/idle/JEDEC checks and IRQ-off fl_read_ram inherited through ota_fread.
+- Adds standalone scanner for use ONLY AFTER firmware has been independently audited,
+  flashed, and verified on hardware; scanner saves detailed report and partial failures.
+- No sample allocation, no flash-write/erase permission changes or inferred free bytes.
+- Local Python + native C harness checks performed; real target build pending.
