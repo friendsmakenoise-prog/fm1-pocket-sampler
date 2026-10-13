@@ -1,0 +1,7 @@
+Beta 7.0.2 / Custom fixed-ROM samples — OFFLINE candidate builder
+* Accepts Companion v0.11 normal fixed A/B/C 14400 Hz G.711u bank.
+* Three sample-only substitutions in the pinned Beta699 FM-1_994 FWSC.
+* Recomputes original FWSC and JLFS integrity fields; unchanged flash geometry.
+* No changes to sampler/sequencer/synth/USB code, no VM writes/erases.
+* Validates candidate by reparsing actual firmware; requires independent audit.
+* Future flexible-length .bbpool explicitly not accepted.
