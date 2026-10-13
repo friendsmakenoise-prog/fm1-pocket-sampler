@@ -1,0 +1,9 @@
+Beta 6.9.9 / FM-1_994
+- New USB diagnostic opcode 0x04, two bounded 256-byte reads at fixed
+  known-programmed raw physical app flash sites 0x04000 and 0x05000.
+- Hash/FF/zero-count response, never raw bytes; transport/voice/keys gate.
+- Positive-control comparison against exact FWSC flash.bin bytes on Mac.
+- Original Beta698 960-page read-only VM survey remains unchanged.
+- Original OTA-only flash-write guard, sample ROM, music engine and recovery
+  USB fallback remain inherited; no flash erase/program functionality added.
+- New unit/native-C tests + Mac source builder; DO NOT FLASH before audit.
