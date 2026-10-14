@@ -1,5 +1,21 @@
 #include "bb71_project_format.h"
-#include <string.h>
+/* JieLi's freestanding firmware toolchain has no <string.h> header.
+ * Keep copies/comparisons self-contained and avoid libc/builtin dependencies.
+ * Volatile destination stores prevent optimising the loop to an external memcpy.
+ */
+static void bb71_copy_bytes(uint8_t *dst, const uint8_t *src, size_t length)
+{
+    volatile uint8_t *p=dst;
+    size_t i;
+    for(i=0u;i<length;i++) p[i]=src[i];
+}
+static int bb71_equal_bytes(const uint8_t *a, const uint8_t *b, size_t length)
+{
+    size_t i;
+    uint8_t diff=0u;
+    for(i=0u;i<length;i++) diff|=(uint8_t)(a[i]^b[i]);
+    return diff==0u;
+}
 
 #define BB71_MAGIC0 'B'
 #define BB71_MAGIC1 'B'
@@ -63,7 +79,7 @@ int bb71_encode(uint8_t *out, size_t capacity, const uint8_t bank_sha256[32],
     bb71_u32(out+8u,(uint32_t)pos);
     bb71_u32(out+12u,generation);
     bb71_u32(out+16u,0u);
-    memcpy(out+20u,bank_sha256,32u);
+    bb71_copy_bytes(out+20u,bank_sha256,32u);
     bb71_u16(out+52u,(uint16_t)count);
     bb71_u16(out+54u,0u); /* reserved flags */
     pos=BB71_HEADER_BYTES;
@@ -71,7 +87,7 @@ int bb71_encode(uint8_t *out, size_t capacity, const uint8_t bank_sha256[32],
         bb71_u16(out+pos,sections[i].tag);
         bb71_u16(out+pos+2u,sections[i].length);
         pos+=4u;
-        memcpy(out+pos,sections[i].bytes,sections[i].length);
+        bb71_copy_bytes(out+pos,sections[i].bytes,sections[i].length);
         pos+=sections[i].length;
     }
     bb71_u32(out+16u,bb71_crc(out,pos));
@@ -107,7 +123,7 @@ int bb71_decode(const uint8_t *p, size_t n, const uint8_t *expected_bank,
         pos+=len;
     }
     if(pos!=n)return BB71_BAD_RECORD;
-    if(expected_bank && memcmp(p+20u,expected_bank,32u))
+    if(expected_bank && !bb71_equal_bytes(p+20u,expected_bank,32u))
         return BB71_BANK_MISMATCH;
     pos=BB71_HEADER_BYTES;
     for(j=0;j<count;j++) {
@@ -118,7 +134,7 @@ int bb71_decode(const uint8_t *p, size_t n, const uint8_t *expected_bank,
     meta->generation=bb71_get32(p+12u);
     meta->record_bytes=(uint32_t)n;
     meta->section_count=count;
-    memcpy(meta->bank_sha256,p+20u,32u);
+    bb71_copy_bytes(meta->bank_sha256,p+20u,32u);
     return BB71_OK;
 }
 
