@@ -19,6 +19,13 @@ class StageCReviewTests(unittest.TestCase):
             # Previous Stage C build leaves a generated build artifact;
             # only the exact, independently pinned patched source is allowed.
             out=orig.decode()
+        elif digest=='c18ec21e2776f301e07952120612e5399c6fd04937e8dfe3d8eb4d37e7c68068':
+            # Independently named Stage D source lineage; Stage C itself
+            # must remain present, but no longer owns the snapshot function.
+            self.assertEqual(orig.decode().count(ctl.MARKER),1)
+            self.assertEqual(orig.decode().count('#include "bb71_stage_d.c"'),1)
+            self.assertEqual(p.read_bytes(),orig)
+            return
         else:
             self.fail('STOP: generated source is neither exact clean nor exact Stage C source')
         self.assertEqual(out.count(ctl.MARKER),1)
