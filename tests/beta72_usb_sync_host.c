@@ -52,7 +52,7 @@ static void post(uint8_t op,uint16_t nonce,uint16_t index,const uint8_t *payload
     sum=0;for(i=1u;i<=75u;i++)sum+=rep[i];assert((sum&127)==127);
 }
 static unsigned status(void){return rep[8];}
-static unsigned index(void){return rep[9]|(rep[10]<<7);}
+static unsigned sync_reply_index(void){return rep[9]|(rep[10]<<7);}
 int main(void){
     uint8_t encoded[8192],secdata[7][14],tmp[32];size_t n=0u,i;
     bb71_section sections[7];
@@ -71,14 +71,14 @@ int main(void){
         memset(tmp,0,sizeof(tmp));
         size_t available=n-i*32>32?32:n-i*32;
         memcpy(tmp,encoded+i*32,available);
-        post(0x13,333,(uint16_t)i,tmp,0);assert(status()==0 && index()==i+1);
-        if(i==0){post(0x13,333,0,tmp,0);assert(status()==0 && index()==1);}
+        post(0x13,333,(uint16_t)i,tmp,0);assert(status()==0 && sync_reply_index()==i+1);
+        if(i==0){post(0x13,333,0,tmp,0);assert(status()==0 && sync_reply_index()==1);}
     }
     post(0x14,333,0,NULL,0);
     assert(status()==0 && bb71_record_valid && restored==1);
     post(0x14,333,0,NULL,0);assert(status()==0 && restored==1); /* lost ACK retry */
     assert(bb71_record_size==n && bb71_generation==48);
-    post(0x10,333,0,NULL,0);assert(status()==0 && index()==n);
+    post(0x10,333,0,NULL,0);assert(status()==0 && sync_reply_index()==n);
     for(i=0;i<(n+31)/32;i++){
         post(0x11,333,(uint16_t)i,NULL,0);assert(status()==0);
         size_t k,available=n-i*32>32?32:n-i*32;
