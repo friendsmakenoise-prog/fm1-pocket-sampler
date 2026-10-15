@@ -41,8 +41,13 @@ class StageDMusicalRAMTests(unittest.TestCase):
         elif digest==self.stage_d_pinned_source_sha():
             self.assertIn('#include "bb71_stage_d.c"',raw.decode('utf-8'))
             return
+        elif digest=='1cc81bbcabdbdfc8e146324ab295ba55e1b12f6e3f9df9eef5ee1976a294b840':
+            # Exact, source-diff-auditable Stage G extends this generated source.
+            self.assertIn('#include "bb71_stage_d.c"',raw.decode('utf-8'))
+            self.assertIn('#include "bb71g_gap_read.c"',raw.decode('utf-8'))
+            return
         else:
-            self.fail('STOP: generated source differs from original, Stage C, or Stage D pinned source')
+            self.fail('STOP: generated source differs from pinned Stage B/C/D/G variants')
         self.assertEqual(hashlib.sha256(out.encode()).hexdigest(),self.stage_d_pinned_source_sha())
         self.assertIn('#include "bb71_stage_d.c"',out)
         self.assertIn('bb71_home_rec_controls(p,r,now,notes);',out)

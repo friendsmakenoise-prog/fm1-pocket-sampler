@@ -16,21 +16,22 @@ class StageCReviewTests(unittest.TestCase):
         if digest==ctl.PINNED_SOURCE_SHA:
             out=ctl.patch(orig.decode())
         elif digest==ctl.PINNED_PATCHED_SHA:
-            # Previous Stage C build leaves a generated build artifact;
-            # only the exact, independently pinned patched source is allowed.
+            # Previous Stage C build leaves the exact generated build artifact.
             out=orig.decode()
-        elif digest=='c18ec21e2776f301e07952120612e5399c6fd04937e8dfe3d8eb4d37e7c68068':
-            # Independently named Stage D source lineage; Stage C itself
-            # must remain present, but no longer owns the snapshot function.
-            self.assertEqual(orig.decode().count(ctl.MARKER),1)
-            self.assertEqual(orig.decode().count('#include "bb71_stage_d.c"'),1)
-            self.assertEqual(p.read_bytes(),orig)
-            return
+        elif digest in ('c18ec21e2776f301e07952120612e5399c6fd04937e8dfe3d8eb4d37e7c68068',
+                        '1cc81bbcabdbdfc8e146324ab295ba55e1b12f6e3f9df9eef5ee1976a294b840'):
+            # Independently pinned Stage D and Stage G generated C are also valid.
+            # They are extensions of Stage C, not an invitation to trust any C.
+            out=orig.decode()
+            self.assertIn('#include "bb71_stage_d.c"',out)
+            if digest.startswith('1cc81b'):
+                self.assertIn('#include "bb71g_gap_read.c"',out)
         else:
-            self.fail('STOP: generated source is neither exact clean nor exact Stage C source')
+            self.fail('STOP: source not an exact pinned Stage B, C, D, or G build')
         self.assertEqual(out.count(ctl.MARKER),1)
         self.assertIn('bb71_home_rec_controls(p,r,now,notes);',out)
-        self.assertEqual(hashlib.sha256(out.encode()).hexdigest(),ctl.PINNED_PATCHED_SHA)
+        self.assertEqual(hashlib.sha256(out.encode()).hexdigest(),
+                         ctl.PINNED_PATCHED_SHA if digest==ctl.PINNED_SOURCE_SHA else digest)
         self.assertEqual(p.read_bytes(),orig)
     def test_refuse_unknown_source(self):
         with self.assertRaisesRegex(ValueError,'STOP'):ctl.patch('not original source')
