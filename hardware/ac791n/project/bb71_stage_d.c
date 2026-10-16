@@ -32,6 +32,14 @@ static uint8_t bb71d_seq[BB71D_SEQ_LEN],bb71d_bass[BB71D_BASS_LEN];
 static uint8_t bb71d_sample[BB71D_SAMPLE_LEN],bb71d_drum[BB71D_DRUM_LEN];
 static uint8_t bb71d_synth[BB71D_SYNTH_LEN],bb71d_mix[BB71D_MIX_LEN];
 static uint8_t bb71d_globals[2];
+/* 7.2.1 additive section 8. Implementations appear after bass ARP declarations. */
+#define BB721_ARP_CAP (12u+5u*256u+4u*256u)
+#define BB721_WIRE_CAP 7616u
+static uint8_t bb721_arp_bytes[BB721_ARP_CAP];
+static int bb721_pack_arp(uint8_t *dst,size_t cap);
+static int bb721_valid_arp(const uint8_t *data,size_t size);
+static void bb721_load_arp(const uint8_t *data,size_t size);
+static void bb721_clear_arp(void);
 
 #define BB71D_PUT(x) do {bb71_copy_bytes(dst+at,(const uint8_t *)&(x),sizeof(x));at+=sizeof(x);}while(0);
 #define BB71D_GET(x) do {bb71_copy_bytes((uint8_t *)&(x),src+at,sizeof(x));at+=sizeof(x);}while(0);
@@ -143,10 +151,12 @@ static int bb71d_validate_seq(const uint8_t *src){uint32_t t;
  for(t=0u;t<BB430_SEQ_TRACKS;t++)if(length[t]<1u || length[t]>BB430_SEQ_STEPS)return 0;
  return 1;
 }
-static void bb71_take_snapshot(uint32_t notes){bb71_section sections[7];size_t outsz=0u;int dr;uint16_t bpm;
+static void bb71_take_snapshot(uint32_t notes){bb71_section sections[8];size_t outsz=0u;int dr,arp;uint16_t bpm;
  if(!bb71_snapshot_allowed(notes)){bb71_status=3u;bb430_mark_page();return;}
  bb71d_pack_seq();bb71d_pack_bass();bb71d_pack_sample();bb71d_pack_synth();bb71d_pack_mix();
  dr=bb71d_pack_drum();if(dr<0){bb71_status=5u;bb430_mark_page();return;}
+ arp=bb721_pack_arp(bb721_arp_bytes,sizeof(bb721_arp_bytes));
+ if(arp<0){bb71_status=5u;bb430_mark_page();return;}
  bpm=bb430_bpm;bb71d_globals[0]=(uint8_t)bpm;bb71d_globals[1]=(uint8_t)(bpm>>8);
  sections[0]=(bb71_section){BB71_SEC_SEQUENCER,bb71d_seq,(uint16_t)sizeof(bb71d_seq)};
  sections[1]=(bb71_section){BB71_SEC_DRUMS,bb71d_drum,(uint16_t)dr};
@@ -155,28 +165,30 @@ static void bb71_take_snapshot(uint32_t notes){bb71_section sections[7];size_t o
  sections[4]=(bb71_section){BB71_SEC_MIXER_FX,bb71d_mix,(uint16_t)sizeof(bb71d_mix)};
  sections[5]=(bb71_section){BB71_SEC_GLOBAL,bb71d_globals,2u};
  sections[6]=(bb71_section){BB71_SEC_BASS,bb71d_bass,(uint16_t)sizeof(bb71d_bass)};
+ sections[7]=(bb71_section){8u,bb721_arp_bytes,(uint16_t)arp};
  /* Check capacity BEFORE writing into the only saved record. */
- if(BB71_HEADER_BYTES+7u*4u+sizeof(bb71d_seq)+(size_t)dr+sizeof(bb71d_sample)+sizeof(bb71d_synth)+sizeof(bb71d_mix)+2u+sizeof(bb71d_bass)>sizeof(bb71_record)){
+ if(BB71_HEADER_BYTES+8u*4u+sizeof(bb71d_seq)+(size_t)dr+sizeof(bb71d_sample)+sizeof(bb71d_synth)+sizeof(bb71d_mix)+2u+sizeof(bb71d_bass)+(size_t)arp>BB721_WIRE_CAP){
   bb71_status=5u;bb430_mark_page();return;
  }
- if(bb71_encode(bb71_record,sizeof(bb71_record),bb71_bank,bb71_generation+1u,sections,7u,&outsz)==BB71_OK){
+ if(bb71_encode(bb71_record,BB721_WIRE_CAP,bb71_bank,bb71_generation+1u,sections,8u,&outsz)==BB71_OK){
   bb71_generation++;bb71_record_size=outsz;bb71_record_valid=1u;bb71_status=1u;
  }else{bb71_record_valid=0u;bb71_status=4u;}
  bb430_mark_page();
 }
-static void bb71_restore_snapshot(uint32_t notes){bb71_section sections[7];bb71_metadata info;uint16_t bpm;int rc;
+static void bb71_restore_snapshot(uint32_t notes){bb71_section sections[8];bb71_metadata info;uint16_t bpm;int rc;
  const uint8_t *sp,*sy;
  if(!bb71_snapshot_allowed(notes)){bb71_status=3u;bb430_mark_page();return;}
  if(!bb71_record_valid){bb71_status=4u;bb430_mark_page();return;}
- rc=bb71_decode(bb71_record,bb71_record_size,bb71_bank,sections,7u,&info);
- if(rc!=BB71_OK || info.section_count!=7u ||
+ rc=bb71_decode(bb71_record,bb71_record_size,bb71_bank,sections,8u,&info);
+ if(rc!=BB71_OK || (info.section_count!=7u && info.section_count!=8u) ||
   sections[0].tag!=BB71_SEC_SEQUENCER || sections[0].length!=sizeof(bb71d_seq) ||
   sections[1].tag!=BB71_SEC_DRUMS || !bb71d_validate_drum(sections[1].bytes,sections[1].length) ||
   sections[2].tag!=BB71_SEC_SAMPLER || sections[2].length!=sizeof(bb71d_sample) ||
   sections[3].tag!=BB71_SEC_SYNTH || sections[3].length!=sizeof(bb71d_synth) ||
   sections[4].tag!=BB71_SEC_MIXER_FX || sections[4].length!=sizeof(bb71d_mix) ||
   sections[5].tag!=BB71_SEC_GLOBAL || sections[5].length!=2u ||
-  sections[6].tag!=BB71_SEC_BASS || sections[6].length!=sizeof(bb71d_bass)){
+  sections[6].tag!=BB71_SEC_BASS || sections[6].length!=sizeof(bb71d_bass) ||
+  (info.section_count==8u && (sections[7].tag!=8u || !bb721_valid_arp(sections[7].bytes,sections[7].length)))){
   bb71_status=4u;bb430_mark_page();return;
  }
  bpm=(uint16_t)sections[5].bytes[0] | ((uint16_t)sections[5].bytes[1]<<8);
@@ -192,6 +204,8 @@ static void bb71_restore_snapshot(uint32_t notes){bb71_section sections[7];bb71_
  bb71d_unpack_seq(sections[0].bytes);bb71d_unpack_drum(sections[1].bytes);
  bb71d_unpack_sample(sp);bb71d_unpack_synth(sy);bb71d_unpack_mix(sections[4].bytes);
  bb71d_unpack_bass(sections[6].bytes);bb430_bpm=bpm;
+ if(info.section_count==8u)bb721_load_arp(sections[7].bytes,sections[7].length);
+ else bb721_clear_arp(); /* Legacy 7-section projects MUST NOT inherit stale arp RAM. */
  bb430_seq_step=0u;bb430_seq_record=0u;bb440_undo_valid=0u;bb66_undo_good=0u;
  bb71_status=2u;bb430_mark_page();
 }

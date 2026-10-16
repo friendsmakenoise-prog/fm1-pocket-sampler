@@ -61,6 +61,18 @@ static void bb410_save_working(uint32_t t){(void)t;}
 static void bb410_load_working(uint32_t t){(void)t;}
 static void bb40_preview_stop(void){}
 #include "bb71_stage_d.c"
+#define BB49_PRINT_MAX 256u
+#define BB49_NOTES 27u
+#define BB687_CAP 256u
+typedef struct {uint16_t tick;uint8_t key,gate;} bb49_print_event_t;
+typedef struct {uint16_t tick;uint8_t key,gate;} bb687_event_t;
+static bb49_print_event_t bb49_print[256];
+static bb687_event_t bb687_ev[256];
+static uint8_t bb62_print_midi[256];
+static uint16_t bb49_print_count,bb687_count,bb49_print_undo_count,bb687_undo_count;
+static uint8_t bb49_print_undo_valid;
+static int8_t bb49_user_intervals[6]={0,3,7,10,0,0};
+#include "bb721_arp_bridge.c"
 static int test(void){uint32_t i,p;
  bb430_bpm=107;bb65_length=16;bb65_level=72;bb52_bars=1;bb52_selected_pad=7;
  bb440_drum_selected_pad=7;bb46_factory_index=13;bb49_rate=2;

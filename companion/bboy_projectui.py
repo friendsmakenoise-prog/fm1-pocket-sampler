@@ -15,7 +15,7 @@ class ProjectSyncTab:
         self.frame=ttk.Frame(tabs,padding=20)
         self.in_var=tk.StringVar();self.out_var=tk.StringVar()
         self.selected=tk.StringVar(value='No desktop project selected')
-        self.status=tk.StringVar(value='USB Project Sync requires audited Beta 7.2 (FM-1_751); Stage G 750 cannot transfer songs.')
+        self.status=tk.StringVar(value='USB Project Sync: FM-1_751 legacy projects or FM-1_752 complete ARP projects; Stage G 750 cannot sync.')
         self.queue=queue.Queue();self.working=False
         self.current_path=None
         ttk.Label(self.frame,text='B-BOY / PROJECT SYNC',style='Title.TLabel').pack(anchor='w',pady=(0,8))
@@ -54,7 +54,7 @@ class ProjectSyncTab:
             pair=bboy_usb.likely_pair(ports)
             if self.in_var.get() not in ports.inputs:self.in_var.set(pair[0] if pair else '')
             if self.out_var.get() not in ports.outputs:self.out_var.set(pair[1] if pair else '')
-            self.status.set('Ports refreshed; project-transfer commands require FM-1_751.')
+            self.status.set('Ports refreshed; select FM-1_751 or FM-1_752.')
         except Exception as e:self.status.set(str(e))
 
     def _begin(self,action,worker):

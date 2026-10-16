@@ -46,7 +46,7 @@ static __attribute__((noinline,used)) uint32_t bb72_sync_service(void)
     const uint8_t *p;uint32_t n,i,sum=0u,offset;
     uint8_t cmd,status=0u,data[BB72_CHUNK];
     uint16_t nonce,index=0u;
-    bb71_section views[7];bb71_metadata meta;int rc;
+    bb71_section views[8];bb71_metadata meta;int rc;
     if(!ota_frame_get(&p,&n))return 0u;
     if(n<8u || p[0]!=0x7Du || p[1]!=0x42u || p[2]!=0x42u ||
        p[3]!=0x01u || p[4]<0x10u || p[4]>0x15u)return 0u;
@@ -73,13 +73,13 @@ static __attribute__((noinline,used)) uint32_t bb72_sync_service(void)
     if(cmd==0x10u){ /* Non-destructive information probe. */
         if(bb71_record_valid && bb71_record_size>=BB71_HEADER_BYTES &&
            bb71_record_size<=BB72_MAX_RECORD &&
-           bb71_decode(bb71_record,bb71_record_size,bb71_bank,views,7u,&meta)==BB71_OK)
+           bb71_decode(bb71_record,bb71_record_size,bb71_bank,views,8u,&meta)==BB71_OK)
             index=(uint16_t)bb71_record_size;
         else {status=1u;index=0u;}
         bb72_reply(cmd,nonce,status,index,bb71_bank);
     }else if(cmd==0x11u){ /* Download only a validated existing snapshot. */
         if(!bb71_record_valid || bb71_record_size>BB72_MAX_RECORD ||
-           bb71_decode(bb71_record,bb71_record_size,bb71_bank,views,7u,&meta)!=BB71_OK)
+           bb71_decode(bb71_record,bb71_record_size,bb71_bank,views,8u,&meta)!=BB71_OK)
             status=1u;
         else if((uint32_t)index*BB72_CHUNK>=bb71_record_size)status=6u;
         else{
@@ -110,9 +110,9 @@ static __attribute__((noinline,used)) uint32_t bb72_sync_service(void)
         if(!bb72_upload || nonce!=bb72_nonce ||
            (uint32_t)bb72_next_chunk*BB72_CHUNK<bb72_length)status=5u;
         else{
-            rc=bb71_decode(bb71_record,bb72_length,bb71_bank,views,7u,&meta);
+            rc=bb71_decode(bb71_record,bb72_length,bb71_bank,views,8u,&meta);
             if(rc==BB71_BANK_MISMATCH)status=4u;
-            else if(rc!=BB71_OK || meta.section_count!=7u)status=3u;
+            else if(rc!=BB71_OK || (meta.section_count!=7u && meta.section_count!=8u))status=3u;
             else{
                 bb71_record_size=bb72_length;bb71_record_valid=1u;
                 bb71_restore_snapshot(fm1_in.notes); /* all Stage D section guards */

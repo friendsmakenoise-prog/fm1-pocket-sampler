@@ -1,6 +1,6 @@
 """Beta 7.2 B-Boy project transfer over USB MIDI, exclusively RAM.
 
-No firmware upgrade, flash reads, NOR writes or erases. Only FM-1_751 is supported.
+No firmware upgrade, flash reads, NOR writes or erases. Supports tested FM-1_751 legacy and proposed FM-1_752 musical snapshots.
 The device requires stopped playback/recording, no held notes and exact bank.
 """
 from __future__ import annotations
@@ -14,7 +14,8 @@ from pathlib import Path
 PREFIX=bytes((0x7d,0x42,0x42,0x01))
 CHUNK=32
 LIMIT=7616
-ID='FM-1_751'
+ID='FM-1_752'
+SUPPORTED=('FM-1_751','FM-1_752')
 STATUS={0:'OK',1:'No saved RAM snapshot; stop playback, go HOME and tap REC',
         2:'FM-1 busy; stop playback/recording and release all keys',
         3:'Invalid project or incomplete transfer',4:'Prepared sample bank does not match FM-1',
@@ -43,8 +44,32 @@ def parse_bbp1(data:bytes, expected_bank:bytes|None=None):
             raise ValueError('Duplicate/empty/truncated BBP1 section')
         tags.append(tag);i+=n
     if i!=len(data):raise ValueError('BBP1 trailing bytes')
-    if tags!=[1,2,3,4,5,6,7]:
-        raise ValueError('Only pinned 7-section Stage D musical-state projects are supported')
+    if tags not in ([1,2,3,4,5,6,7],[1,2,3,4,5,6,7,8]):
+        raise ValueError('Expected pinned 7-section legacy or 8-section 7.2.1 project')
+    if len(tags)==8:
+        # Validate the extra musical-state section even for offline Open.
+        at=56
+        for tag in tags:
+            t,n=struct.unpack_from('<HH',data,at);at+=4
+            if t==8:
+                payload=data[at:at+n]
+                if len(payload)<12 or payload[0]!=1:
+                    raise ValueError('Invalid ARP section version/size')
+                f,b=struct.unpack_from('<HH',payload,1)
+                if f>256 or b>256 or len(payload)!=12+5*f+4*b or payload[5]>6:
+                    raise ValueError('Invalid ARP event counts/size')
+                if any((x if x<128 else x-256) not in range(-26,27) for x in payload[6:12]):
+                    raise ValueError('Invalid chord intervals')
+                cursor=12
+                for _ in range(f):
+                    if payload[cursor+2]>26 or not payload[cursor+3] or payload[cursor+4]>127:
+                        raise ValueError('Invalid FM printed ARP')
+                    cursor+=5
+                for _ in range(b):
+                    if payload[cursor+2]>26 or not payload[cursor+3]:
+                        raise ValueError('Invalid bass printed ARP')
+                    cursor+=4
+            at+=n
     return {'generation':gen,'bank_sha256':stored.hex(),'length':len(data),
             'sections':tags,'sha256':hashlib.sha256(data).hexdigest()}
 
@@ -112,8 +137,8 @@ def _open(input_name,output_name):
         raise ValueError('Select exact available USB-MIDI ports, not substrings')
     # Firmware must be explicitly identified before engaging project transfer.
     identity=bboy_usb.probe_identity(input_name,output_name)
-    if identity!=ID:raise RuntimeError(f'STOP: needs audited {ID}; unit says {identity}')
-    return m
+    if identity not in SUPPORTED:raise RuntimeError(f'STOP: needs FM-1_751 or audited FM-1_752; unit says {identity}')
+    return m,identity
 
 
 def _read(rx,tx,progress=lambda a,b:None):
@@ -156,13 +181,15 @@ def _upload(rx,tx,record:bytes,bank:bytes,progress=lambda a,b:None):
 
 
 def get_from_device(input_name,output_name,progress=lambda a,b:None)->tuple[bytes,bytes]:
-    m=_open(input_name,output_name)
+    m,fw=_open(input_name,output_name)
     with m.open_input(input_name) as rx,m.open_output(output_name) as tx:
         tuple(rx.iter_pending());return _read(rx,tx,progress)
 
 
 def send_to_device(input_name,output_name,record:bytes,progress=lambda a,b:None):
     info=parse_bbp1(record)
-    m=_open(input_name,output_name)
+    m,fw=_open(input_name,output_name)
+    if len(info['sections'])==8 and fw!='FM-1_752':
+        raise ValueError('8-section musical projects require firmware FM-1_752; current firmware only supports legacy 7-section projects')
     with m.open_input(input_name) as rx,m.open_output(output_name) as tx:
         tuple(rx.iter_pending());_upload(rx,tx,record,bytes.fromhex(info['bank_sha256']),progress)
