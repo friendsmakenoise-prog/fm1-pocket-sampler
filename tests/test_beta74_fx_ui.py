@@ -129,6 +129,13 @@ int main(void){
         self.assertIn('{21u,23u,24u,26u}',keys)
         self.assertIn('{0u,2u,4u,6u,7u}',keys)
         self.assertIn('bb74_repeat_div=held',keys)
+    def test_08_launcher_forwards_required_firmware_references(self):
+        launcher = (ROOT/'scripts/build-beta74-fx-ui-macos.sh').read_text()
+        invocation = 'python3 hardware/ac791n/tools/build_beta74_fx_ui.py --stock "$STOCK" --reference998 "$REF998" --reference999 "$REF999"'
+        self.assertEqual(launcher.count(invocation), 1)
+        syntax = subprocess.run(['bash','-n',str(ROOT/'scripts/build-beta74-fx-ui-macos.sh')], capture_output=True,text=True)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
     def test_07_overlay_and_project_format_unmodified(self):
         for include in ('#include "bb71_stage_d.c"',
                         '#include "bb72_project_sync.c"',

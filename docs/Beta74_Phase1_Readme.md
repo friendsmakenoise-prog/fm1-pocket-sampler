@@ -19,11 +19,15 @@
 - No change to the **Companion v0.14.5** application. Desktop synth is the **UI reference**, not the Companion.
 - Proposed controls are **volatile** and do not persist to Project Sync yet. Never claim FX project recall until both firmware and Companion support versioned optional FX fields.
 
+## Build launcher correction
+
+The original 7.4 wrapper inadvertently invoked `build_beta74_fx_ui.py` without passing the three required arguments. This correction **only** forwards the existing, validated `STOCK`, `REF998`, and `REF999` absolute paths; the pinned FM-1_754 source, DSP, firmware patch and tests are unchanged.
+
 ## Four commands from Mac Downloads
 
 ```bash
 cd ~/Documents/GitHub/fm1-pocket-sampler
-unzip -o ~/Downloads/FM1_BBoy_Beta74_FxUi_Source_Patch.zip
+unzip -o ~/Downloads/FM1_BBoy_Beta74_FxUi_Source_Patch_FIXED.zip
 python3 -m unittest discover -s tests -p 'test_beta74*.py' -v
 bash ./scripts/build-beta74-fx-ui-macos.sh
 ```

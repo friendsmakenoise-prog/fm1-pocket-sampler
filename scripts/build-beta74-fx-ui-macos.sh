@@ -9,4 +9,4 @@ for p in "$STOCK" "$REF998" "$REF999"; do
   [[ -f "$p" ]] || { echo "STOP: required stock/reference firmware missing: $p" >&2; exit 1; }
 done
 export JIELI_TOOLCHAIN="${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}"
-python3 hardware/ac791n/tools/build_beta74_fx_ui.py
+python3 hardware/ac791n/tools/build_beta74_fx_ui.py --stock "$STOCK" --reference998 "$REF998" --reference999 "$REF999"
