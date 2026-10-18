@@ -1,0 +1,79 @@
+--- FM-1_765
++++ FM-1_766
+@@ -16828,6 +16828,9 @@
+ 
+ static void bb903_text(uint16_t *px, uint32_t sy, int32_t x, int32_t y, const char *txt, uint16_t c, uint32_t scale)
+ {{
++    /* Entire glyph row is off-strip: avoid rasterising invisible characters.
++     * LCD strip clipping remains unchanged and pixel-identical. */
++    if(y + (int32_t)(7u*scale) <= (int32_t)sy || y >= (int32_t)(sy+BB903_STRIP_H))return;
+     while (*txt) {{
+         uint32_t r,col;
+         for (r=0u;r<7u;r++) {{
+@@ -17737,8 +17740,11 @@
+         bb903_text(px,sy,185,29,"E",BB_CYAN,1);
+         bb903_text(px,sy,195,29,bb682_es,BB_CYAN,1);
+     }
+-    for(r=0u;r<4u;r++)for(c=0u;c<16u;c++){
+-            uint32_t x=8u+c*14u,y=44u+r*31u,local=r*16u+c;
++    for(r=0u;r<4u;r++){
++        uint32_t y=44u+r*31u;
++        if(y+20u<=sy || y>=sy+BB903_STRIP_H)continue;
++        for(c=0u;c<16u;c++){
++            uint32_t x=8u+c*14u,local=r*16u+c;
+             uint32_t step=start+local,hit=(cells[local>>5]>>(local&31u))&1u;
+             if(step>=len){bb903_rect(px,sy,x,y,11,16,BB430_DARK);continue;}
+             if(bb430_seq_running && step==play)bb903_rect(px,sy,x,y,11,16,BB_YELLOW);
+@@ -17746,6 +17752,7 @@
+             else{bb903_rect(px,sy,x,y,11,1,BB_DIM);bb903_rect(px,sy,x,y+15u,11,1,BB_DIM);}
+             if(step==edit){bb903_rect(px,sy,x,y,11,1,BB_CYAN);bb903_rect(px,sy,x,y+15u,11,1,BB_CYAN);}
+             if((c&3u)==0u)bb903_rect(px,sy,x,y+17u,11,2,BB40_ORANGE);
++        }
+         }
+     }
+     if(bb440_tools_open){
+@@ -20746,8 +20753,11 @@
+     bb903_text(px,sy,194,29,"E",BB_CYAN,1);
+     bb67_number2(curstep,(uint32_t)bb65_edit_step+1u);
+     bb903_text(px,sy,205,29,curstep,BB_CYAN,1);
+-    for(r=0u;r<4u;r++)for(c=0u;c<16u;c++){
+-        s=r*16u+c;x=8u+c*14u;y=44u+r*31u;
++    for(r=0u;r<4u;r++){
++        y=44u+r*31u;
++        if(y+20u<=sy || y>=sy+BB903_STRIP_H)continue;
++        for(c=0u;c<16u;c++){
++        s=r*16u+c;x=8u+c*14u;
+         if(s>=(uint32_t)bb65_length){bb903_rect(px,sy,x,y,11,16,BB430_DARK);continue;}
+         if(playing && s==play)bb903_rect(px,sy,x,y,11,16,BB_YELLOW);
+         else if(bb65_pattern[s]<27u)bb903_rect(px,sy,x,y,11,16,BB_GREEN);
+@@ -20759,6 +20769,7 @@
+         if((c&3u)==0u)bb903_rect(px,sy,x,y+17u,11,2,BB40_ORANGE);
+         /* Taller marker at the start of an actual 384-tick bar. */
+         if((bb66_step_tick(s)%384u)==0u)bb903_rect(px,sy,x,y+17u,11,3,BB40_ORANGE);
++        }
+     }
+     if(bb66_tools_open){
+         bb903_text(px,sy,8,174,"SEQ TOOLS",BB40_ORANGE,1);
+@@ -21184,8 +21195,12 @@
+             bb73_fm_cells[cell]=1u;
+         }
+     }
+-    for (r=0u;r<4u;r++) for (c=0u;c<16u;c++) {
+-        s=r*16u+c; x=8u+c*14u; y=44u+r*31u;
++    for (r=0u;r<4u;r++) {
++        /* Redraw only cells intersecting this 24-pixel LCD strip. */
++        y=44u+r*31u;
++        if(y+20u<=sy || y>=sy+BB903_STRIP_H)continue;
++        for (c=0u;c<16u;c++) {
++        s=r*16u+c; x=8u+c*14u;
+         if (s>=(uint32_t)bb440_seq_length[t]) { bb903_rect(px,sy,x,y,11,16,BB430_DARK); continue; }
+         if (s==(uint32_t)bb430_seq_step && bb430_seq_running) bb903_rect(px,sy,x,y,11,16,BB_YELLOW);
+         else if (bb440_event_active(t,s)) bb903_rect(px,sy,x,y,11,16,BB_GREEN);
+@@ -21194,6 +21209,7 @@
+             bb903_rect(px,sy,x+3u,y+6u,5u,5u,BB40_ORANGE);
+         if (s==edit) { bb903_rect(px,sy,x,y,11,1,BB_CYAN); bb903_rect(px,sy,x,y+15u,11,1,BB_CYAN); }
+         if ((c&3u)==0u) bb903_rect(px,sy,x,y+17u,11,2,BB40_ORANGE);
++        }
+     }
+ 
+     if (bb440_tools_open) {
