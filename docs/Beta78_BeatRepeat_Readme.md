@@ -1,5 +1,25 @@
 # FM-1 B-Boy Edition — Beta 7.8 / FM-1_763
 
+## Linker fix (2026-10-18) — `__divdi3`
+
+The revised Beta 7.8 compiled correctly but failed at the pi32v2 linker:
+`undefined reference to __divdi3` from `bb_fm_render`. The audio capture
+average used **division of a 64-bit running sum by a variable 8-bit rate**.
+The JieLi SDK does not supply the 64-bit signed division helper.
+
+This second corrected patch keeps the existing 64-bit accumulator and
+sample/beat timing intact but **scales the accumulator down by 8 bits
+before dividing it as a 32-bit value**. The mix input is a signed 32-bit
+sample and the maximum accumulation period is 255 frames, so the shifted
+sum is guaranteed to fit signed 32-bit. At most one 16-bit PCM output unit
+of rounding differs from the original arithmetic. The 64-bit variable
+division is eliminated; no additional audio memory is needed.
+
+The new regression tests include a clang LLVM-IR scan for signed/unsigned
+64-bit division, plus numerical limits and signed rounding equivalence.
+**This does not replace the full JieLi link**: build on your Mac and return
+the review bundle for independent audit before flashing.
+
 ## Compile fix (2026-10-18)
 
 The first Beta 7.8 patch referenced `bb430_page` and `BB430_PAGE_MIXER`

@@ -104,7 +104,12 @@ static int64_t bb78_output_mix(int64_t dry)
         bb78_acc+=dry;
         if(++bb78_phase>=bb78_decim){
             bb78_phase=0u;
-            raw=(int32_t)((bb78_acc/(int64_t)bb78_decim)>>8u);
+            /* Audio arrives as a signed 32-bit mix. Even with the full
+             * 255-frame decimation, (acc >> 8) fits signed 32 bits:
+             * 255 * INT32_MAX / 256 < INT32_MAX. Divide AFTER the shift
+             * to avoid pi32v2's unavailable 64-bit __divdi3 helper.
+             * Difference from the 64-bit formula is at most 1 PCM LSB. */
+            raw=((int32_t)(bb78_acc>>8u))/(int32_t)bb78_decim;
             bb78_acc=0;
             if(raw>32635)raw=32635;
             if(raw<(-32635))raw=(-32635);

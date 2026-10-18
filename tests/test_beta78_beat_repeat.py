@@ -1,6 +1,6 @@
 """FM-1 Beta 7.8: source-pinned audio repeat and audio-kernel regression tests."""
 from __future__ import annotations
-import importlib.util,re,subprocess,tempfile,unittest
+import importlib.util,re,subprocess,tempfile,unittest,shutil,random
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 CTL=ROOT/'hardware/ac791n/tools/beta78_beat_repeat_controls.py'
@@ -166,6 +166,56 @@ int main(void){
             'return 0;}\n'
         )
         native(program)
+
+    def test_09d_no_unsupported_64bit_divide_in_repeat_audio(self):
+        # The Pi32v2 compiler emitted __divdi3 during bb_fm_render linking.
+        # Compile the genuine C fragment to LLVM IR to catch variable 64-bit
+        # signed division. A host-native executable alone cannot catch this.
+        src=dsp_source(self.source)
+        repeat_block=src[src.index('static int64_t bb78_output_mix(int64_t dry)'):]
+        self.assertNotIn('bb78_acc/(int64_t)bb78_decim',repeat_block)
+        self.assertIn('((int32_t)(bb78_acc>>8u))/(int32_t)bb78_decim',repeat_block)
+        self.assertIn('bb78_decim',repeat_block)
+        clang=shutil.which('clang')
+        if clang is None:
+            self.skipTest('clang is not available for 64-bit IR division check')
+        with tempfile.TemporaryDirectory() as tmp:
+            f=Path(tmp)/'repeat_div.c'
+            f.write_text('#include <stdint.h>\n'+
+                         'static uint8_t bb74_repeat_div,bb74_delay[6],'
+                         'bb74_delay_mode=2u,bb74_feedback=32u;\n'+
+                         src+'\n'+
+                         'int64_t repeat_entry(int64_t v) { bb430_page=BB430_PAGE_MIXER; '
+                         'bb430_bpm=120u; return bb78_output_mix(v); }\n')
+            ir=subprocess.run([clang,'-std=c11','-O2','-S','-emit-llvm',
+                               str(f),'-o','-'],capture_output=True,text=True)
+            self.assertEqual(ir.returncode,0,ir.stderr)
+            self.assertNotRegex(ir.stdout,r'\bsdiv i64\b')
+            self.assertNotRegex(ir.stdout,r'\budiv i64\b')
+
+    def test_09e_decimation_no_overflow_and_pcm_equivalence(self):
+        # Worst-case accumulator width and signed rounding difference from
+        # the previous (64-bit) formula. C's signed / truncates toward zero.
+        def cdiv(n,d):
+            return n//d if n>=0 else -((-n)//d)
+        def shift(n):return n>>8
+        for decim in (8,9,12,16,31,64,127,128,255):
+            for sample in (-(2**31), -(2**31)+1, -8388608, -1, 0, 1,
+                           8388607, 2**31-1):
+                acc=sample*decim
+                shifted=shift(acc)
+                self.assertGreaterEqual(shifted,-2**31)
+                self.assertLessEqual(shifted,2**31-1)
+                old=shift(cdiv(acc,decim))
+                new=cdiv(shifted,decim)
+                self.assertLessEqual(abs(old-new),1,(decim,sample,old,new))
+        rng=random.Random(763)
+        for decim in (8,16,40,100,255):
+            for _ in range(40):
+                acc=sum(rng.randint(-(2**31),2**31-1) for _ in range(decim))
+                shifted=acc>>8
+                self.assertLessEqual(abs(shifted),2**31)
+                self.assertLessEqual(abs((cdiv(acc,decim)>>8)-cdiv(shifted,decim)),1)
 
     def test_10_navigation_hold_guard_native(self):
         src=self.source
