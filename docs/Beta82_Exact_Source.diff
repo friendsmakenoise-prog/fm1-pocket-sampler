@@ -1,0 +1,141 @@
+--- FM-1_767
++++ FM-1_768
+@@ -21438,6 +21438,31 @@
+  * Sites are fixed; no host-selected address, no private/OTA/USR sector reads.
+  * A small sample CANNOT establish that any sector is vacant/writable.
+  */
++/* Beta 8.2: shared, read-only diagnostics. All three legacy USB commands are
++ * preserved. These helpers do not alter addresses, permission checks or wires. */
++static __attribute__((noinline)) uint8_t bb82_diag_read(uint32_t off,uint8_t *buf,uint32_t count)
++{
++    uint32_t irq;
++    int fail;
++    if(!flash_ok)return 1u;
++    if(bb430_seq_running || bb40_preview.active || fm1_in.notes ||
++       !bb40_audio_idle())return 2u;
++    irq=irq_save();
++    fail=ota_fread(off,buf,count);
++    irq_restore(irq);
++    return fail?3u:0u;
++}
++static __attribute__((noinline)) uint32_t bb82_diag_hash(const uint8_t *buf,
++   uint32_t count,uint32_t *ff,uint32_t *zero)
++{
++    uint32_t i,fnv=2166136261u;
++    for(i=0u;i<count;i++){
++        if(buf[i]==0xFFu)(*ff)++;
++        if(buf[i]==0u)(*zero)++;
++        fnv=(fnv^(uint32_t)buf[i])*16777619u;
++    }
++    return fnv;
++}
+ static const char BB697_MARKER[] __attribute__((used))="BBOY VM FINGERPRINT READONLY 992";
+ #define BB697_REQUEST_LEN 8u
+ #define BB697_RESPONSE_LEN 20u
+@@ -21445,9 +21470,9 @@
+ static __attribute__((noinline,used)) uint32_t bb697_probe_service(void)
+ {
+     const uint8_t *p;
+-    uint32_t n,i,off,sum,irq,fnv=2166136261u;
++    uint32_t n,i,off,sum,fnv=0u,ff=0u,zeros=0u;
+     uint8_t buf[BB697_READ_LEN],wire[BB697_RESPONSE_LEN];
+-    uint8_t site,nonceL,nonceH,status=0u,ff=0u,zeros=0u;
++    uint8_t site,nonceL,nonceH,status=0u;
+     if(!ota_frame_get(&p,&n))return 0u;
+     /* All nonmatching packets still reach original OTA/identity service. */
+     if(n!=BB697_REQUEST_LEN || p[0]!=0x7Du || p[1]!=0x42u ||
+@@ -21458,24 +21483,8 @@
+     off=site==0u?0x000A0000u:(site==1u?0x000B4000u:0x000C8000u);
+     ota_frame_done();
+     /* Refuse to touch physical flash if identity unknown or performance active. */
+-    if(!flash_ok)status=1u;
+-    else if(bb430_seq_running || bb40_preview.active || fm1_in.notes ||
+-            !bb40_audio_idle())status=2u;
+-    else {
+-        /* fl_read_ram requires IRQs disabled whenever the SFC/XIP is offline.
+-         * The 32-byte buffer is on the stack (RAM) and IRQs are restored
+-         * only AFTER the SFC hardware has returned to its previous mode. */
+-        irq=irq_save();
+-        if(ota_fread(off,buf,BB697_READ_LEN)!=0)status=3u;
+-        irq_restore(irq);
+-    }
+-    if(status==0u){
+-        for(i=0u;i<BB697_READ_LEN;i++){
+-            if(buf[i]==0xFFu)ff++;
+-            if(buf[i]==0u)zeros++;
+-            fnv=(fnv^(uint32_t)buf[i])*16777619u;
+-        }
+-    }else fnv=0u;
++    status=bb82_diag_read(off,buf,BB697_READ_LEN);
++    if(status==0u)fnv=bb82_diag_hash(buf,BB697_READ_LEN,&ff,&zeros);
+     wire[0]=0xF0u;wire[1]=0x7Du;wire[2]=0x42u;wire[3]=0x42u;
+     wire[4]=0x01u;wire[5]=0x42u;
+     /* Response contains only 7-bit MIDI data bytes, no sampled raw flash. */
+@@ -21508,7 +21517,7 @@
+ static __attribute__((noinline,used)) uint32_t bb698_scan_service(void)
+ {
+     const uint8_t *p;
+-    uint32_t n, page, off, i, sum, irq, fnv=2166136261u;
++    uint32_t n, page, off, i, sum, fnv=0u;
+     uint32_t ff=0u, zeros=0u;
+     uint8_t slot,nonceL,nonceH,status=0u;
+     uint8_t buf[BB698_READ_BYTES], wire[BB698_RESPONSE_LEN];
+@@ -21524,23 +21533,8 @@
+     off=(slot==0u?0x000A0000u:(slot==1u?0x000B4000u:0x000C8000u))
+         + page*BB698_READ_BYTES;
+     ota_frame_done();
+-    if(!flash_ok)status=1u;
+-    else if(bb430_seq_running || bb40_preview.active || fm1_in.notes ||
+-            !bb40_audio_idle())status=2u;
+-    else {
+-        /* Original SLOOP fl_read_ram() requires IRQs disabled during SFC/XIP
+-         * ownership. Buffer and stack are in RAM; cap to one 256-byte page. */
+-        irq=irq_save();
+-        if(ota_fread(off,buf,BB698_READ_BYTES)!=0)status=3u;
+-        irq_restore(irq);
+-    }
+-    if(status==0u){
+-        for(i=0u;i<BB698_READ_BYTES;i++){
+-            if(buf[i]==0xFFu)ff++;
+-            if(buf[i]==0u)zeros++;
+-            fnv=(fnv^(uint32_t)buf[i])*16777619u;
+-        }
+-    }else fnv=0u;
++    status=bb82_diag_read(off,buf,BB698_READ_BYTES);
++    if(status==0u)fnv=bb82_diag_hash(buf,BB698_READ_BYTES,&ff,&zeros);
+     wire[0]=0xF0u;wire[1]=0x7Du;wire[2]=0x42u;wire[3]=0x42u;
+     wire[4]=0x01u;wire[5]=0x43u;
+     wire[6]=nonceL;wire[7]=nonceH;wire[8]=slot;
+@@ -21570,7 +21564,7 @@
+ static __attribute__((noinline,used)) uint32_t bb699_control_service(void)
+ {
+     const uint8_t *p;
+-    uint32_t n,off,i,irq,fnv=2166136261u,sum,ff=0u,zero=0u;
++    uint32_t n,off,i,fnv=0u,sum,ff=0u,zero=0u;
+     uint8_t site,nonceL,nonceH,status=0u;
+     uint8_t buf[BB699_READ_BYTES],wire[BB699_RESPONSE_LEN];
+     if(!ota_frame_get(&p,&n))return 0u;
+@@ -21580,21 +21574,8 @@
+     site=p[7];nonceL=p[5];nonceH=p[6];
+     off=(site==0u?0x00004000u:0x00005000u);
+     ota_frame_done();
+-    if(!flash_ok)status=1u;
+-    else if(bb430_seq_running || bb40_preview.active || fm1_in.notes ||
+-            !bb40_audio_idle())status=2u;
+-    else {
+-        irq=irq_save();
+-        if(ota_fread(off,buf,BB699_READ_BYTES)!=0)status=3u;
+-        irq_restore(irq);
+-    }
+-    if(status==0u){
+-        for(i=0u;i<BB699_READ_BYTES;i++){
+-            if(buf[i]==0xFFu)ff++;
+-            if(buf[i]==0u)zero++;
+-            fnv=(fnv^(uint32_t)buf[i])*16777619u;
+-        }
+-    }else fnv=0u;
++    status=bb82_diag_read(off,buf,BB699_READ_BYTES);
++    if(status==0u)fnv=bb82_diag_hash(buf,BB699_READ_BYTES,&ff,&zero);
+     wire[0]=0xF0u;wire[1]=0x7Du;wire[2]=0x42u;wire[3]=0x42u;
+     wire[4]=0x01u;wire[5]=0x44u;
+     wire[6]=nonceL;wire[7]=nonceH;wire[8]=site;
