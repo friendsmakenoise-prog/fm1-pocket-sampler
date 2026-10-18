@@ -1,0 +1,63 @@
+--- FM-1_766
++++ FM-1_767
+@@ -16876,6 +16876,8 @@
+ static void bb903_render_wave(uint16_t *px, uint32_t sy)
+ {{
+     uint32_t a,b,x,i,p,centre=BB40_WAVE_TOP+BB40_WAVE_H/2u;
++    /* No waveform primitive intersects strips outside its vertical bounds. */
++    if(sy+BB903_STRIP_H<=BB40_WAVE_TOP || sy>=BB40_WAVE_TOP+BB40_WAVE_H)return;
+     bb40_view_range(&a,&b);
+     bb903_rect(px,sy,BB40_VIEW_X,BB40_WAVE_TOP,BB40_VIEW_W,BB40_WAVE_H,BB_BLACK);
+     bb903_rect(px,sy,BB40_VIEW_X,(int32_t)centre,BB40_VIEW_W,1,BB_DIM);
+@@ -20931,7 +20933,10 @@
+     bb903_rect(px,sy,0,0,240,5,BB430_GOLD);
+     bb903_text(px,sy,8,9,"DRUM BB-01 / 16",BB430_GOLD,2);
+     for(i=0u;i<16u;i++){
+-        p=(uint32_t)BB432_DRUM_KEY_TO_PAD[i];x=(i/8u)*119u+8u;y=48u+(i%8u)*18u;
++        /* Each label uses a 7-row font: skip labels outside this strip. */
++        y=48u+(i%8u)*18u;
++        if(y+7u<=sy || y>=sy+BB903_STRIP_H)continue;
++        p=(uint32_t)BB432_DRUM_KEY_TO_PAD[i];x=(i/8u)*119u+8u;
+         bb40_num3(number,i+1u);
+         bb903_text(px,sy,(int32_t)x,(int32_t)y,number,BB_DIM,1);
+         bb903_text(px,sy,(int32_t)(x+22u),(int32_t)y,sound[i],
+@@ -21084,22 +21089,29 @@
+     }else{
+         bb903_text(px,sy,8,33,"K1   K2   K3   K4   SEL  ALG",BB_DIM,1);
+         for(c=0u;c<6u;c++){
++            /* Entire fader column invisible in this strip: omit all six calculations. */
++            if(sy+BB903_STRIP_H<=51u || sy>=197u)continue;
+             x=13u+c*39u;
+             level=bb74_layer==BB74_LEVEL?(c==5u?bb65_level:(uint32_t)bb53_level[c]):
+                   bb74_layer==BB74_FILTER?(uint32_t)((int32_t)bb74_filter[c]+100):
+                   bb74_layer==BB74_COMP?bb74_comp[c]:
+                   bb74_layer==BB74_DUCK?bb74_duck[c]:
+                   bb74_layer==BB74_DELAY?bb74_delay[c]:bb74_crush[c];
+-            bb903_text(px,sy,(int32_t)x,51,name[c],
+-                (c==5u?bb65_muted:bb53_mute[c])?BB_RED:BB_WHITE,1);
+-            bb903_rect(px,sy,(int32_t)x,74,7,108,BB430_DARK);
+-            fill=level*108u/(bb74_layer==BB74_FILTER?200u:100u);y=182u-fill;
+-            bb903_rect(px,sy,(int32_t)x,(int32_t)y,7,(int32_t)fill,
+-                (c==5u?bb65_muted:bb53_mute[c])?BB_DIM:
+-                (c==5u?BB_GREEN:(c==3u?BB40_ORANGE:BB_CYAN)));
+-            bb40_num3(value,bb74_layer==BB74_FILTER?
+-                (uint32_t)(bb74_filter[c]<0?-bb74_filter[c]:bb74_filter[c]):level);
+-            bb903_text(px,sy,(int32_t)(x-5u),190,value,BB_WHITE,1);
++            if(sy+BB903_STRIP_H>51u && sy<58u)
++                bb903_text(px,sy,(int32_t)x,51,name[c],
++                    (c==5u?bb65_muted:bb53_mute[c])?BB_RED:BB_WHITE,1);
++            if(sy+BB903_STRIP_H>74u && sy<182u){
++                bb903_rect(px,sy,(int32_t)x,74,7,108,BB430_DARK);
++                fill=level*108u/(bb74_layer==BB74_FILTER?200u:100u);y=182u-fill;
++                bb903_rect(px,sy,(int32_t)x,(int32_t)y,7,(int32_t)fill,
++                    (c==5u?bb65_muted:bb53_mute[c])?BB_DIM:
++                    (c==5u?BB_GREEN:(c==3u?BB40_ORANGE:BB_CYAN)));
++            }
++            if(sy+BB903_STRIP_H>190u && sy<197u){
++                bb40_num3(value,bb74_layer==BB74_FILTER?
++                    (uint32_t)(bb74_filter[c]<0?-bb74_filter[c]:bb74_filter[c]):level);
++                bb903_text(px,sy,(int32_t)(x-5u),190,value,BB_WHITE,1);
++            }
+         }
+     }
+     if(bb74_layer==BB74_DUCK){
