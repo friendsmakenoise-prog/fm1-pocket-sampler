@@ -104,9 +104,9 @@ class Beta79ADuck(unittest.TestCase):
           bb74_duck_attack=250u;bb74_duck_release=250u;bb74_duck[1]=100u;
           bb79_on_pad_trigger(7u);
           for(int j=0;j<64;j++)bb79_frame_start();
-          assert(bb79_env>0u && bb79_env<4000u);
+          assert(bb79_env>0u && bb79_env<16u);
           for(int j=0;j<64*500;j++)bb79_frame_start();
-          assert(bb79_env<32768u);
+          assert(bb79_env<255u);
           for(int j=0;j<64*6000;j++)bb79_frame_start();
           assert(bb79_env==0u);
           return 0;

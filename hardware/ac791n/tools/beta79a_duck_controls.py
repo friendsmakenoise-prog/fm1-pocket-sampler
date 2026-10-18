@@ -1,50 +1,16 @@
-"""Beta 7.9A: exact pinned FM-1_763 -> FM-1_764 duck-only first DSP stage.
-
-Low-RAM seven-bus VCA-style compressor (6 pre-delay sends plus master),
-low-end-aware master+drum detectors, and single selected-drum duck event. Block-rate detector/gain changes, no division
-in the per-sample gain path, no additional delay/scratch audio ring.
-"""
+"""Beta 7.9A guarded profiles; source pinned to audited FM-1_763."""
 from __future__ import annotations
-import hashlib
-
+import hashlib,os
 PARENT_SHA='e29b516dfe39d64d1b78eb4a2e7c3279978d8f3e9d30c0a6d6d2029e26d346aa'
 MARKER='BB79 PAD DUCK DSP STAGE A 764'
-DSP=r'''/* Beta79A compact six-bus trigger duck. No compressor DSP in stage A.
- * Envelope is a block-rate VCA control; attack/release exponential.
- */
-static const char BB79_MARKER[] __attribute__((used))="BB79 PAD DUCK DSP STAGE A 764";
-static uint8_t bb79_phase,bb79_attacking;
-static volatile uint8_t bb79_trigger;
-static uint16_t bb79_env;
-static void bb79_frame_start(void)
-{
-    if(++bb79_phase!=64u)return;
-    bb79_phase=0u;
-    if(bb79_trigger){
-        bb79_trigger=0u;
-        bb79_attacking=1u;
-        if(!bb74_duck_attack){bb79_env=32767u;bb79_attacking=0u;}
-    }
-    if(bb79_attacking){
-        uint32_t shift=1u+(((uint32_t)bb74_duck_attack+16u)>>5);
-        uint32_t step=((32767u-bb79_env)>>(shift>6u?6u:shift))+1u;
-        uint32_t next=bb79_env+step;
-        bb79_env=(uint16_t)(next>32767u?32767u:next);
-        if(bb79_env>=32000u)bb79_attacking=0u;
-    }else if(bb79_env){
-        uint32_t shift=3u+(((uint32_t)bb74_duck_release+32u)>>6);
-        uint32_t step=(bb79_env>>(shift>6u?6u:shift))+1u;
-        bb79_env=(uint16_t)(step>=bb79_env?0u:bb79_env-step);
-    }
+PROFILE=os.environ.get('BB79_DUCK_PROFILE','mini')
+PROFILES={
+    'mini': '/* Beta 7.9A: six-bus pad-triggered ducking. Control updates each 64 samples.\n * Existing pad mapping / attack / release / per-bus amounts are retained.\n */\nstatic const char BB79_MARKER[] __attribute__((used))="BB79 PAD DUCK DSP STAGE A 764";\nstatic uint8_t bb79_phase,bb79_attacking,bb79_env;\nstatic volatile uint8_t bb79_trigger;\nstatic void bb79_frame_start(void)\n{\n    uint8_t step;\n    if(++bb79_phase!=64u)return;\n    bb79_phase=0u;\n    if(bb79_trigger){\n        bb79_trigger=0u;\n        bb79_attacking=1u;\n        if(!bb74_duck_attack){bb79_env=255u;bb79_attacking=0u;}\n    }\n    if(bb79_attacking){\n        step=(uint8_t)(2u+((250u-bb74_duck_attack)>>3));\n        if(bb79_env>=255u-step){bb79_env=255u;bb79_attacking=0u;}\n        else bb79_env=(uint8_t)(bb79_env+step);\n    }else if(bb79_env){\n        step=(uint8_t)(2u+((250u-bb74_duck_release)>>5));\n        bb79_env=(uint8_t)(bb79_env<=step?0u:(uint32_t)bb79_env-step);\n    }\n }\nstatic int64_t bb79_channel_bus(uint32_t ch,int64_t input)\n{\n    uint32_t cut;\n    if(ch>=6u || !bb79_env || !bb74_duck[ch])return input;\n    cut=(((uint32_t)bb74_duck[ch]*bb79_env)*9u)>>10;\n    return (input*(int64_t)(256u-cut))>>8;\n}\n',
+    'cached': '/* Beta 7.9A: six-bus pad-triggered ducking. Control updates each 64 samples.\n * Existing pad mapping / attack / release / per-bus amounts are retained.\n */\nstatic const char BB79_MARKER[] __attribute__((used))="BB79 PAD DUCK DSP STAGE A 764";\nstatic uint8_t bb79_phase,bb79_attacking,bb79_env;\nstatic volatile uint8_t bb79_trigger;\nstatic uint8_t bb79_cut[6];\nstatic void bb79_frame_start(void)\n{\n    uint8_t step;\n    if(++bb79_phase!=64u)return;\n    bb79_phase=0u;\n    if(bb79_trigger){\n        bb79_trigger=0u;\n        bb79_attacking=1u;\n        if(!bb74_duck_attack){bb79_env=255u;bb79_attacking=0u;}\n    }\n    if(bb79_attacking){\n        step=(uint8_t)(2u+((250u-bb74_duck_attack)>>3));\n        if(bb79_env>=255u-step){bb79_env=255u;bb79_attacking=0u;}\n        else bb79_env=(uint8_t)(bb79_env+step);\n    }else if(bb79_env){\n        step=(uint8_t)(2u+((250u-bb74_duck_release)>>5));\n        bb79_env=(uint8_t)(bb79_env<=step?0u:(uint32_t)bb79_env-step);\n    }\n    for(uint32_t ch=0;ch<6u;ch++)\n        bb79_cut[ch]=(uint8_t)((((uint32_t)bb74_duck[ch]*bb79_env)*9u)>>10);\n}\nstatic int64_t bb79_channel_bus(uint32_t ch,int64_t input)\n{\n    if(ch>=6u || !bb79_cut[ch])return input;\n    return (input*(int64_t)(256u-bb79_cut[ch]))>>8;\n}\n',
+    'punch': '/* Beta 7.9A: six-bus pad-triggered ducking. Control updates each 64 samples.\n * Existing pad mapping / attack / release / per-bus amounts are retained.\n */\nstatic const char BB79_MARKER[] __attribute__((used))="BB79 PAD DUCK DSP STAGE A 764";\nstatic uint8_t bb79_phase,bb79_attacking,bb79_env;\nstatic volatile uint8_t bb79_trigger;\nstatic uint8_t bb79_cut[6];\nstatic void bb79_frame_start(void)\n{\n    uint8_t step;\n    if(++bb79_phase!=64u)return;\n    bb79_phase=0u;\n    if(bb79_trigger){\n        bb79_trigger=0u;\n        bb79_attacking=1u;\n        if(!bb74_duck_attack){bb79_env=255u;bb79_attacking=0u;}\n    }\n    if(bb79_attacking){\n        step=(uint8_t)(2u+((250u-bb74_duck_attack)>>3));\n        if(bb79_env>=255u-step){bb79_env=255u;bb79_attacking=0u;}\n        else bb79_env=(uint8_t)(bb79_env+step);\n    }else if(bb79_env){\n        step=(uint8_t)(2u+((250u-bb74_duck_release)>>5));\n        bb79_env=(uint8_t)(bb79_env<=step?0u:(uint32_t)bb79_env-step);\n    }\n    for(uint32_t ch=0;ch<6u;ch++)\n        bb79_cut[ch]=(uint8_t)(((uint32_t)bb74_duck[ch]*bb79_env)>>7);\n}\nstatic int64_t bb79_channel_bus(uint32_t ch,int64_t input)\n{\n    if(ch>=6u || !bb79_cut[ch])return input;\n    return (input*(int64_t)(256u-bb79_cut[ch]))>>8;\n}\n',
 }
-static int64_t bb79_channel_bus(uint32_t ch,int64_t input)
-{
-    uint32_t gain;
-    if(ch>=6u || !bb74_duck[ch] || !bb79_env)return input;
-    gain=32767u-((((uint32_t)bb74_duck[ch]*295u)*bb79_env)>>15);
-    return (input*(int64_t)gain)>>15;
-}
-'''
+if PROFILE not in PROFILES:raise ValueError('STOP: unknown BB79_DUCK_PROFILE')
+DSP=PROFILES[PROFILE]
 
 CHANGES=(
     ('static __attribute__((noinline,used)) void bb_sample_trigger(uint32_t pad)\n{',

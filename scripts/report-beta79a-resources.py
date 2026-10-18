@@ -38,6 +38,7 @@ def format_report(data,exc):
     lines=['FM-1 B-BOY BETA79A DUCK STAGE / FM-1_764 RESOURCE DIAGNOSTIC',
       'Read-only report. Existing firmware memory safety gates remain UNMODIFIED.',
       'Build status: '+str(exc),
+      'Trial profile: '+os.environ.get('BB79_DUCK_PROFILE','mini'),
       'Timestamp (UTC): '+datetime.datetime.now(datetime.timezone.utc).isoformat()]
     if data is None:
         lines.extend(['Guard variables not available in traceback.',

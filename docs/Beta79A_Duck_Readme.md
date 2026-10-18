@@ -1,29 +1,43 @@
-# FM-1 B-BOY — Beta 7.9A / FM-1_764 (review only)
+# Beta 7.9A / FM-1_764 — guarded compact ducking trials
 
-**This is a staged solution to the measured 720-byte APPLICATION reserve failure in the original 7.9 draft.** The original full compressor-plus-ducking FM-1_764 draft is NOT safe to install and is NOT included in this archive. No memory limits are modified.
+This release **does not contain a flashable firmware**. Use only to compile a
+source-pinned candidate from hardware-tested FM-1_763. The only supplied source
+modification is the pad-triggered six-bus DUCK DSP; COMP is still UI-only.
 
-The revised FM-1_764 implements **pad-triggered ducking first**, with six independent mixer DUCK amounts and the displayed P01..P16 drum source selection. Both sequenced and live drum pad events enter the same path. Duck attack and release use compact 64-frame **exponential approximations**, so their knob values affect the envelope but are not exact millisecond timings. Unselected pads do not duck. DUCK=0 is a bit-identical bypass. Feedback in the delay and the shared beat-repeat buffer are not changed.
+The previous Mac reports measured application free bytes: original duck-only
+16284, forced noinline 16248, 8-bit cached envelope 16176. The mandatory minimum
+is 16384. RAM and fast code were within budgets throughout.
 
-**DEFERRED:** All six channel COMP sliders and the MASTER COMP slider are still UI controls only; **no compressor DSP is applied** in this stage. The planned low-end-aware VCA compression is deliberately deferred so it can be evaluated on its own when there is enough application room. Do not infer that the UI COMP amount compresses audio in this version.
+This experimental package tests three deliberately different compact DSP
+profiles with the **actual JieLi linker**, stopping at the first one passing the
+original unmodified app/RAM/fast-code gates. Each variant is strictly
+reversible to the pinned FM-1_763 source. None adds an audio buffer or flash writes.
 
-Source is strictly pinned to FM-1_763 SHA-256 `e29b516dfe39d64d1b78eb4a2e7c3279978d8f3e9d30c0a6d6d2029e26d346aa`, and the generated FM-1_764 source is fully reversible to that exact parent. Parent firmware protection and compiler memory gates are intact. Do not flash before an independent compiled firmware audit, including boot, OTA, JLFS, A/B/C banks and RAM/app-space metrics. Retain working FM-1_763.
+1. `cached`: 8-bit musical envelope; calculates six gains every 64 frames
+   so per-sample CPU cost is lower; may use more code and 6 bytes extra RAM.
+2. `mini`: same musical envelope but computes per-channel attenuation on each
+   audio sample, smaller state but more CPU load.
+3. `punch`: cached envelope with simpler attenuation curve, up to ~14 dB rather
+   than ~18 dB peak duck, if the more expensive formula cannot fit.
 
-## Diagnostic reference
+All retain 16 displayed pad source choices, six DUCK amounts, global adjustable
+attack/release, exact DUCK-off bypass and existing filters/delay/beat-repeat.
+No compressor DSP yet, no makeup gain. A passing resource gate isn't a complete
+runtime CPU, memory stack or audio quality validation.
 
-User's original Beta79 resource report:
-- 15,664 app bytes free versus a mandatory 16,384 minimum (720 bytes short).
-- 96,160 of 98,304 static RAM bytes used, PASS.
-- 2,784 of 24,576 fast RAM bytes used, PASS.
-
-The source patch is **smaller by design**, but there is NO CLAIM that the new firmware fits until Mac compiles it. On a failed resource gate, `hardware/ac791n/build/Beta79A_Duck_Resource_Diagnostic.txt` is generated automatically. Please upload it. If compilation succeeds, upload `hardware/ac791n/build/Beta79A_Duck_Review_Bundle.zip` instead.
-
-## Mac four commands
+## Mac commands
 
 ```bash
 cd ~/Documents/GitHub/fm1-pocket-sampler
-unzip -o ~/Downloads/FM1_BBoy_Beta79A_Duck_First_Source_Patch.zip
+unzip -o ~/Downloads/FM1_BBoy_Beta79A_Duck_Guarded_Profiles_Source_Patch.zip
 python3 -m unittest discover -s tests -p 'test_beta79a*.py' -v
 bash ./scripts/build-beta79a-duck-macos.sh
 ```
 
-Companion v0.14.14 only recognises firmware through FM-1_763. Do not flash FM-1_764 until Companion compatibility is updated after the independent binary audit.
+**If a profile links within the existing reserve**, upload:
+`hardware/ac791n/build/Beta79A_Duck_Review_Bundle.zip` and
+`hardware/ac791n/build/Beta79A_Duck_Profiles_Resource_Summary.txt`.
+**If all profiles fail the guard**, upload only:
+`hardware/ac791n/build/Beta79A_Duck_Profiles_Resource_Summary.txt`.
+**If a different error occurs**, upload summary and specific profile log.
+Keep FM-1_763 installed until compiled FWSC audit and later hardware test.
