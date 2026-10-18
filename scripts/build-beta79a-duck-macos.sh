@@ -7,8 +7,8 @@ BUILD="$ROOT/hardware/ac791n/build"
 mkdir -p "$BUILD"
 SUMMARY="$BUILD/Beta79A_Duck_Profiles_Resource_Summary.txt"
 : > "$SUMMARY"
-printf 'BETA 7.9A / FM-1_764: original application / RAM / fast code guard unchanged\n' | tee -a "$SUMMARY"
-for profile in cached mini punch; do
+printf 'BETA 7.9A / FM-1_764: SHORT LINK MARKER PROFILES; original memory gates UNCHANGED\n' | tee -a "$SUMMARY"
+for profile in tag4 tag3 bounded_tag3; do
     printf '\n--- BB79 DUCK PROFILE: %s ---\n' "$profile" | tee -a "$SUMMARY"
     output="$BUILD/Beta79A_Duck_${profile}_Build.log"
     if BB79_DUCK_PROFILE="$profile" python3 ./scripts/report-beta79a-resources.py 2>&1 | tee "$output"; then
@@ -24,6 +24,6 @@ for profile in cached mini punch; do
     cat "$BUILD/Beta79A_Duck_Resource_Diagnostic.txt" >> "$SUMMARY"
     printf '\n' >> "$SUMMARY"
 done
-printf '\nSTOP: all three guarded attempts failed; do not flash or lower any limits.\n' | tee -a "$SUMMARY"
+printf '\nSTOP: all three short-marker attempts failed; do not flash or lower any limits.\n' | tee -a "$SUMMARY"
 printf 'UPLOAD: %s\n' "$SUMMARY" | tee -a "$SUMMARY"
 exit 1

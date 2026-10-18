@@ -29,19 +29,19 @@ class GuardedProfiles(unittest.TestCase):
     def test_01_native_audio_for_every_profile(self):
         pre='#include <stdint.h>\nstatic uint8_t bb74_duck[6],bb74_duck_attack=10u,bb74_duck_release=120u;\n'
         script=EXEC_TEST.replace('__CTL__',str(CTL)).replace('__PRE__',repr(pre)).replace('__MAIN__',repr(C_CODE))
-        for profile in ('mini','cached','punch'):
+        for profile in ('tag4','tag3','bounded_tag3'):
             env=os.environ.copy();env['BB79_DUCK_PROFILE']=profile
             r=subprocess.run([sys.executable,'-c',script],env=env,capture_output=True,text=True)
             self.assertEqual(r.returncode,0,profile+': '+r.stderr)
     def test_02_exact_source_reversibility_for_all_profiles(self):
         script=f'''import importlib.util;from pathlib import Path; s=importlib.util.spec_from_file_location("ctl",r"{CTL}");m=importlib.util.module_from_spec(s);s.loader.exec_module(m);parent=Path(r"{BASE}").read_text();assert m.shadow(m.patch(parent))==parent'''
-        for profile in ('mini','cached','punch'):
+        for profile in ('tag4','tag3','bounded_tag3'):
             env=os.environ.copy();env['BB79_DUCK_PROFILE']=profile
             r=subprocess.run([sys.executable,'-c',script],env=env,capture_output=True,text=True)
             self.assertEqual(r.returncode,0,profile+': '+r.stderr)
     def test_03_guarded_script_never_relaxes_limits(self):
         sh=(ROOT/'scripts/build-beta79a-duck-macos.sh').read_text()
-        self.assertIn('cached mini punch',sh)
+        self.assertIn('tag4 tag3 bounded_tag3',sh)
         self.assertIn('resource gate remains enforced',sh)
         self.assertIn('Beta79A_Duck_Profiles_Resource_Summary.txt',sh)
         diag=(ROOT/'scripts/report-beta79a-resources.py').read_text()
