@@ -1,0 +1,66 @@
+--- audited_FM-1_770
++++ candidate_FM-1_771
+@@ -21484,12 +21484,17 @@
+     wire[length-2u]=(uint8_t)((0x7Fu-(sum&0x7Fu))&0x7Fu);
+     wire[length-1u]=0xF7u;
+ }
++#define BBOY_PERFORMANCE_DIAGNOSTICS_DISABLED 1
+ static const char BB697_MARKER[] __attribute__((used))="BBOY VM FINGERPRINT READONLY 992";
+ #define BB697_REQUEST_LEN 8u
+ #define BB697_RESPONSE_LEN 20u
+ #define BB697_READ_LEN 32u
+ static __attribute__((noinline,used)) uint32_t bb697_probe_service(void)
+ {
++#if defined(BBOY_PERFORMANCE_DIAGNOSTICS_DISABLED) && BBOY_PERFORMANCE_DIAGNOSTICS_DISABLED
++    /* DEV-ONLY LEGACY SCAN RETIRED: do not consume MIDI request; OTA fallback unchanged. */
++    return 0u;
++#else
+     const uint8_t *p;
+     uint32_t n,off,fnv=0u,ff=0u,zeros=0u;
+     uint8_t buf[BB697_READ_LEN],wire[BB697_RESPONSE_LEN];
+@@ -21516,6 +21521,7 @@
+     bb84_diag_finish(wire,BB697_RESPONSE_LEN);
+     (void)ota_wire_send(wire,BB697_RESPONSE_LEN);
+     return 1u;
++#endif
+ }
+ 
+ /* Beta698: READ-ONLY NOR page evidence, no sample-storage authorisation.
+@@ -21534,6 +21540,10 @@
+ #define BB698_PAGES_PER_SLOT 320u
+ static __attribute__((noinline,used)) uint32_t bb698_scan_service(void)
+ {
++#if defined(BBOY_PERFORMANCE_DIAGNOSTICS_DISABLED) && BBOY_PERFORMANCE_DIAGNOSTICS_DISABLED
++    /* DEV-ONLY LEGACY SCAN RETIRED: do not consume MIDI request; OTA fallback unchanged. */
++    return 0u;
++#else
+     const uint8_t *p;
+     uint32_t n, page, off, fnv=0u;
+     uint32_t ff=0u, zeros=0u;
+@@ -21564,6 +21574,7 @@
+     bb84_diag_finish(wire,BB698_RESPONSE_LEN);
+     (void)ota_wire_send(wire,BB698_RESPONSE_LEN);
+     return 1u;
++#endif
+ }
+ 
+ /* Beta699 physical flash read path positive control; no raw flash bytes returned.
+@@ -21578,6 +21589,10 @@
+ #define BB699_READ_BYTES 256u
+ static __attribute__((noinline,used)) uint32_t bb699_control_service(void)
+ {
++#if defined(BBOY_PERFORMANCE_DIAGNOSTICS_DISABLED) && BBOY_PERFORMANCE_DIAGNOSTICS_DISABLED
++    /* DEV-ONLY LEGACY SCAN RETIRED: do not consume MIDI request; OTA fallback unchanged. */
++    return 0u;
++#else
+     const uint8_t *p;
+     uint32_t n,off,fnv=0u,ff=0u,zero=0u;
+     uint8_t site,nonceL,nonceH,status=0u;
+@@ -21601,6 +21616,7 @@
+     bb84_diag_finish(wire,BB699_RESPONSE_LEN);
+     (void)ota_wire_send(wire,BB699_RESPONSE_LEN);
+     return 1u;
++#endif
+ }
+ 
+ #include "bb71g_gap_read.c"
