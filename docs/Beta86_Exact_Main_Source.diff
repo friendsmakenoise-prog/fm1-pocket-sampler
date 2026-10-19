@@ -1,0 +1,10 @@
+--- FM-1_771
++++ FM-1_772
+@@ -21619,6 +21619,7 @@
+ #endif
+ }
+ 
++#define BBOY_PERFORMANCE_GAP_READ_DISABLED 1
+ #include "bb71g_gap_read.c"
+ #include "bb721_arp_bridge.c"
+ #include "bb72_project_sync.c"

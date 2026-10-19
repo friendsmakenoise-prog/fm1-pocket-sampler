@@ -1,0 +1,19 @@
+--- original_stage_g
++++ FM-1_772_compiled_gap
+@@ -20,6 +20,10 @@
+ #define BB71G_RESPONSE_LEN 79u
+ static __attribute__((noinline,used)) uint32_t bb71g_gap_service(void)
+ {
++#if defined(BBOY_PERFORMANCE_GAP_READ_DISABLED) && BBOY_PERFORMANCE_GAP_READ_DISABLED
++    /* PERFORMANCE PROFILE: preserve OTA fallback; retired read-only NOR-gap backup. */
++    return 0u;
++#else
+     const uint8_t *p;
+     uint32_t n,page,chunk,off,i,sum,irq;
+     uint8_t nonceL,nonceH,status=0u;
+@@ -60,4 +64,5 @@
+     wire[78]=0xF7u;
+     (void)ota_wire_send(wire,BB71G_RESPONSE_LEN);
+     return 1u;
++#endif
+ }
