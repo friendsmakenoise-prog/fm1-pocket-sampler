@@ -1,0 +1,206 @@
+--- FM-1_772
++++ FM-1_773
+@@ -6441,11 +6441,21 @@
+     bb_sample_prev_notes = 0u;
+ }
+ 
++static uint8_t bb74_duck_source; /* early tentative declaration */
++/* Beta 8.7: shared low-CPU VCA-style dynamics; two independent music/drum states. */
++static const char BB87_MARKER[] __attribute__((used))="BB87 DUAL COMP 773";
++static uint8_t bb87_mode; /* 0 normal music VCA, 1 drum-triggered sidechain */
++static uint8_t bb87_active;
++static volatile uint8_t bb87_kick;
++static int64_t bb87_drum_frame;
++static const uint8_t BB432_DRUM_KEY_TO_PAD[BB_SAMPLE_PAD_COUNT];
++static void bb87_process(int64_t *music,int64_t *drums);
+ static __attribute__((noinline,used)) void bb_sample_trigger(uint32_t pad)
+ {
+     bb_sample_voice_t *v;
+     uint32_t step;
+     if (pad >= BB_SAMPLE_PAD_COUNT) return;
++    if(pad==(uint32_t)BB432_DRUM_KEY_TO_PAD[bb74_duck_source])bb87_kick=1u;
+     v = &bb_sample_voice[pad];
+     step = (uint32_t)(((uint64_t)bb_sample_step_for_tune() * (uint64_t)BB53_DRUM_RATE[pad] + 22050u) / 44100u);
+     if(!step)step=1u;
+@@ -6607,7 +6617,11 @@
+             v->phase_q16 += v->step_q16;
+     }
+     /* The 16 simultaneous drum voices feed one bus/one filter pole. */
+-    mix += bb76_insert_bus(4u,drum_bus);
++    {
++        int64_t processed=bb76_insert_bus(4u,drum_bus);
++        if(bb87_active)bb87_drum_frame=processed;
++        else mix+=processed;
++    }
+ 
+     if (mix > 0x03FFFFFF) mix = 0x03FFFFFF;
+     if (mix < -0x04000000) mix = -0x04000000;
+@@ -15210,6 +15224,76 @@
+     return (int32_t)(((int64_t)sample*(int64_t)bb688_fm_curve_q15[level])/32768LL);
+ }
+ 
++/* Beta 8.7: two VCA detector states sharing one 64-frame controller.
++ * Music uses a ~110Hz HP *detector*, not a high-pass audio filter.
++ * Sidechain reacts to the selected drum pad, retaining dry drum audio.
++ * No new audio buffer, allocations, float, or 64-bit variable division. */
++static uint16_t bb87_gain[2]={32768u,32768u};
++static uint16_t bb87_peak[2];
++static uint16_t bb87_sc_env;
++static int32_t bb87_low;
++static uint8_t bb87_phase;
++static uint16_t bb87_abs16(int32_t x)
++{
++    uint32_t v=(uint32_t)(x<0?-x:x);
++    return (uint16_t)(v>65535u?65535u:v);
++}
++static uint16_t bb87_normal_target(uint16_t peak,uint8_t amount)
++{
++    uint32_t threshold,scaled;
++    if(!amount)return 32768u;
++    threshold=350u+(uint32_t)(100u-amount)*18u;
++    if((uint32_t)peak<=threshold)return 32768u;
++    scaled=(threshold<<15)/(uint32_t)peak;
++    return (uint16_t)((32768u+scaled)>>1); /* 2:1 feed-forward */
++}
++static void bb87_update(void)
++{
++    uint32_t amount_m=bb74_master_comp,amount_d=bb74_comp[4];
++    uint16_t target[2];
++    uint32_t c;
++    if(bb87_mode){
++        if(bb87_kick)bb87_sc_env=32768u;
++        if(bb87_sc_env){
++            uint32_t rel=(uint32_t)bb74_duck_release;
++            uint32_t step=32768u/(28u+(rel*11u)/16u);
++            bb87_sc_env=(uint16_t)(bb87_sc_env>step?bb87_sc_env-step:0u);
++        }
++        target[0]=(uint16_t)(32768u-((uint32_t)bb87_sc_env*amount_m*75u)/10000u);
++    }else target[0]=bb87_normal_target(bb87_peak[0],(uint8_t)amount_m);
++    bb87_kick=0u;
++    target[1]=bb87_normal_target(bb87_peak[1],(uint8_t)amount_d);
++    bb87_peak[0]=0u;bb87_peak[1]=0u;
++    for(c=0u;c<2u;c++){
++        uint32_t live=bb87_gain[c],t=target[c];
++        if(t<live){
++            uint32_t shift=(bb87_mode && c==0u)?
++                (bb74_duck_attack<20u?2u:(bb74_duck_attack<80u?3u:4u)):2u;
++            uint32_t delta=(live-t+((1u<<shift)-1u))>>shift;
++            live-=delta;
++        } /* configurable sidechain attack */
++        else if(t>live){uint32_t delta=(t-live+31u)>>5;live+=delta;} /* release */
++        bb87_gain[c]=(uint16_t)live;
++    }
++}
++static void bb87_process(int64_t *music,int64_t *drums)
++{
++    int32_t x=(int32_t)(*music>>12),high;
++    uint16_t m,d;
++    bb87_low+=(x-bb87_low)>>6; /* detector HP only */
++    high=x-bb87_low;
++    m=bb87_abs16(high);
++    if(bb87_abs16(x)>>2>m)m=(uint16_t)(bb87_abs16(x)>>2);
++    d=bb87_abs16((int32_t)(*drums>>12));
++    if(m>bb87_peak[0])bb87_peak[0]=m;
++    if(d>bb87_peak[1])bb87_peak[1]=d;
++    if(++bb87_phase==64u){bb87_phase=0u;bb87_update();}
++    if(bb74_master_comp)*music=(*music*(int64_t)bb87_gain[0])>>15;
++    else bb87_gain[0]=32768u;
++    if(bb74_comp[4])*drums=(*drums*(int64_t)bb87_gain[1])>>15;
++    else bb87_gain[1]=32768u;
++}
++
+ static inline int32_t bb689_bass_soft_attack(int32_t raw);
+ static __attribute__((noinline,used)) void bb_fm_render(int32_t *out)
+ {
+@@ -15222,6 +15306,7 @@
+         bb75_filter_prepare();
+         bb76_crush_prepare();
+         bb77_delay_prepare(bb430_bpm);
++        bb87_active=(uint8_t)(bb74_master_comp || bb74_comp[4]);
+         uint8_t handoff=(uint8_t)(bb_mono_handoff_pending&&bb_pending_key<27u);
+         if(handoff && !bb_msfa_voice_active(&bb_voice)){
+             bb_fm_commit_pending();handoff=0u;
+@@ -15305,8 +15390,19 @@
+              if(together<(-8388608LL))together=(-8388608LL);
+              s=(int32_t)together;}
+             s=bb_sample_mix_one(s);
+-            s=bb440_click_mix_one(s);
+-            s=bb_chop_mix_one(s);
++            if(bb87_active){
++                int64_t music,drums,joined;
++                s=bb_chop_mix_one(s);
++                music=(int64_t)s;drums=bb87_drum_frame;
++                bb87_process(&music,&drums);
++                joined=music+drums;
++                if(joined>0x03FFFFFFLL)joined=0x03FFFFFFLL;
++                if(joined<(-0x04000000LL))joined=(-0x04000000LL);
++                s=bb440_click_mix_one((int32_t)joined);
++            }else{
++                s=bb440_click_mix_one(s);
++                s=bb_chop_mix_one(s);
++            }
+             s=bb40_preview_mix_one(s);
+             {int64_t echoed=bb78_output_mix((int64_t)s);
+              if(echoed>0x03FFFFFFLL)echoed=0x03FFFFFFLL;
+@@ -21040,6 +21136,17 @@
+             if(next<40)next=40;
+             if(next>250)next=250;
+             bb74_duck_release=(uint8_t)next;}
++    }else if(bb74_layer==BB74_COMP){
++        delta=fm1_in.enc_steps[BB40_ENC_K1];
++        if(delta){next=(int32_t)bb74_master_comp+delta*5;
++            if(next<0)next=0;if(next>100)next=100;
++            bb74_master_comp=(uint8_t)next;bb903_mark_full();}
++        delta=fm1_in.enc_steps[BB40_ENC_K2];
++        if(delta){next=(int32_t)bb74_comp[4]+delta*5;
++            if(next<0)next=0;if(next>100)next=100;
++            bb74_comp[4]=(uint8_t)next;bb903_mark_full();}
++        delta=fm1_in.enc_steps[BB40_ENC_PRESETS];
++        if(delta){bb87_mode^=1u;bb87_sc_env=0u;bb87_kick=0u;bb903_mark_full();}
+     }else{
+         for(c=0u;c<6u;c++){
+             delta=fm1_in.enc_steps[enc[c]];
+@@ -21097,25 +21204,27 @@
+         bb40_num3(value,bb74_feedback);bb903_text(px,sy,169,68,value,BB_WHITE,1);
+         bb903_text(px,sy,8,90,"K3 CRUSH CHAR",BB_CYAN,1);
+         bb40_num3(value,bb74_crush_character);bb903_text(px,sy,169,90,value,BB_WHITE,1);
+-        bb903_text(px,sy,8,112,"K4 MASTER COMP",BB_CYAN,1);
++        bb903_text(px,sy,8,112,"K4 MUSIC COMP",BB_CYAN,1);
+         bb40_num3(value,bb74_master_comp);bb903_text(px,sy,169,112,value,BB_WHITE,1);
+         bb903_text(px,sy,8,138,"PRE DUCK ATTACK",BB_DIM,1);
+         bb40_num3(value,bb74_duck_attack);bb903_text(px,sy,169,138,value,BB_WHITE,1);
+         bb903_text(px,sy,8,158,"ALG DUCK RELEASE",BB_DIM,1);
+         bb40_num3(value,bb74_duck_release);bb903_text(px,sy,169,158,value,BB_WHITE,1);
+     }else{
+-        bb903_text(px,sy,8,33,"K1   K2   K3   K4   SEL  ALG",BB_DIM,1);
++        bb903_text(px,sy,8,33,bb74_layer==BB74_COMP?"K1 MUSIC / K2 DRUM / PRE=MODE":"K1   K2   K3   K4   SEL  ALG",BB_DIM,1);
+         for(c=0u;c<6u;c++){
+             /* Entire fader column invisible in this strip: omit all six calculations. */
+             if(sy+BB903_STRIP_H<=51u || sy>=197u)continue;
+-            x=13u+c*39u;
+-            level=bb74_layer==BB74_LEVEL?(c==5u?bb65_level:(uint32_t)bb53_level[c]):
++            if(bb74_layer==BB74_COMP && c>=2u)continue;
++            x=bb74_layer==BB74_COMP?(c==0u?65u:167u):13u+c*39u;
++            level=bb74_layer==BB74_COMP?(c==0u?bb74_master_comp:bb74_comp[4]):
++                  bb74_layer==BB74_LEVEL?(c==5u?bb65_level:(uint32_t)bb53_level[c]):
+                   bb74_layer==BB74_FILTER?(uint32_t)((int32_t)bb74_filter[c]+100):
+                   bb74_layer==BB74_COMP?bb74_comp[c]:
+                   bb74_layer==BB74_DUCK?bb74_duck[c]:
+                   bb74_layer==BB74_DELAY?bb74_delay[c]:bb74_crush[c];
+             if(sy+BB903_STRIP_H>51u && sy<58u)
+-                bb903_text(px,sy,(int32_t)x,51,name[c],
++                bb903_text(px,sy,(int32_t)x,51,bb74_layer==BB74_COMP?(c==0u?"MU":"DR"):name[c],
+                     (c==5u?bb65_muted:bb53_mute[c])?BB_RED:BB_WHITE,1);
+             if(sy+BB903_STRIP_H>74u && sy<182u){
+                 bb903_rect(px,sy,(int32_t)x,74,7,108,BB430_DARK);
+@@ -21151,7 +21260,9 @@
+             bb903_text(px,sy,8,209,"REPEAT",BB_YELLOW,1);
+             bb903_text(px,sy,85,209,rates[bb74_repeat_div],BB_YELLOW,1);
+         }else bb903_text(px,sy,8,209,"LO MUTES / HI REPEAT KEYS",BB_GREEN,1);
+-        bb903_text(px,sy,8,225,bb74_layer==BB74_FILTER?
++        bb903_text(px,sy,8,225,bb74_layer==BB74_COMP?
++            (bb87_mode?"K1 MU K2 DR PRE SC ON":"K1 MU K2 DR PRE SC OFF"):
++            bb74_layer==BB74_FILTER?
+             "AUDIBLE LP / OPEN / HP - LFO":
+             (bb74_layer==BB74_CRUSH?"FX2 CRUSH INSERT LIVE":
+              (bb74_layer==BB74_DELAY?(bb77_clamped?"FX1 DELAY / TIME CAPPED":"FX1 DELAY SEND LIVE"):
