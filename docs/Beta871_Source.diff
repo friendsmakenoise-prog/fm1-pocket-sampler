@@ -1,0 +1,31 @@
+--- fm773_source.c
++++ fm775_source.c
+@@ -15240,12 +15240,14 @@
+ }
+ static uint16_t bb87_normal_target(uint16_t peak,uint8_t amount)
+ {
+-    uint32_t threshold,scaled;
++    uint32_t threshold,cut;
+     if(!amount)return 32768u;
+-    threshold=350u+(uint32_t)(100u-amount)*18u;
++    /* Soft-to-strong VCA: 0..12 dB peak reduction, no variable divide. */
++    threshold=160u+(uint32_t)(100u-amount)*12u;
+     if((uint32_t)peak<=threshold)return 32768u;
+-    scaled=(threshold<<15)/(uint32_t)peak;
+-    return (uint16_t)((32768u+scaled)>>1); /* 2:1 feed-forward */
++    cut=(((uint32_t)peak-threshold)*(uint32_t)amount)>>2;
++    if(cut>24576u)cut=24576u;
++    return (uint16_t)(32768u-cut);
+ }
+ static void bb87_update(void)
+ {
+@@ -15283,7 +15285,8 @@
+     bb87_low+=(x-bb87_low)>>6; /* detector HP only */
+     high=x-bb87_low;
+     m=bb87_abs16(high);
+-    if(bb87_abs16(x)>>2>m)m=(uint16_t)(bb87_abs16(x)>>2);
++    {uint16_t floor=(uint16_t)(bb87_abs16(x)>>2);
++     if(floor>m)m=floor;}
+     d=bb87_abs16((int32_t)(*drums>>12));
+     if(m>bb87_peak[0])bb87_peak[0]=m;
+     if(d>bb87_peak[1])bb87_peak[1]=d;
