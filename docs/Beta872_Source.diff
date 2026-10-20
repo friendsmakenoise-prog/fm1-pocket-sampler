@@ -1,0 +1,180 @@
+--- FM-1_775 source
++++ FM-1_776 corrected source
+@@ -38,6 +38,9 @@
+ static int32_t bb440_click_mix_one(int32_t input);
+ #define BB410_TRACKS 3u
+ static uint8_t bb410_active_track;
++/* Active slice count: visible to the earlier live chop-trigger routine.
++ * Relocated existing definition, no additional static RAM. */
++static volatile uint8_t bb40_active_slices;
+ static void bb410_tracks_init_from_working(void);
+ static uint32_t bb410_chop_active_count(void);
+ static void bb40_preview_stop(void);
+@@ -13976,7 +13979,7 @@
+ static __attribute__((noinline,used)) void bb_chop_trigger(uint32_t chop)
+ {
+     uint32_t start, end, t=(uint32_t)bb410_active_track;
+-    if (chop >= BB_CHOP_COUNT || t >= BB410_TRACKS) return;
++    if (chop >= bb40_active_slices || t >= BB410_TRACKS) return;
+     start = bb40_chop_start(chop);
+     end = bb40_chop_end(chop);
+     if (end <= start || end > BB_CHOP_BREAK_FRAMES) return;
+@@ -15887,7 +15890,6 @@
+ static volatile uint8_t bb40_manual_started;
+ static volatile uint8_t bb40_manual_next;
+ static volatile uint8_t bb40_selected_slice;
+-static volatile uint8_t bb40_active_slices;
+ static volatile uint8_t bb40_zoom;
+ static volatile uint8_t bb40_ui_dirty;
+ static volatile uint8_t bb40_cursor_dirty;
+@@ -15961,12 +15963,12 @@
+ 
+ static uint32_t bb40_chop_start(uint32_t chop)
+ {
+-    return chop < BB_CHOP_COUNT ? bb40_slice_start[chop] : 0u;
++    return chop < bb40_active_slices ? bb40_slice_start[chop] : 0u;
+ }
+ 
+ static uint32_t bb40_chop_end(uint32_t chop)
+ {
+-    return chop < BB_CHOP_COUNT ? bb40_slice_end[chop] : 0u;
++    return chop < bb40_active_slices ? bb40_slice_end[chop] : 0u;
+ }
+ 
+ static uint32_t bb40_chop_step(uint32_t chop)
+@@ -16194,6 +16196,8 @@
+         bb40_manual_started=1u;
+         bb40_manual_next=1u;
+         bb40_active_slices=1u;
++        /* Retire previous equal/manual slice boundaries for this track. */
++        for(s=1u;s<BB_CHOP_COUNT;s++){bb40_slice_start[s]=bb40_master_end;bb40_slice_end[s]=bb40_master_end;}
+         bb40_selected_slice=0u;
+         bb40_slice_start[0]=bb40_master_start;
+         bb40_slice_end[0]=bb40_master_end;
+@@ -18007,10 +18011,12 @@
+     const bb410_track_state_t *d;
+     if (track>=BB410_TRACKS || chop>=BB_CHOP_COUNT) return;
+     if (track==(uint32_t)bb410_active_track) {
++        if(chop>=bb40_active_slices)return;
+         start=bb40_chop_start(chop); end=bb40_chop_end(chop);
+         step=bb40_chop_step(chop); gain=bb40_chop_gain(chop);
+     } else {
+         d=&bb410_track_state[track];
++        if(chop>=d->active_slices)return;
+         start=d->slice_start[chop]; end=d->slice_end[chop];
+         semi=(int32_t)bb_sample_tune+(int32_t)d->track_tune+(int32_t)d->slice_tune[chop];
+         step=bb40_step_from_semitones(semi);
+@@ -19099,8 +19105,11 @@
+             bb440_rec_mode=BB440_REC_OFF; bb440_armed_track=0xFFu; bb430_seq_record=0u;
+         }
+         for (k=0u;k<BB_CHOP_COUNT;k++) if (pressed&(1u<<k)) {
+-            bb430_seq_trigger_sampler((uint32_t)bb430_seq_track,k,127u);
+-            bb440_handle_key_event(k); break;
++            if(k<bb40_active_slices){
++                bb430_seq_trigger_sampler((uint32_t)bb430_seq_track,k,127u);
++                bb440_handle_key_event(k);
++            }
++            break;
+         }
+         bb_sample_from_keys(0u); bb48_drive(0u);
+     } else if (bb430_seq_track==BB430_TRACK_FM) {
+@@ -19809,6 +19818,19 @@
+  * stability will be evaluated on hardware before changing IRQ architecture.
+  * Key debounce, encoder frame, recovery scanner and ADC pins are untouched.
+  */
++/* Half-bright LEDs use two short phases inside ONE existing scan dwell.
++ * No frame-rate blinking, IRQ, extra scan time, or GPIO polarity changes. */
++static uint16_t bb872_dim_mask[FM1_NCOL];
++static void bb872_led_column(uint32_t p)
++{
++    uint32_t dim=bb872_dim_mask[p],half;
++    fm1__led_lines(fm1_led[p]);
++    if(!dim){fm1__wait(bb64_led_dwell_us);return;}
++    half=(uint32_t)bb64_led_dwell_us>>1u;
++    fm1__wait(half);
++    fm1__led_lines(fm1_led[p]&~dim);
++    fm1__wait((uint32_t)bb64_led_dwell_us-half);
++}
+ static void bb64_input_scan(void)
+ {
+     uint32_t p,now=fm1_ticks(),dt;
+@@ -19827,8 +19849,7 @@
+         fm1__wait(FM1_SETTLE_US);
+         fm1_in.raw[p]=(uint8_t)fm1__rows();
+         fm1__keys(p);
+-        fm1__led_lines(fm1_led[p]);
+-        fm1__wait(bb64_led_dwell_us);
++        bb872_led_column(p);
+     }
+     fm1__led_lines(0);
+     fm1__frame();
+@@ -21390,6 +21411,8 @@
+ static void bb430_set_leds(void)
+ {
+     uint32_t k,p;
++    /* Rebuild every frame: no stale page/key LEDs or inherited beat pulses. */
++    for(p=0u;p<FM1_NCOL;p++)fm1_led[p]=0u;
+     bb40_set_leds();
+     fm1_led_key(BB686_BTN_LFO,bb686_page!=0u);
+     fm1_led_key(BB690_BTN_ENV,bb690_open!=0u);
+@@ -21399,7 +21422,8 @@
+     fm1_led_key(BB430_BTN_REC,(bb430_page==BB430_PAGE_SEQ &&
+         (bb440_rec_mode!=BB440_REC_OFF || bb440_recording_active)) ||
+         (bb430_page==BB65_PAGE_BASS_SEQ &&
+-        (bb66_mode!=BB66_OFF || bb66_recording || bb66_countin_armed)));
++        (bb66_mode!=BB66_OFF || bb66_recording || bb66_countin_armed)) ||
++        (bb430_page==BB430_PAGE_SAMPLER && bb40_manual_armed));
+     fm1_led_key(BB430_BTN_SEL,bb430_page==BB430_PAGE_HOME ||
+         (bb430_page==BB430_PAGE_SEQ && (bb440_tools_open || bb440_sel_tracking || bb440_undo_valid)) ||
+         (bb430_page==BB65_PAGE_BASS_SEQ && (bb66_tools_open || bb66_sel_tracking || bb66_undo_good)));
+@@ -21439,12 +21463,48 @@
+     if(bb430_page==BB430_PAGE_MIXER){
+         static const uint8_t mute_keys[5]={0u,2u,4u,6u,7u};
+         static const uint8_t repeat_keys[4]={21u,23u,24u,26u};
+-        for(k=0u;k<5u;k++)fm1_led_key(14u+mute_keys[k],bb53_mute[k]);
+-        fm1_led_key(14u+9u,bb65_muted); /* sixth Mixer bus: Bass */
++        /* Mixer LEDs express audible channels: lit = live, dark = mute. */
++        for(k=0u;k<5u;k++)fm1_led_key(14u+mute_keys[k],!bb53_mute[k]);
++        fm1_led_key(14u+9u,!bb65_muted); /* sixth Mixer bus: Bass */
+         for(k=0u;k<4u;k++)fm1_led_key(14u+repeat_keys[k],bb74_repeat_div==(k+1u));
+     }
+     if(bb430_page==BB430_PAGE_SEQ && bb430_seq_track<3u)
+         for(k=24u;k<27u;k++)fm1_led_key(14u+k,k==24u+bb430_seq_track);
++    /* Snapshot FULL LEDs before overlaying dim, page-available buttons. */
++    for(p=0u;p<FM1_NCOL;p++)bb872_dim_mask[p]=fm1_led[p];
++    fm1_led_key(BB430_BTN_HOME,1u);
++    fm1_led_key(BB430_BTN_PLAY,1u);
++    if(!bb691_open && !bb690_open && !bb686_page){
++        if(bb430_page!=BB430_PAGE_HOME && bb430_page!=BB430_PAGE_MIXER)
++            fm1_led_key(BB430_BTN_SEQ,1u);
++        if(bb430_page==BB430_PAGE_SEQ || bb430_page==BB430_PAGE_SAMPLER || bb430_page==BB430_PAGE_MIXER)
++            fm1_led_key(BB430_BTN_EDIT,1u);
++        if(bb430_page==BB430_PAGE_SEQ || bb430_page==BB65_PAGE_BASS_SEQ || bb430_page==BB430_PAGE_SAMPLER)
++            fm1_led_key(BB430_BTN_REC,1u);
++        if(bb430_page==BB430_PAGE_HOME || bb430_page==BB430_PAGE_SEQ || bb430_page==BB430_PAGE_SYNTH)
++            fm1_led_key(BB430_BTN_SEL,1u);
++        if(bb430_page==BB430_PAGE_SEQ){
++            fm1_led_key(BB430_BTN_FX,1u);
++            fm1_led_key(BB440_BTN_ARP,1u);
++            fm1_led_key(BB440_BTN_GLO,1u);
++            fm1_led_key(BB40_BTN_OCT_DOWN,1u);
++            fm1_led_key(FM1_BTN_OCT_UP,1u);
++        }else if(bb430_page==BB430_PAGE_MIXER){
++            fm1_led_key(BB430_BTN_FX,1u);
++            fm1_led_key(BB440_BTN_GLO,1u);
++        }else if(bb430_page==BB430_PAGE_SAMPLER){
++            fm1_led_key(BB440_BTN_GLO,1u);
++        }else if(bb430_page==BB430_PAGE_SYNTH || bb430_page==BB65_PAGE_BASS){
++            fm1_led_key(BB440_BTN_ARP,1u);
++            fm1_led_key(BB686_BTN_LFO,1u);
++            fm1_led_key(BB690_BTN_ENV,1u);
++            fm1_led_key(BB40_BTN_OCT_DOWN,1u);
++            fm1_led_key(FM1_BTN_OCT_UP,1u);
++        }
++    }
++    if(bb430_page==BB430_PAGE_SAMPLER || (bb430_page==BB430_PAGE_SEQ && bb430_seq_track<3u))
++        for(k=24u;k<27u;k++)fm1_led_key(14u+k,1u);
++    for(p=0u;p<FM1_NCOL;p++)bb872_dim_mask[p]=(uint16_t)(fm1_led[p]&~bb872_dim_mask[p]);
+ }
+ 
+ static __attribute__((noinline,used)) void bb903_render_strip(uint32_t strip, uint32_t buf)

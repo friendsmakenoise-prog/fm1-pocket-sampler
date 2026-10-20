@@ -1,0 +1,3 @@
+AUDITED FM-1_775 SOURCE SHA256 9cec28c19543e31ec95cf1c5c09ded638c982fa4f372df7d1f4e2cf944d21070
+PINNED FM-1_776 SOURCE SHA256 37ce6ba09913cbe50588b0a85b88a436fc6af0d4533318a3c155479206bae9a5
+Final firmware size, RAM, boot integrity and ROM samples: require actual JieLi build and independent audit.
