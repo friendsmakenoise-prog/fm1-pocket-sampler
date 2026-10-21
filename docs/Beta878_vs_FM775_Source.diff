@@ -1,5 +1,5 @@
---- FM-1_775 audited
-+++ FM-1_778 chop + on/off LED mapping
+--- FM-1_775
++++ FM-1_778_compact
 @@ -38,6 +38,9 @@
  static int32_t bb440_click_mix_one(int32_t input);
  #define BB410_TRACKS 3u
@@ -97,7 +97,7 @@
      fm1_led_key(BB430_BTN_SEL,bb430_page==BB430_PAGE_HOME ||
          (bb430_page==BB430_PAGE_SEQ && (bb440_tools_open || bb440_sel_tracking || bb440_undo_valid)) ||
          (bb430_page==BB65_PAGE_BASS_SEQ && (bb66_tools_open || bb66_sel_tracking || bb66_undo_good)));
-@@ -21439,12 +21451,47 @@
+@@ -21439,12 +21451,51 @@
      if(bb430_page==BB430_PAGE_MIXER){
          static const uint8_t mute_keys[5]={0u,2u,4u,6u,7u};
          static const uint8_t repeat_keys[4]={21u,23u,24u,26u};
@@ -110,37 +110,41 @@
      }
      if(bb430_page==BB430_PAGE_SEQ && bb430_seq_track<3u)
          for(k=24u;k<27u;k++)fm1_led_key(14u+k,k==24u+bb430_seq_track);
-+    /* Page-available controls: simple ON/OFF with the proven 775 scan driver.
-+     * No PWM, dim mask, extra LED scan or extra input scan. */
-+    fm1_led_key(BB430_BTN_HOME,1u);
-+    fm1_led_key(BB430_BTN_PLAY,1u);
-+    if(!bb691_open && !bb690_open && !bb686_page){
-+        if(bb430_page!=BB430_PAGE_HOME && bb430_page!=BB430_PAGE_MIXER)
-+            fm1_led_key(BB430_BTN_SEQ,1u);
-+        if(bb430_page==BB430_PAGE_SEQ || bb430_page==BB430_PAGE_SAMPLER || bb430_page==BB430_PAGE_MIXER)
-+            fm1_led_key(BB430_BTN_EDIT,1u);
-+        if(bb430_page==BB430_PAGE_SEQ || bb430_page==BB65_PAGE_BASS_SEQ || bb430_page==BB430_PAGE_SAMPLER)
-+            fm1_led_key(BB430_BTN_REC,1u);
-+        if(bb430_page==BB430_PAGE_HOME || bb430_page==BB430_PAGE_SEQ || bb430_page==BB430_PAGE_SYNTH)
-+            fm1_led_key(BB430_BTN_SEL,1u);
-+        if(bb430_page==BB430_PAGE_SEQ){
-+            fm1_led_key(BB430_BTN_FX,1u);
-+            fm1_led_key(BB440_BTN_ARP,1u);
-+            fm1_led_key(BB440_BTN_GLO,1u);
-+            fm1_led_key(BB40_BTN_OCT_DOWN,1u);
-+            fm1_led_key(FM1_BTN_OCT_UP,1u);
-+        }else if(bb430_page==BB430_PAGE_MIXER){
-+            fm1_led_key(BB430_BTN_FX,1u);
-+            fm1_led_key(BB440_BTN_GLO,1u);
-+        }else if(bb430_page==BB430_PAGE_SAMPLER){
-+            fm1_led_key(BB440_BTN_GLO,1u);
-+        }else if(bb430_page==BB430_PAGE_SYNTH || bb430_page==BB65_PAGE_BASS){
-+            fm1_led_key(BB440_BTN_ARP,1u);
-+            fm1_led_key(BB686_BTN_LFO,1u);
-+            fm1_led_key(BB690_BTN_ENV,1u);
-+            fm1_led_key(BB40_BTN_OCT_DOWN,1u);
-+            fm1_led_key(FM1_BTN_OCT_UP,1u);
++    /* Compact page availability mask; FM-1_775 LED scan unchanged. */
++    {
++        uint32_t avail=(1u<<BB430_BTN_HOME)|(1u<<BB430_BTN_PLAY);
++        if(!bb691_open && !bb690_open && !bb686_page){
++            switch(bb430_page){
++            case BB430_PAGE_HOME:
++                avail|=(1u<<BB430_BTN_SEL); break;
++            case BB430_PAGE_SAMPLER:
++                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_EDIT)|
++                       (1u<<BB430_BTN_REC)|(1u<<BB440_BTN_GLO); break;
++            case BB430_PAGE_SYNTH:
++                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_SEL)|
++                       (1u<<BB440_BTN_ARP)|(1u<<BB686_BTN_LFO)|
++                       (1u<<BB690_BTN_ENV)|(1u<<BB40_BTN_OCT_DOWN)|
++                       (1u<<FM1_BTN_OCT_UP); break;
++            case BB430_PAGE_SEQ:
++                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_EDIT)|
++                       (1u<<BB430_BTN_REC)|(1u<<BB430_BTN_SEL)|
++                       (1u<<BB430_BTN_FX)|(1u<<BB440_BTN_ARP)|
++                       (1u<<BB440_BTN_GLO)|(1u<<BB40_BTN_OCT_DOWN)|
++                       (1u<<FM1_BTN_OCT_UP); break;
++            case BB430_PAGE_MIXER:
++                avail|=(1u<<BB430_BTN_EDIT)|(1u<<BB430_BTN_FX)|
++                       (1u<<BB440_BTN_GLO); break;
++            case BB65_PAGE_BASS:
++                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB440_BTN_ARP)|
++                       (1u<<BB686_BTN_LFO)|(1u<<BB690_BTN_ENV)|
++                       (1u<<BB40_BTN_OCT_DOWN)|(1u<<FM1_BTN_OCT_UP); break;
++            case BB65_PAGE_BASS_SEQ:
++                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_REC); break;
++            default:
++                avail|=(1u<<BB430_BTN_SEQ); break;
++            }
 +        }
++        for(k=0u;k<14u;k++)if(avail&(1u<<k))fm1_led_key(k,1u);
 +    }
 +    if(bb430_page==BB430_PAGE_SAMPLER || (bb430_page==BB430_PAGE_SEQ && bb430_seq_track<3u))
 +        for(k=24u;k<27u;k++)fm1_led_key(14u+k,1u);

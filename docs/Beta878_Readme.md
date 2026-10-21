@@ -1,5 +1,7 @@
 # B-BOY Beta 8.7.4 / FM-1_778 — CHOP FIX + SOLID LED STATUS — REVIEW-ONLY
 
+Optimised re-build after original FM-1_778 used 580 bytes and left only 28 bytes discretionary space. **The compact map still needs a JieLi build; do not flash either version until sufficient headroom is confirmed.**
+
 Starting source and audio/LED timing is **the independently audited FM-1_775**.
 
 **Includes:**
@@ -16,7 +18,7 @@ Starting source and audio/LED timing is **the independently audited FM-1_775**.
 - No change to FM-1_775 LED scan frequency/dwell or key matrix scan.
 - Beat repeat is **retained** for this version; removal is a separate, independently measured candidate.
 
-The patch uses 13 source edits: 9 chop/bounds and 4 isolated LED *status/mapping* changes. All reverse exactly back to FM-1_775; compressor, ROM A/B/C sample base and Project Sync unchanged.
+The patch uses 13 source edits: 9 chop/bounds and 4 isolated LED *status/mapping* changes. Page availability uses a compact per-page button bitmask rather than repeated branches.. All reverse exactly back to FM-1_775; compressor, ROM A/B/C sample base and Project Sync unchanged.
 
 ## Build and verify on the Mac
 ```bash

@@ -76,10 +76,10 @@ class Beta878Tests(unittest.TestCase):
         end=self.s778.index('static __attribute__((noinline,used)) void bb903_render_strip(',start)
         code=self.s778[start:end]
         for token in ('for(p=0u;p<FM1_NCOL;p++)fm1_led[p]=0u;',
-                      'fm1_led_key(BB430_BTN_HOME,1u);','fm1_led_key(BB430_BTN_PLAY,1u);',
-                      'fm1_led_key(BB430_BTN_EDIT,1u);','fm1_led_key(BB430_BTN_REC,1u);',
-                      'fm1_led_key(BB430_BTN_FX,1u);','fm1_led_key(BB440_BTN_ARP,1u);',
-                      'fm1_led_key(BB440_BTN_GLO,1u);'):
+                      'uint32_t avail=(1u<<BB430_BTN_HOME)|(1u<<BB430_BTN_PLAY);',
+                      'switch(bb430_page)', 'case BB430_PAGE_MIXER:',
+                      'case BB430_PAGE_SEQ:', 'case BB430_PAGE_SAMPLER:',
+                      'for(k=0u;k<14u;k++)if(avail&(1u<<k))fm1_led_key(k,1u);'):
             self.assertIn(token,code)
         self.assertNotIn('bb872_dim_mask',code)
         self.assertNotIn('bb872_led_column',code)
@@ -170,6 +170,41 @@ bb430_seq_trigger_sampler(0,0,127);assert(bb_chop_current[0].active);
 return 0;}'''
         self.compile_run(code,'cc')
 
+
+
+    def test_native_compact_availability_exact_status_parity(self):
+        # C-execute the generated panel map for every page and submenu gate.
+        src=self.s778
+        a=src.index('    /* Compact page availability mask; FM-1_775 LED scan unchanged. */')
+        b=src.index('    if(bb430_page==BB430_PAGE_SAMPLER || (bb430_page==BB430_PAGE_SEQ && bb430_seq_track<3u))',a)
+        body=src[a:b]
+        const={"BB430_PAGE_HOME":0,"BB430_PAGE_SAMPLER":1,"BB430_PAGE_SYNTH":2,"BB430_PAGE_DRUM":3,"BB430_PAGE_MIXER":4,"BB430_PAGE_SEQ":5,"BB65_PAGE_BASS":6,"BB65_PAGE_BASS_SEQ":7,
+               "BB430_BTN_HOME":8,"BB430_BTN_PLAY":12,"BB430_BTN_SEQ":11,"BB430_BTN_SEL":3,"BB430_BTN_EDIT":6,"BB430_BTN_REC":13,"BB430_BTN_FX":2,"BB440_BTN_ARP":10,"BB440_BTN_GLO":7,"BB686_BTN_LFO":5,"BB690_BTN_ENV":4,"BB40_BTN_OCT_DOWN":0,"FM1_BTN_OCT_UP":1}
+        defs='\n'.join('#define %s %du'%(k,v) for k,v in const.items())
+        c='#include <stdint.h>\n#include <assert.h>\n'+defs+'''
+static uint32_t bb430_page,bb691_open,bb690_open,bb686_page,leds;
+static void fm1_led_key(uint32_t k,uint32_t v){if(v)leds|=(1u<<k);}
+static uint32_t compute(void){uint32_t k;leds=0;
+''' +body+'''return leds;}
+int main(void){uint32_t p,ov;
+  for(p=0;p<16;p++)for(ov=0;ov<8;ov++){
+  uint32_t want=(1u<<8)|(1u<<12);bb430_page=p;
+  bb691_open=!!(ov&1);bb690_open=!!(ov&2);bb686_page=!!(ov&4);
+  if(!ov){
+    if(p!=0 && p!=4) want|=1u<<11;
+    if(p==5 || p==1 || p==4)want|=1u<<6;
+    if(p==5 || p==7 || p==1)want|=1u<<13;
+    if(p==0 || p==5 || p==2)want|=1u<<3;
+    if(p==5)want|=(1u<<2)|(1u<<10)|(1u<<7)|(1u<<0)|(1u<<1);
+    else if(p==4)want|=(1u<<2)|(1u<<7);
+    else if(p==1)want|=(1u<<7);
+    else if(p==2||p==6)want|=(1u<<10)|(1u<<5)|(1u<<4)|(1u<<0)|(1u<<1);
+  }
+  assert(compute()==want);
+  }return 0;
+}
+'''
+        self.compile_run(c,'cc')
 
     @staticmethod
     def compile_run(code,cc):
