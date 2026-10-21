@@ -1,0 +1,114 @@
+--- FM-1_776
++++ FM-1_777
+@@ -35,6 +35,7 @@
+ #include "fm1_sys.h"
+ 
+ static void bb_audio_service(void);
++static void bb777_led_heartbeat(void);
+ static int32_t bb440_click_mix_one(int32_t input);
+ #define BB410_TRACKS 3u
+ static uint8_t bb410_active_track;
+@@ -15428,7 +15429,7 @@
+     uint8_t p; uint32_t half, t0, us;
+     if (!bb_audio_started) return;
+     p = bb_audio_pending(); bb_audio_ack_aux(p);
+-    if (!(p & BB_AUDIO_HALF)) return;
++    if (!(p & BB_AUDIO_HALF)) {bb777_led_heartbeat(); return;}
+     half = bb_audio_free_half(); t0 = fm1_ticks();
+     bb_fm_render(&bb_abuf[half * BB_HALF_WORDS]);
+     us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
+@@ -19778,8 +19779,11 @@
+ static const char BB64_MARKER[] __attribute__((used))="LED STABILITY BATTERY HOME 991";
+ static uint16_t bb64_batt_avg;
+ static uint8_t bb64_batt_valid,bb64_batt_bars;
+-static uint32_t bb64_batt_next,bb64_scan_start,bb64_scan_frame_us;
+-static uint8_t bb64_led_dwell_us=40u;
++/* Cooperative LED refresh deadline. A full input scan remains in main loop. */
++static uint32_t bb64_batt_next,bb777_last_scan;
++static uint8_t bb777_scan_busy;
++#define BB777_LED_GAP_US 12000u
++static const uint8_t bb64_led_dwell_us=40u;
+ static uint32_t bb64_battery_band(uint32_t v)
+ {
+     /* Hardware-derived ordinal levels, NOT a percentage or charger status.
+@@ -19804,20 +19808,9 @@
+     }
+     /* Power source and charging state cannot be inferred from ADC voltage. */
+ }
+-static uint32_t bb64_led_dwell(uint32_t frame_us)
+-{
+-    uint32_t us=(frame_us*40u+425u)/850u;
+-    /* Maximum +32us per column compared with baseline limits audio overhead. */
+-    if(us<32u)us=32u;
+-    if(us>72u)us=72u;
+-    return us;
+-}
+-/* Adaptive foreground LED scan: maintain approximately constant perceived
+- * brightness as the time between consecutive polls changes during DSP work.
+- * This is an ISR-free PILOT, not timer-isolated scanning. Absolute high-load
+- * stability will be evaluated on hardware before changing IRQ architecture.
+- * Key debounce, encoder frame, recovery scanner and ADC pins are untouched.
+- */
++/* The old variable-dwell calculation made refresh brightness follow the
++ * foreground workload. Keep a fixed, bounded per-column LED pulse instead.
++ * NO timer IRQ; input sampling remains owned by the main foreground loop. */
+ /* Half-bright LEDs use two short phases inside ONE existing scan dwell.
+  * No frame-rate blinking, IRQ, extra scan time, or GPIO polarity changes. */
+ static uint16_t bb872_dim_mask[FM1_NCOL];
+@@ -19831,28 +19824,42 @@
+     fm1__led_lines(fm1_led[p]&~dim);
+     fm1__wait((uint32_t)bb64_led_dwell_us-half);
+ }
+-static void bb64_input_scan(void)
+-{
+-    uint32_t p,now=fm1_ticks(),dt;
+-    if(bb64_scan_start){
+-        dt=(now-bb64_scan_start)/FM1_TICKS_PER_US;
+-        if(dt<200u)dt=200u;
+-        if(dt>5000u)dt=5000u;
+-        if(!bb64_scan_frame_us)bb64_scan_frame_us=dt;
+-        else bb64_scan_frame_us=(bb64_scan_frame_us*3u+dt+2u)/4u;
+-        bb64_led_dwell_us=(uint8_t)bb64_led_dwell(bb64_scan_frame_us);
+-    }
+-    bb64_scan_start=now;
++/* One shared GPIO/shift-register scan. LED-only calls never change
++ * fm1_in.raw or commit input edges; key scanning remains foreground-owned. */
++static void bb777_matrix_scan(uint8_t sample_keys)
++{
++    uint32_t p;
++    if(bb777_scan_busy)return; /* Never nest GPIO scans. */
++    bb777_scan_busy=1u;
+     for(p=0u;p<FM1_NCOL;p++){
+         fm1__led_lines(0);
+         fm1__sr_word(0xFFFFu^(1u<<p)^(p<2u?1u<<(11u+p):0u));
+         fm1__wait(FM1_SETTLE_US);
+-        fm1_in.raw[p]=(uint8_t)fm1__rows();
++        if(sample_keys)fm1_in.raw[p]=(uint8_t)fm1__rows();
+         fm1__keys(p);
+         bb872_led_column(p);
+     }
+     fm1__led_lines(0);
+-    fm1__frame();
++    if(sample_keys)fm1__frame();
++    bb777_last_scan=fm1_ticks();
++    bb777_scan_busy=0u;
++}
++static void bb64_input_scan(void)
++{
++    bb777_matrix_scan(1u);
++}
++/* Audio/USB/display work can delay main-loop input scanning. Fill only those
++ * LED refresh gaps from existing cooperative audio-service points. Never
++ * touch key debouncing, accumulated input events, or recovery scanning. */
++static void bb777_led_heartbeat(void)
++{
++    uint32_t now;
++    if(!bb_audio_started || bb777_scan_busy)return;
++    now=fm1_ticks();
++    if((uint32_t)(now-bb777_last_scan)<BB777_LED_GAP_US*FM1_TICKS_PER_US)return;
++    /* If a new DMA half needs rendering, never let LED IO delay it. */
++    if(bb_audio_pending()&BB_AUDIO_HALF)return;
++    bb777_matrix_scan(0u);
+ }
+ static void bb65_stop_note(void)
+ {

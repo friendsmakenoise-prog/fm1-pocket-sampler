@@ -1,0 +1,19 @@
+FM-1 B-BOY BETA 8.7.3 / FM-1_777 — SOURCE-ONLY LED REFRESH REVIEW
+LOCAL OFFLINE VALIDATION
+- 68/68 inherited compressor, build-order, chop, LED and new cooperative refresh tests PASSED.
+- New 18 tests include native C tests executing extracted production LED code:
+  LED-only scan does not change raw keys or commit an input frame;
+  active audio DMA half takes priority; same-column half-glow pulse retained;
+  scan collision guard; input scan still reads and commits buttons;
+  fixed LED dwell; narrow 12ms refresh eligibility; exact rollback to FM-1_776.
+- Nested FM-1_776 -> FM-1_777 wrapper tested with a stubbed inherited build;
+  per-stage fingerprints and cleanup are asserted. NO JieLi compiler or firmware
+  flashing was exercised by this test.
+- Original user-custom FM-1_774 bank, Project Sync/recovery, main audio DSP,
+  dual compressors, display UI/mute semantics and manual chop fixes are inherited.
+- Original memory safety gates unchanged. This is NOT an installable firmware.
+- Runtime safety cannot be verified off-device. Review the JieLi linker output,
+  independently audit the candidate firmware and test audio deadline with all
+  six tracks and both compressors before approving a controlled M-UPGRADE.
+- 12ms refresh is a cooperative eligibility interval, not an interrupt deadline.
+- The new LED-only scan does add GPIO scan work if the foreground has been busy.
