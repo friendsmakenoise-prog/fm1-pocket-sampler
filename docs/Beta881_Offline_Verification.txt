@@ -1,0 +1,21 @@
+FM-1 B-Boy Edition Beta 8.8.1 / FM-1_780 — local verification
+============================================================
+STATUS: SOURCE PATCH / REVIEW ONLY. Not a linked or flashable firmware.
+
+Reference input: user-uploaded Beta880_MemoryRecovery_Review_Bundle.zip
+Read/generated source: bboy_beta43.c (SHA256 c43381709b23cc5409d1e3b473ca7d7644b33462523182d15fb3d8c40d699cf0)
+Candidate generated source (SHA256 4724aaa341b4097c8678bd18e73eeb1186422e62c997edd976ab5367149d303b)
+Exact patch then reverse to original: PASS
+Only four intentionally allowed edits to the existing 779 generated C: PASS
+Audio callback C compilation with native host compiler (reference + patched): PASS
+Reference and patched feedback ring bytes identical: PASS
+Reference and patched output block boundaries identical: PASS
+Native audio transient-step improvement in deterministic simulation: PASS
+Native phase and tail state identical: PASS
+Nested 778/779/780 hash scope and exact three Mac CLI args: PASS
+
+10 offline tests run: 9 PASS, 1 SKIPPED (full 773 baseline on user's Mac).
+No JieLi linker/build, boot/OTA preflight, RAM/CPU measurement, hardware upload,
+or on-device audio test performed in this environment.
+
+DO NOT INSTALL until separate review of the actual Mac-generated review bundle.
