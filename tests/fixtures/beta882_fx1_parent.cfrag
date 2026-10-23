@@ -1,0 +1,106 @@
+static uint8_t bb77_ulaw_encode(int32_t pcm)
+{
+    uint32_t mag,segment=0u;
+    uint8_t mask;
+    if(pcm<0){mag=(uint32_t)(-pcm);mask=0x7Fu;}
+    else{mag=(uint32_t)pcm;mask=0xFFu;}
+    if(mag>32635u)mag=32635u;
+    mag+=132u;
+    while(segment<7u && mag>(0xFFu<<segment))segment++;
+    return (uint8_t)(((segment<<4u)|((mag>>(segment+3u))&15u))^mask);
+}
+
+static int32_t bb77_ulaw_decode(uint8_t code)
+{
+    uint32_t u=(uint32_t)(code^0xFFu);
+    int32_t mag=(int32_t)((((u&15u)<<3u)+132u)<<((u>>4u)&7u))-132;
+    return (u&0x80u)?-mag:mag;
+}
+
+static void bb77_delay_prepare(uint32_t bpm)
+{
+    uint32_t n=0u,quarter;
+    if(bpm<40u)bpm=40u;
+    if(bpm>240u)bpm=240u;
+    if(bb77_bpm_cache==bpm && bb77_mode_cache==bb74_delay_mode)return;
+    bb77_bpm_cache=(uint16_t)bpm;
+    bb77_mode_cache=bb74_delay_mode;
+    quarter=330750u/bpm; /* 44,100 / 8 * 60 samples per quarter */
+    switch(bb74_delay_mode){
+        case 0u:n=469u;break; /* ROOM: 85ms */
+        case 1u:n=662u;break; /* SLAP: 120ms */
+        case 2u:n=quarter/2u;break; /* 1/8 */
+        case 3u:n=(quarter*3u)/4u;break; /* dotted 1/8 */
+        case 4u:n=quarter/4u;break; /* 1/16 */
+        default:n=quarter/6u;break; /* triplet 1/16 */
+    }
+    bb77_clamped=(uint8_t)(n>=BB77_RING);
+    if(n>=BB77_RING)n=BB77_RING-1u;
+    if(n<8u)n=8u;
+    bb77_frames=(uint16_t)n;
+}
+
+static int64_t bb77_delay_tap_bus(uint32_t ch,int64_t sample)
+{
+    uint32_t level;
+    int32_t clipped;
+    if(ch>=6u)return sample;
+    level=(uint32_t)bb74_delay[ch];
+    if(!level)return sample;
+    /* Saturate only the SEND path. Never alter the clean/dry signal. */
+    clipped=sample>8388607LL?8388607:
+            (sample<(-8388608LL)?(-8388608):(int32_t)sample);
+    bb77_frame_send+=(clipped*(int32_t)level)/100;
+    if(clipped){bb77_active=1u;bb77_tail=352800u;} /* 8s max tail */
+    return sample;
+}
+
+static int64_t bb77_delay_mix(int64_t dry)
+{
+    uint32_t read;
+    int32_t input,write_sample;
+    int64_t sum;
+    if(!bb77_active){
+        /* Keep rolling over zero-filled ring after a complete tail. */
+        if(++bb77_phase==BB77_DECIM){bb77_phase=0;bb77_ring[bb77_pos]=0u;
+            if(++bb77_pos==BB77_RING)bb77_pos=0u;}
+        return dry;
+    }
+    bb77_sum+=bb77_frame_send;
+    if(bb77_phase==0u){
+        read=(uint32_t)bb77_pos+BB77_RING-(uint32_t)bb77_frames;
+        if(read>=BB77_RING)read-=BB77_RING;
+        bb77_wet_hold=bb77_ulaw_decode((uint8_t)(bb77_ring[read]^0xFFu))*256;
+        /* Two adjacent stored samples, read one decimated frame apart.
+         * Interpolate the audible WET return at 44.1 kHz without
+         * touching G.711 encoding, feedback gain or the stored ring.
+         * Delay frames are always >=8, so read+1 is already stored. */
+        {uint32_t ahead=read+1u;int32_t next;
+         if(ahead==BB77_RING)ahead=0u;
+         next=bb77_ulaw_decode((uint8_t)(bb77_ring[ahead]^0xFFu))*256;
+         bb881_wet_out=bb77_wet_hold;
+         bb881_wet_step=(next-bb77_wet_hold)>>3u;}
+    }else{
+        bb881_wet_out+=bb881_wet_step;
+    }
+    /* Shared return amount remains fixed at 60% for this hardware phase.
+     * Existing GLO K2 sets 0..88% feedback (not a master send amount). */
+    sum=dry+(((int64_t)bb881_wet_out*19661LL)>>15);
+    if(++bb77_phase==BB77_DECIM){
+        bb77_phase=0u;
+        input=bb77_sum/8;
+        bb77_sum=0;
+        input+=(int32_t)(((int64_t)bb77_wet_hold*(int64_t)bb74_feedback)/100LL);
+        write_sample=input>>8u;
+        if(write_sample>32635)write_sample=32635;
+        if(write_sample<(-32635))write_sample=(-32635);
+        bb77_ring[bb77_pos]=(uint8_t)(bb77_ulaw_encode(write_sample)^0xFFu);
+        if(++bb77_pos==BB77_RING)bb77_pos=0u;
+    }
+    if(!bb77_frame_send && bb77_tail){
+        --bb77_tail;
+        if(!bb77_tail){bb77_active=0u;bb77_wet_hold=0;bb77_sum=0;
+            bb881_wet_out=0;bb881_wet_step=0;}
+    }
+    return sum;
+}

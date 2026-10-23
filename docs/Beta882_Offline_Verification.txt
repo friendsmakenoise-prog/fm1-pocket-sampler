@@ -1,0 +1,18 @@
+B-BOY BETA 8.8.2 / FM-1_781 -- OFFLINE VERIFICATION (SOURCE PATCH ONLY)
+
+Authenticated FM-1_780 input: user-uploaded Beta881_DelayDeclick_Review_Bundle.zip / bboy_beta43.c
+Parent linked-source SHA256: 4724aaa341b4097c8678bd18e73eeb1186422e62c997edd976ab5367149d303b
+Expected FM-1_781 linked-source SHA256: 610b515305939ccfb39df7004e9e9a8a07d9bb89ab8811ed624f61e467f02e2f
+Source alterations: six unique, hash-pinned, byte-reversible anchored edits.
+Controller K2 max feedback 88 -> 78; stale values normalised before cached-prepare return.
+Last-nonzero-send tail timer 352800 -> 220500 frames (8 -> 5 seconds @ 44.1kHz).
+Last 16384 frames audible wet fade only, ~371.5 ms; original dry mix retained.
+Original 2560-byte μ-law delay ring and 780 de-click interpolation unchanged.
+CPU: extra conditional/64-bit wet scale during fade; hardware usage unmeasured.
+No new global/static DSP audio buffer; feedback G.711 encode, tap and wet interpolation unchanged.
+Native C regression: feedback cap, timer, dry output, fade onset/end, identical full ring contents.
+Nested 778/779/780/781 SHA handoff and Mac launcher arg checks included.
+Full source lineage (773 -> 781) must pass on owner's Mac before link.
+
+NO JieLi toolchain available here; no FM-1_781 FWSC compiled or audited here.
+DO NOT FLASH; submit Beta882_TailTune_Review_Bundle.zip after Mac build.
