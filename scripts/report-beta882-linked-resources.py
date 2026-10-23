@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only FM-1_781 final-link ELF and FWSC byte-integrity audit (FIX 4).
+"""Read-only FM-1_781 final-link ELF and FWSC byte-integrity audit (FIX 5).
 
 For the proven project build path:
   994 raw linker image -> exact 2/6-note caption fix + hide caption
@@ -23,7 +23,7 @@ ELF=BUILD/'bboy_beta43.elf'  # FINAL ELF -- NEVER bboy_beta35.elf
 IMAGE=BUILD/'bboy_beta43.bin'
 SOURCE=BUILD/'beta43_src/bboy_beta43.c'
 FWSC=BUILD/'FM1_BBoy_Beta882_TailTune_FM-1_781_REVIEW_ONLY.fwsc'
-OUT=BUILD/'Beta882_Linked_Resources_FINAL.txt'
+OUT=BUILD/'Beta882_Linked_Resources_VERIFIED.txt'
 EXPECTED_FW='22c8f89f1c23d1e4a87028b8a6a1e127828e3a2e4ddfdd06f8d771d11199e55b'
 EXPECTED_SOURCE='610b515305939ccfb39df7004e9e9a8a07d9bb89ab8811ed624f61e467f02e2f'
 EXPECTED_BANK='98ca2c82ba5af4e4e2d2367a649a52fb511fc61951990087baea1b05448bba62'
@@ -32,7 +32,9 @@ FWSC_ID=b'FM-1_781'
 APP_SLOT=581564
 BANK_OFFSET=0x484bb
 BANK_BYTES=230400
-CAPTION_OFFSET=0x81611
+CAPTION_OFFSET=0x81612
+CAPTION_PREVIOUS=b'MONO 1 NOTE\x00'
+CAPTION_FOLLOWING=b'CLEAR TRACK\x00'
 EXPECTED_APP_FREE=17908
 OLD_CAPTION=b'POLY 2 NOTES\x00'
 NEW_CAPTION=b'POLY 6 NOTES\x00'
@@ -71,8 +73,20 @@ def compare_linked_to_fwsc(raw:bytes,app:bytes)->dict:
     require((olds,news) in ((1,0),(0,1)),'linked old FM caption unexpected or duplicated')
     caption_at=raw.index(OLD_CAPTION if olds else NEW_CAPTION)
     require(caption_at==CAPTION_OFFSET,
-            'final ELF caption location inconsistent with audited FWSC: '+
-            'linked 0x%05X, packaged 0x%05X (possible stale ELF/source pair)'%(caption_at,CAPTION_OFFSET))
+            'final ELF caption location unexpected: linked 0x%05X, pinned 0x%05X' %
+            (caption_at,CAPTION_OFFSET))
+    # Previous FIX4 accidentally used the immediately preceding NUL terminator
+    # as the start of the suppressed caption. The 781 firmware has a 14-byte
+    # apparent zero run: 1 byte belongs to MONO 1 NOTE, and ONLY the following
+    # 13 bytes belong to POLY 2/6 NOTES. Pin both neighbouring intact strings.
+    start=caption_at-len(CAPTION_PREVIOUS)
+    after=caption_at+len(NEW_CAPTION)
+    require(start>=0 and raw[start:caption_at]==CAPTION_PREVIOUS and
+            app[start:caption_at]==CAPTION_PREVIOUS,
+            'caption predecessor/terminator differs between final ELF and FWSC')
+    require(raw[after:after+len(CAPTION_FOLLOWING)]==CAPTION_FOLLOWING and
+            app[after:after+len(CAPTION_FOLLOWING)]==CAPTION_FOLLOWING,
+            'caption successor differs between final ELF and FWSC')
     require(app[CAPTION_OFFSET:CAPTION_OFFSET+len(NEW_CAPTION)]==b'\x00'*len(NEW_CAPTION),
             'historical caption not suppressed in packaged FWSC')
     out=bytearray(raw)
@@ -187,7 +201,7 @@ def main():
         'Generated source SHA256: '+sha(src),
         'AC791N, two firmware identity records: PASS',
         'A/B/C 230400-byte sample bank SHA256: PASS',
-        'Historical caption suppression at '+v['caption_site']+': PASS',
+        'Historical caption suppression at '+v['caption_site']+' (13 bytes; neighbouring labels preserved): PASS',
         'Pinned FM-1_994 -> FM-1_781 identity sites: '+', '.join(v['identity_sites'])+': PASS',
         'Fresh final ELF byte comparison outside bank/caption/identities: PASS',
         'Application free tail: %d bytes (16KiB protected reserve + %d spare)'%(tail,tail-16384),

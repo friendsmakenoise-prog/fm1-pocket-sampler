@@ -18,10 +18,16 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(check.BANK_BYTES,230400)
         self.assertEqual(check.EXPECTED_APP_FREE,17908)
         self.assertEqual(check.BANK_OFFSET,0x484bb)
-        self.assertEqual(check.CAPTION_OFFSET,0x81611)
+        self.assertEqual(check.CAPTION_OFFSET,0x81612)
         self.assertEqual(check.FWSC_ID,b'FM-1_781')
         self.assertEqual(check.COMPILER_ID,b'FM-1_994')
         self.assertEqual(check.BASELINE_780_RAM,95552)
+    def test_caption_boundary_is_a_13_byte_region_not_14(self):
+        self.assertEqual(len(check.OLD_CAPTION),13)
+        self.assertEqual(len(check.NEW_CAPTION),13)
+        self.assertEqual(check.CAPTION_PREVIOUS,b'MONO 1 NOTE\x00')
+        self.assertEqual(check.CAPTION_FOLLOWING,b'CLEAR TRACK\x00')
+        self.assertEqual(check.CAPTION_OFFSET,0x81612)
     def test_comparison_is_byte_exact(self):
         self.assertIn('out[:BANK_OFFSET]==app[:BANK_OFFSET]',SRC.read_text())
         self.assertIn('out[end:]==app[end:len(raw)]',SRC.read_text())
@@ -68,7 +74,7 @@ class AuditOnMacTests(unittest.TestCase):
 
     def test_replays_only_canonical_postlink_edits(self):
         result=check.compare_linked_to_fwsc(bytes(self.raw),self.app)
-        self.assertEqual(result['caption_site'],'0x81611')
+        self.assertEqual(result['caption_site'],'0x81612')
         self.assertEqual(result['identity_sites'],['0x81024','0x81AC6'])
     def test_preserves_prebank_payload_independence(self):
         synthetic=bytearray(self.raw)
@@ -85,6 +91,16 @@ class AuditOnMacTests(unittest.TestCase):
     def test_fails_wrong_identity_site(self):
         synthetic=bytearray(self.raw);synthetic[0x81024]=ord('X')
         with self.assertRaisesRegex(ValueError,'identity'):
+            check.compare_linked_to_fwsc(bytes(synthetic),self.app)
+    def test_fails_off_by_one_caption_predecessor_corruption(self):
+        synthetic=bytearray(self.raw)
+        synthetic[check.CAPTION_OFFSET-1]=ord('X')
+        with self.assertRaisesRegex(ValueError,'caption predecessor'):
+            check.compare_linked_to_fwsc(bytes(synthetic),self.app)
+    def test_fails_off_by_one_caption_successor_corruption(self):
+        synthetic=bytearray(self.raw)
+        synthetic[check.CAPTION_OFFSET+len(check.NEW_CAPTION)]=ord('X')
+        with self.assertRaisesRegex(ValueError,'caption successor'):
             check.compare_linked_to_fwsc(bytes(synthetic),self.app)
     def test_fails_wrong_caption(self):
         synthetic=bytearray(self.raw);synthetic[check.CAPTION_OFFSET]^=1
