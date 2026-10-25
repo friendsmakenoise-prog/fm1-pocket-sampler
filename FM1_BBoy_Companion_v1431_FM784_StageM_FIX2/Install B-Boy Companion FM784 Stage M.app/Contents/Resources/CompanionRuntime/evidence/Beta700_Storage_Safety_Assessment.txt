@@ -1,0 +1,43 @@
+B-BOY BETA 7.0.0 — CROSS-FIRMWARE STORAGE RETENTION AND SAFETY
+==============================================================
+Observed memory candidate: 0xA0000..0xDC000 (240 KiB) inside STOCK VM reserve.
+Pinned previous firmware: FM-1_993 / 0a9735e7b3fccfba7b8b866d730f42fe3c06545e8496174838ec5351e2a856e1
+Pinned current firmware: FM-1_994 / d26b721bfce0afc13691777df28205ef22d5dec1c89637e857ea853b6240c15a
+NO DEVICE WRITES OR ERASES; no new firmware or storage permission.
+
+PHYSICAL FLASH RETENTION OBSERVATION
+PASS: pre-upgrade Beta698 survey 2026-10-13T21:07:42+00:00: 960/960 pages ALL-FF
+PASS: post-upgrade Beta699 survey 2026-10-13T22:07:58+00:00: 960/960 pages ALL-FF
+PASS: 245,760 bytes report erased-state pattern before AND after upgrade
+PASS: Beta699 known-programmed positive-controls passed 2/2
+PASS: returned metadata: JEDEC and declared VM geometry unchanged
+OBSERVATION: an FM-1 firmware upgrade did not change this candidate region in the observations.
+NOT PROVEN: actual stock VM owner, long-term update behaviour, persistent write safety.
+COLD POWER CYCLE: user-requested before test, not independently attestable from USB report.
+NOT PROVEN: that every possible future installer preserves this region.
+NOTICE: the reused Beta698 scan program prints FM-1_993 in its original report title;
+        the Beta699 programmed-controls and verified firmware package provide the later identity evidence.
+
+OFFLINE POWER-FAIL RECOVERY MODEL (NOT FIRMWARE)
+PASS: old catalog recovered after interrupted data page
+PASS: torn catalog rejected
+PASS: valid new catalog selected after full commit
+PASS: damaged sample payload rejected using SHA256
+PASS: no live hardware interface; zero device writes
+
+CONSERVATIVE 4KiB ERASE-SECTOR PLANNING EXAMPLE
+Two reserve sectors (8192 bytes) and 58 data sectors; metadata spec is NOT deployed.
+10s/2s/4s at 14.4kB/s -> {'A': 36, 'B': 8, 'C': 15} data sectors; fits EMPTY: False
+NOTE: v0.10 meter uses 256-byte page alignment, not final flash allocator geometry.
+To replace an existing clip without losing the old bank, copy-on-write needs spare ERASED sectors.
+Full pool utilisation may prevent any atomic replacement until separate staging is available.
+
+OWNERSHIP BLOCKERS
+Stock JLFS reserves 0x97000..0xED000 as VM; no manufacturer release/ownership grant.
+Alternative SLOOP allocations do not determine stock VM/bootloader ownership.
+JieLi platform documentation describes update and VM-recovery operations; do not assume preservation.
+No proof every firmware-update path and recovery loader avoids the candidate sectors.
+No verified power-safe physical write protocol, erase granularity/endurance plan or rollback yet.
+No user data backup/restore contract if returning to stock firmware.
+AUTHORISATION: 0 persistent sample bytes. DO NOT ENABLE flash programming.
+RESULT: READ-ONLY RETENTION CHECK PASS; WRITES STILL BLOCKED

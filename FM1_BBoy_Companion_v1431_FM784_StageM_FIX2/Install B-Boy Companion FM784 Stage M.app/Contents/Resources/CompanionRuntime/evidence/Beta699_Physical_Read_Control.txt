@@ -1,0 +1,15 @@
+FM-1 B-BOY BETA 6.9.9 / FM-1_994 — NOR READ POSITIVE CONTROL
+====================================================================
+UTC: 2026-10-13T21:35:32+00:00
+MIDI IN: Felucca
+MIDI OUT: Felucca
+FWSC reference: /Users/frien/Documents/GitHub/fm1-pocket-sampler/hardware/ac791n/build/FM1_BBoy_Hardware_Beta699.fwsc
+FWSC SHA256: d26b721bfce0afc13691777df28205ef22d5dec1c89637e857ea853b6240c15a
+No device erase, program, write, allocation or raw flash data request.
+Control addresses are known-programmed application flash, outside candidate VM and OTA.
+No persistent sample-storage bytes authorised.
+SITE OFFSET PACKAGE_FF DEVICE_FF PACKAGE_FNV DEVICE_FNV RESULT
+0 0x04000 1 1 0x2BA4315E 0x2BA4315E MATCH
+1 0x05000 0 0 0xF52991C0 0xF52991C0 MATCH
+RESULT: POSITIVE FLASH READ CONTROLS MATCH 2/2
+FINAL: Read controls cannot establish manufacturer VM ownership or write permission.

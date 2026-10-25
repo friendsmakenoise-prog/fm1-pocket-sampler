@@ -1,0 +1,18 @@
+B-BOY COMPANION v0.10 — INTEGRATED HOST REGRESSION REPORT
+========================================================
+112/112 automated tests passed on Linux Python 3.13.
+91 original v0.9 tests retained; 21 additional candidate flash-pool and
+physical-survey / positive-control evidence validation tests added.
+GUI smoke test completed under Xvfb with Tk 8.6:
+  - full Companion initialises with all five original tabs
+  - Sample Storage tab scrolls and displays bundled historical evidence
+  - A/B/C values update BOTH reference ROM and candidate flash meters
+  - 10/2/4 sec proposal fits with 6,848 bytes remaining
+  - 12/3/3 sec proposal correctly reports 21,824 bytes over limit
+  - no hardware communication or physical writes performed during tests
+Bundled scan: 960/960 pages, 60/60 sectors, FF in every reported byte.
+Bundled programmed-data controls: 2/2 matches against installed FM-1_994.
+
+UNTESTED: physical Mac launch and physical MIDI queries with updated app.
+Firmware file and hardware write permissions: UNCHANGED.
+Authorised writable sample bytes: ZERO.

@@ -1,0 +1,18 @@
+B-BOY COMPANION v0.11 — INDEPENDENT RETENTION & GUI VALIDATION
+=============================================================
+Previous survey: Beta698_Full_960_Pages.txt
+After-upgrade survey: Beta700_After_Upgrade_960_Pages.txt
+Both reports: 960/960 pages with byte-count/fingerprint and 60 sectors
+Equal 960 reported page rows: YES
+Reported-page-list SHA256: 32ac702ba926e1ae4ab73a373dd31bfe60efe00cbaf32e29cfb70767fc749b01
+Live FM-1 hardware I/O during packaging: NONE
+New firmware/flash-write capability: NONE
+Authorised persistent sample bytes: 0
+Existing Companion functional unit tests: 112/112 retained
+New sector/retention unit tests: 15/15 passed
+Full suite: 127/127 passed
+Desktop Xvfb GUI smoke: PASS (5 tabs, FM-1_994 historical retention label)
+10s/2s/4s: 59 of 58 proposed data sectors (OVER 1)
+5.333s x3: 57/58 initial fit; insufficient headroom to stage clip replacement
+6s/2s/2s: 38/58 data sectors; 20 spare (theoretical only)
+OUTCOME: DESKTOP APPLICATION TEST PASS, MAC USER TEST STILL REQUIRED.

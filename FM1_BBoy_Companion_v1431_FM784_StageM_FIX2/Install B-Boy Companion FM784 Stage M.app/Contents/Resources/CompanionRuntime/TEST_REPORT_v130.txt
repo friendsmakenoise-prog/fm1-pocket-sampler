@@ -1,0 +1,15 @@
+B-BOY COMPANION v0.13 — OFFLINE VERIFICATION SUMMARY
+2026-10-14
+Automated suite: 171 tests PASS in 23.037s.
+Native GUI smoke test (Xvfb): PASS; six tabs present; Build & Install target FM-1_997.
+Pinned firmware input: confirmed user-tested FM-1_996
+  sha256 8311e231acf72f3f4a4ab2301be46c7e9336cb6b9fd0758b9a0bcf785e3689ba
+  FWSC 699,956 bytes; no external source checkout needed for firmware builds.
+Firmware generation test: synthetic bank variation, FM-1_997 and FM-1_998.
+Independent read-only parser/auditor: PASS generated FWSC and protected bytes.
+Audit-failure test: tampered candidate correctly rejected.
+Invalid bank metadata, no-change bank, unpinned baseline and invalid version: STOP.
+Packaging integration: macOS Objective-C native installer retained from hardware-tested v0.12.6.
+No direct flash, no writes to manufacturer VM/BTIF/USR and no firmware M-UPGRADE automation.
+LIMITATION: only FM-1_997 through FM-1_999 fit known fixed-length firmware ID.
+IMPORTANT: macOS installer and FM-1_997 firmware output NOT yet exercised on user's Mac/hardware.

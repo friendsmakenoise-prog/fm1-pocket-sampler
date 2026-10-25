@@ -1,0 +1,13 @@
+B-BOY COMPANION v0.12.3 — AUDIO ARCHITECTURE REPAIR
+================================================
+FULL OFFLINE REGRESSION: 154 tests PASS (Python 3.13, Linux runner).
+FOCUSED ARCHITECTURE TESTS: 19 PASS, including 6 new v0.12.3 scenarios.
+Verification: correct private module resolution in isolated interpreter,
+wrong-architecture rejection, atomic private dependency replacement,
+no overwrite of current support folder on failed verification.
+Original v0.12.2 recording, USB, bank, waveform and storage regression
+suite included. Python source mirrors app Resources exactly.
+
+NOT YET VERIFIED: installation and physical CoreAudio / EVO 4 enumeration
+on the user's Intel-mode Python 3.13 macOS runtime. Device USB and FM-1
+firmware not accessed or changed.

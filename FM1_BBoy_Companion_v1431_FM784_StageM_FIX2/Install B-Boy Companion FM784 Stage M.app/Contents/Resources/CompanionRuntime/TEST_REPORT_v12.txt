@@ -1,0 +1,3 @@
+B-Boy Companion v0.12 — checks are executed by the accompanying test suite.
+Mac-specific Finder app launching, microphone permissions, CoreAudio and
+TkDND extension need physical macOS verification; no hardware firmware writes.

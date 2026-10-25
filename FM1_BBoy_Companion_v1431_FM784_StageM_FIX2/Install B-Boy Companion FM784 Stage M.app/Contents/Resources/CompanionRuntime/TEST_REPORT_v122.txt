@@ -1,0 +1,11 @@
+B-BOY COMPANION v0.12.2 — AUDIO BACKEND REPAIR
+==================================================
+- App-private, per-Python-version/architecture dependencies
+- Actual import and CoreAudio query required before install reports success
+- Underlying ModuleNotFoundError vs nested dependency failure distinguished
+- Finder launcher probes same audio path as running app
+- Copy Diagnostics button for sharing detailed errors
+- Existing recorder, loopback, waveform, USB and bank library preserved
+- New patch tested with unit + mocked backend/device queries
+- Local macOS/CoreAudio hardware enumeration still requires user verification
+- No firmware alterations or VM writes

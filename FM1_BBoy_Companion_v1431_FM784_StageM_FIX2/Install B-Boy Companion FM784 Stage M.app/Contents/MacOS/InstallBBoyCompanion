@@ -1,0 +1,63 @@
+#!/bin/zsh
+# Finder-clickable installer; builds a small Objective-C Cocoa host with Apple clang.
+# The original v0.12.5 used Swift and hit a missing x86_64 Swift stdlib on this Mac.
+set -euo pipefail
+RESOURCE_DIR="$(cd "${0:A:h}/../Resources" && pwd)"
+LOG_DIR="$HOME/Library/Logs/B-Boy Companion"
+/bin/mkdir -p "$LOG_DIR"
+LOG="$LOG_DIR/Installer.log"
+notify_error() {
+  /usr/bin/osascript -e 'display dialog "Companion could not finish native setup. Open ~/Library/Logs/B-Boy Companion/Installer.log and send it to ChatGPT. Your older apps are untouched." buttons {"OK"} default button "OK" with title "B-Boy Companion"' >/dev/null 2>&1 || true
+}
+exec >>"$LOG" 2>&1
+TRAPZERR() { local rc=$?; echo "INSTALL FAILED ($rc): $(date)"; notify_error; }
+print "========== B-BOY COMPANION v0.14.31 FM784 STAGE M INSTALL =========="
+print "Time: $(date)"
+print "Mac: $(/usr/bin/sw_vers -productVersion), host arch $(/usr/bin/uname -m)"
+if [[ ! -f "$RESOURCE_DIR/BBoyNativeHost.m" ]]; then
+  echo "STOP: Missing native host source" >&2
+  exit 2
+fi
+CLANG="$(/usr/bin/xcrun --sdk macosx --find clang)"
+SDK="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
+print "Compiler: $CLANG"
+print "SDK: $SDK"
+if [[ ! -x "$CLANG" || ! -d "$SDK" ]]; then
+  echo "STOP: Apple clang or macOS SDK missing. Check Xcode Command Line Tools." >&2
+  exit 3
+fi
+DEST_DIR="$HOME/Applications"
+/bin/mkdir -p "$DEST_DIR"
+STAGING="$(/usr/bin/mktemp -d "$DEST_DIR/.bboy-v1431-fm784-install.XXXXXXXX")"
+cleanup() { [[ ! -d "$STAGING" ]] || /bin/rm -rf "$STAGING"; }
+trap cleanup EXIT
+APP="$STAGING/B-Boy Companion FM784 Stage M.app"
+/bin/mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+/bin/cp "$RESOURCE_DIR/NativeInfo.plist" "$APP/Contents/Info.plist"
+/bin/cp -R "$RESOURCE_DIR/CompanionRuntime/." "$APP/Contents/Resources/"
+# Stage M preflight: never install a version with a stale FX/identity helper.
+PY_TEST="${RESOURCE_DIR}/CompanionRuntime/test_bboy_fm784_stageM.py"
+[[ -f "$PY_TEST" ]] || { print "STOP: FM784 companion offline test missing" >&2; exit 4; }
+PYTHON3="$(command -v python3 || true)"
+[[ -n "$PYTHON3" ]] || { print "STOP: Python 3 needed for compatibility preflight" >&2; exit 4; }
+"$PYTHON3" "$PY_TEST"
+print "Compiling Objective-C host (no Swift stdlib)..."
+"$CLANG" -x objective-c -fobjc-arc -fblocks -O1 \
+  -mmacosx-version-min=10.15 -isysroot "$SDK" \
+  "$RESOURCE_DIR/BBoyNativeHost.m" -framework AppKit -framework AVFoundation \
+  -framework Foundation -o "$APP/Contents/MacOS/BBoyCompanion"
+print "Native compile completed. Signing and verifying..."
+/usr/bin/codesign --force --sign - --options runtime \
+  --entitlements "$RESOURCE_DIR/AudioInput.entitlements" "$APP"
+/usr/bin/codesign --verify --strict --verbose=2 "$APP"
+print "Signed app verified. Installing..."
+OLD="$DEST_DIR/B-Boy Companion FM784 Stage M.app"
+if [[ -e "$OLD" ]]; then
+  print "STOP: FM784 Stage M app already exists; existing apps are never overwritten." >&2
+  exit 7
+fi
+/bin/mv "$APP" "$OLD"
+print "Installed: $OLD"
+print "Opening B-Boy Companion..."
+/usr/bin/open "$OLD"
+print "========== INSTALL COMPLETE =========="

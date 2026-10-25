@@ -1,0 +1,41 @@
+FM-1 B-BOY / STAGE M / FM-1_784 — HARDWARE TESTS
+================================================
+No new firmware build or installation in this package.
+No Flash or erase commands in the new report script. Your existing
+scripts/fm1-stageM-double-read.py is the read-only Stage M USB client.
+
+PHASE 1 — PROJECT SYNC (normal boot, Companion v0.14.31)
+1. Verify the unit actually identifies as FM-1_784, samples A/B/C and SEQ play.
+2. Stop the transport and release all keys. HOME > tap SAVE to take RAM snapshot.
+3. In Companion Projects / Sync select exact USB-MIDI IN and OUT device ports.
+4. Save FM-1 song to Mac using a NEW filename (.bboyproj); verify the
+   status reports complete FX (78-byte mixer section), and that Open desktop
+   project shows integrity verification for the same song.
+5. Only after the original .bboyproj is safely archived, create or use a
+   disposable RAM song, open the saved .bboyproj and select Send project to
+   FM-1. This deliberately REPLACES current live RAM song; no onboard flash.
+6. Confirm bar/step pattern, track mutes, synth/bass, A/B/C sample bank and
+   chop positions, and mixer/FX settings. DO NOT expect power-cycle retention.
+
+PHASE 2 — READ-ONLY FULL-FLASH BACKUP (FM-1_784 Stage M ONLY)
+1. Close Companion completely, stop playback and switch the FM-1 OFF.
+2. Hold OCT DOWN while powering ON. Require screen to show application's
+   USB RECOVERY screen; this is NOT 'WL82 UBOOT1.00' ROM recovery.
+3. Run the existing client to list MIDI ports, without talking to device:
+      python3 scripts/fm1-stageM-double-read.py --list
+4. Note exact INPUT and OUTPUT names printed (do not guess). Replace below:
+      python3 scripts/fm1-stageM-double-read.py \
+        --execute-readonly --confirmed-firmware FM-1_784 --confirm-app-recovery \
+        --input 'EXACT INPUT NAME' --output 'EXACT OUTPUT NAME'
+5. Keep the unit on that screen; do not launch Companion during the read.
+   The script attempts TWO entire 1,048,576-byte reads and checks equality.
+   A failure/timeout is a STOP. Do not retry by bypassing safety gates.
+   Success prints MATCH and writes flash-read-1.bin/flash-read-2.bin locally.
+6. Run the new report script (offline host files only):
+      python3 scripts/report-beta895-stageM-backup.py
+7. Upload ONLY hardware/ac791n/build/Beta895_StageM_Flash_Verification.txt
+   and the terminal success/error TEXT (never the 1MiB .bin files).
+
+SAFETY: This stage does NOT authorise flash writes, erase, project persistence,
+stock updater changes, restoration, or ownership of apparently empty VM sectors.
+Do not leave the project in an un-backed-up RAM state during these tests.

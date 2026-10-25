@@ -1,0 +1,27 @@
+FM-1 B-BOY BETA 7.0.0 — RETENTION GATE PREFLIGHT
+==================================================
+OFFLINE-ONLY preflight; never writes, erases or reads live flash.
+PASS: oldscan available: Beta698_Full_960_Pages.txt
+PASS: control available: Beta699_Physical_Read_Control.txt
+PASS: fw698 available: FM1_BBoy_Hardware_Beta698.fwsc
+PASS: fw699 available: FM1_BBoy_Hardware_Beta699.fwsc
+PASS: report698 available: Beta698_Build_Report.txt
+PASS: report699 available: Beta699_Build_Report.txt
+PASS: scanner available: bboy_beta698_scan.py
+PASS: probe available: bboy_beta697_probe.py
+PASS: fw698 pinned FWSC SHA256
+PASS: fw699 pinned FWSC SHA256
+PASS: scanner pinned FWSC SHA256
+PASS: probe pinned FWSC SHA256
+PASS: report698 source/build identity, hash and headroom
+PASS: report698 declares OTA-only write gate; no new storage writes
+PASS: report699 source/build identity, hash and headroom
+PASS: report699 declares OTA-only write gate; no new storage writes
+PASS: strict historical 960-page all-FF survey integrity
+PASS: both physical programmed-flash read controls MATCH
+PASS: programmed-controls reference pinned FM-1_994 package
+PASS: historical survey precedes Beta699 positive-control test
+PASS: candidate remains within official-stock VM reservation
+PASS: candidate does not overlap excluded VM neighbors or OTA stage
+RESULT: READY FOR OPTIONAL READ-ONLY RESURVEY
+DO NOT INTERPRET THIS AS STORAGE OWNERSHIP OR WRITABILITY.
