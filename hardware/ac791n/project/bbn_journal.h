@@ -30,7 +30,8 @@ typedef int (*bbn_validate)(const uint8_t*,size_t,const uint8_t[32],void*);
 enum { BBN_OK=0, BBN_EMPTY=1, BBN_BAD=-1, BBN_IO=-2,
        BBN_CLAIM=-3, BBN_CAPACITY=-4, BBN_VERIFY=-5 };
 
-/* Both operations refuse an unassigned base, even in synthetic tests. */
+/* Both operations refuse unassigned/zero/out-of-1MiB bases. A nonzero
+ * address still requires proof of ownership before device I/O binding. */
 int bbn_save(const bbn_io*,const uint8_t*,size_t,const uint8_t[32],
              bbn_validate,void*);
 int bbn_load(const bbn_io*,uint8_t*,size_t,size_t*,const uint8_t[32],
