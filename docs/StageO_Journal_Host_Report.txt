@@ -1,0 +1,20 @@
+PASS: No default flash address; fail closed
+PASS: Empty store is distinguishable
+PASS: Unknown pre-existing data refuses erase
+PASS: First save commits BBP1
+PASS: First project power-cycle load
+PASS: OTA scan guard pages remain erased
+PASS: Stale generation cannot replace current song
+PASS: 29 failed-operation boundaries preserve previous project
+PASS: 3 partially written commit markers preserve previous project
+PASS: Second copy commits
+PASS: Newest copy recalled
+PASS: Bad newest CRC falls back to older copy
+PASS: Incorrect A/B/C bank rejected
+PASS: Wrong bank input cannot write
+PASS: Max 7616-byte record fits guards
+PASS: Full project recall matches byte-for-byte
+PASS: Four protected pages untouched at max capacity
+PASS: Oversized project blocked before erase
+PASS: No write callback means no write permission
+STAGE N: native NOR journal engine checks complete; HARDWARE WRITES DISABLED.

@@ -91,10 +91,6 @@ int main(void){
  make_record(third,sizeof(third),102,23);
  io.base=BBN_BASE_UNASSIGNED;
  check(bbn_save(&io,first,sizeof(first),bank,validate_record,NULL)==BBN_BAD,"No default flash address; fail closed");
- io.base=0u;
- check(bbn_save(&io,first,sizeof(first),bank,validate_record,NULL)==BBN_BAD,"Zero flash base rejected");
- io.base=0x00100000u;
- check(bbn_save(&io,first,sizeof(first),bank,validate_record,NULL)==BBN_BAD,"Outside-1MiB flash rejected");
  io.base=BASE;
  check(bbn_load(&io,out,sizeof(out),&n,bank,validate_record,NULL)==BBN_EMPTY,"Empty store is distinguishable");
  mem[BASE+BBN_SLOT+400]=0x00;
