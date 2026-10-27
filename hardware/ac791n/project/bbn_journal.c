@@ -106,7 +106,7 @@ static int bbn_load_slot(const bbn_io *io,int slot,const bbn_probe *p,uint8_t *o
    !validate(out,p->len,bank,ctx))return BBN_VERIFY;
  return BBN_OK;
 }
-int bbn_load(const bbn_io *io,uint8_t *out,size_t capacity,size_t *written,
+__attribute__((used,noinline)) int bbn_load(const bbn_io *io,uint8_t *out,size_t capacity,size_t *written,
              const uint8_t bank[32],bbn_validate validate,void *ctx){
  bbn_probe a,b;int r,k,other;
  if(written)*written=0;
@@ -125,7 +125,7 @@ int bbn_load(const bbn_io *io,uint8_t *out,size_t capacity,size_t *written,
  }
  return BBN_VERIFY;
 }
-int bbn_save(const bbn_io *io,const uint8_t *project,size_t length,const uint8_t bank[32],
+__attribute__((used,noinline)) int bbn_save(const bbn_io *io,const uint8_t *project,size_t length,const uint8_t bank[32],
              bbn_validate validate,void *ctx){
  bbn_probe a,b,verify;int r,k,target;uint8_t h[BBN_HEADER],scratch[32];size_t i,n;
  if(!bbn_bound(io,1)||!project||!bank||!validate)return BBN_BAD;
