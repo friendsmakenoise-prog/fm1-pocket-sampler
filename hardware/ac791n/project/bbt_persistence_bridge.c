@@ -1,0 +1,110 @@
+/* FM-1_787 / Stage T: compact BBP2 on-device SAVE/LOAD path.
+ * REVIEW ONLY. No storage allocation, syscfg ID, NOR read/erase/program or
+ * manufacturer flash rights. The two callback pointers MUST remain null.
+ * Boot behavior and RAM-only HOME SAVE/LOAD are inherited unchanged.
+ * Actual BBP2 bytes never reach a device storage backend in this build.
+ */
+#ifndef BBT_FM787_AUTHORISE_STORE
+#define BBT_FM787_AUTHORISE_STORE 0
+#endif
+#if BBT_FM787_AUTHORISE_STORE
+#error "STOP: physical storage requires proof of user-owned keys, VM quota, power-cut and OTA retention before activation"
+#endif
+static const char BB785_PERSISTENCE_MARKER[] __attribute__((used)) =
+ "BB785 PERSISTENCE BRIDGE SAFE RAM 785";
+static const char BB787_COMPACT_MARKER[] __attribute__((used)) =
+ "BB787 BBP2 COMPACT SAVE LOAD WIRED NO PHYSICAL STORAGE 787";
+typedef int (*bb787_write_cb)(void *ctx,const uint8_t *bytes,size_t n);
+typedef int (*bb787_read_cb)(void *ctx,uint8_t *bytes,size_t cap,size_t *n);
+typedef struct { void *ctx; bb787_read_cb read; bb787_write_cb write; } bb787_io_t;
+/* No callback installation, user VM key, or flash address in this build. */
+static volatile bb787_io_t bb787_io = { 0, 0, 0 };
+static volatile uint16_t bb787_compact_bytes; /* tiny diagnostic size only */
+static volatile int8_t bb787_store_result;
+
+static int bb787_encode_legacy(uint8_t *dst,size_t cap,const uint8_t bank[32],
+ uint32_t gen,const bbp2_section *sec,size_t count,size_t *written){
+ bb71_section legacy[8]; size_t i;
+ if(count!=8u)return BB71_BAD_ARGUMENT;
+ for(i=0u;i<8u;i++){
+  legacy[i].tag=sec[i].tag;
+  legacy[i].bytes=sec[i].bytes;
+  legacy[i].length=sec[i].length;
+ }
+ return bb71_encode(dst,cap,bank,gen,legacy,count,written);
+}
+static void bb787_sinks(bbp2_sink sinks[8]){
+ sinks[0]=(bbp2_sink){1u,bb71d_seq,(uint16_t)sizeof(bb71d_seq),0u};
+ sinks[1]=(bbp2_sink){2u,bb71d_drum,(uint16_t)sizeof(bb71d_drum),0u};
+ sinks[2]=(bbp2_sink){3u,bb71d_sample,(uint16_t)sizeof(bb71d_sample),0u};
+ sinks[3]=(bbp2_sink){4u,bb71d_synth,(uint16_t)sizeof(bb71d_synth),0u};
+ sinks[4]=(bbp2_sink){5u,bb71d_mix,(uint16_t)sizeof(bb71d_mix),0u};
+ sinks[5]=(bbp2_sink){6u,bb71d_globals,(uint16_t)sizeof(bb71d_globals),0u};
+ sinks[6]=(bbp2_sink){7u,bb71d_bass,(uint16_t)sizeof(bb71d_bass),0u};
+ sinks[7]=(bbp2_sink){8u,bb721_arp_bytes,(uint16_t)sizeof(bb721_arp_bytes),0u};
+}
+/* Save: only overwrite the RAM BBP1 record once an explicitly bound store
+ * exists; the SOURCE data lives independently in Stage D scratch arrays.
+ * Irrespective of store result, rehydrate BBP1 for Companion/USB. If the
+ * rehydration fails, invalidate the RAM record; LIVE music is unaffected.
+ */
+static void bb785_save_after_snapshot(void){
+ bb71_section views[8]; bb71_metadata meta;
+ bbp2_sink sinks[8];bbp2_section sec[8];
+ size_t i,compact=0u,restored=0u,original;int rc,wr;
+ if(!bb71_record_valid || !bb787_io.write)return;
+ original=bb71_record_size;
+ if(original<BB71_HEADER_BYTES || original>BB721_WIRE_CAP ||
+   bb71_decode(bb71_record,original,bb71_bank,views,8u,&meta)!=BB71_OK ||
+   meta.section_count!=8u)return;
+ bb787_sinks(sinks);
+ for(i=0;i<8u;i++){
+  if(views[i].tag!=sinks[i].tag || views[i].length>sinks[i].capacity)return;
+  /* The Stage D scratch arrays are independent of bb71_record. */
+  sec[i]=(bbp2_section){views[i].tag,sinks[i].bytes,views[i].length};
+  if(!bb71_equal_bytes(views[i].bytes,sinks[i].bytes,views[i].length))return;
+ }
+ rc=bbp2_encode_sections(sec,8u,bb71_bank,meta.generation,
+                           bb71_record,BB721_WIRE_CAP,&compact);
+ if(rc==BBP2_NOT_SMALLER){
+  /* Incompressible song: store exact BBP1 unchanged. */
+  wr=bb787_io.write(bb787_io.ctx,bb71_record,original);
+  bb787_store_result=(int8_t)wr;bb787_compact_bytes=(uint16_t)original;
+  return;
+ }
+ if(rc!=BBP2_OK){bb787_store_result=-1;return;}
+ bb787_compact_bytes=(uint16_t)compact;
+ wr=bb787_io.write(bb787_io.ctx,bb71_record,compact);
+ bb787_store_result=(int8_t)wr;
+ bb787_sinks(sinks);
+ rc=bbp2_rehydrate_inplace(bb71_record,compact,BB721_WIRE_CAP,sinks,8u,
+                       bb71_bank,bb787_encode_legacy,&restored);
+ if(rc!=BBP2_OK || restored!=original){
+  bb71_record_valid=0u;bb71_record_size=0u;bb787_store_result=-2;
+  bb71_status=4u;bb430_mark_page();
+ }else{bb71_record_size=restored;}
+}
+/* LOAD: backend fills the ONLY project buffer. BBP2 is authenticated,
+ * decoded to existing scratch, reconstituted as BBP1 in place, and then
+ * fully checked by the existing musical restore routine before applying.
+ * Never overwrite a valid RAM snapshot when backend is missing/busy.
+ */
+static void bb785_load_or_restore(uint32_t notes){
+ if(!bb71_record_valid && bb71_snapshot_allowed(notes) && bb787_io.read){
+  bbp2_sink sinks[8];size_t stored=0u,restored=0u;int rc;
+  rc=bb787_io.read(bb787_io.ctx,bb71_record,BB721_WIRE_CAP,&stored);
+  if(rc==0 && stored>=BB71_HEADER_BYTES && stored<=BB721_WIRE_CAP){
+   bb787_sinks(sinks);
+   rc=bbp2_rehydrate_inplace(bb71_record,stored,BB721_WIRE_CAP,sinks,8u,
+                           bb71_bank,bb787_encode_legacy,&restored);
+   if(rc==BBP2_OK){
+    bb71_record_size=restored;bb71_record_valid=1u;
+    bb71_generation=(uint32_t)bb71_record[12] |
+      ((uint32_t)bb71_record[13]<<8u) |
+      ((uint32_t)bb71_record[14]<<16u) |
+      ((uint32_t)bb71_record[15]<<24u);
+   }else bb787_store_result=(int8_t)rc;
+  }
+ }
+ bb71_restore_snapshot(notes);
+}
