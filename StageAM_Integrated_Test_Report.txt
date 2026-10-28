@@ -1,0 +1,11 @@
+STAGE AM — SAMPLE A ONE-COPY STORAGE / BBX1 ENGINE
+RESULT: PASS — one integrated C host test suite compiled with -Werror.
+- Region 0x80000..0x92FFF, 19 sectors, exact 1024+76800 bytes
+- Ownership/write permission/blank project/backup/transport gates reject unsafe beginnings
+- Sector-bounded 4K erase, 256B NOR programming and 32B BBX1 DATA framing
+- 76800-byte CRC/read-back, commit-last metadata and boot validation
+- Mid-session interruption, wrong digest, tampered flash and injected program failure
+- Tested BBX1 BEGIN/DATA/VERIFY/ACTIVATE flow across 2400 chunks
+- Original FM-1_793 final packaged audio bank SHA verified before seed extraction
+LIMITATION: mock NOR and source-level decoder, NO JieLi link, NO physical I/O,
+NO new firmware file, NO NOR write permission, NO physical XIP proof.
