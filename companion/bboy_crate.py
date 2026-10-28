@@ -1,4 +1,4 @@
-"""The Crate: practical retro B-Boy home screen for Companion 0.14.34.
+"""The Crate: practical retro B-Boy home screen for Companion 0.14.35.
 
 An offline workspace; staged samples have NO device-transfer button because
 FM-1_790 does not accept asset uploads. Existing functional tabs are preserved.
@@ -8,6 +8,8 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,messagebox
 import bboy_assetproto as proto
+import bboy_devicelink as devlink
+import threading
 
 INK='#10191D'
 PAPER='#F4EBD9'
@@ -20,6 +22,9 @@ PLUM='#B294C7'
 class CrateHome:
     def __init__(self, notebook, root, tabs:dict, destination, sample_slot, status):
         self.tabs=tabs
+        self.root=root
+        self._ports=None
+        self._link_running=False
         self.destination=destination
         self.sample_slot=sample_slot
         self.status=status
@@ -37,7 +42,7 @@ class CrateHome:
         header.pack(fill='x')
         tk.Label(header,text='B-BOY  /  FM-1',bg=INK,fg=TEAL,font=('Helvetica',12,'bold'),anchor='w').pack(anchor='w')
         tk.Label(header,text='THE CRATE.',bg=INK,fg=PAPER,font=('Helvetica',35,'bold'),anchor='w').pack(anchor='w')
-        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.34',bg=INK,fg=ORANGE,
+        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.35',bg=INK,fg=ORANGE,
                  font=('Helvetica',12,'bold')).pack(anchor='w',pady=(3,14))
         tk.Frame(header,bg=TEAL,height=3).pack(fill='x')
         tk.Label(header,text='Your samples, kits, sounds and projects. Pick a job, then follow the steps.',
@@ -73,6 +78,22 @@ class CrateHome:
                       padx=12,pady=6,font=('Helvetica',10,'bold')).pack(anchor='w')
         section=tk.Frame(panel,bg=INK,padx=28,pady=12)
         section.pack(fill='x')
+        # Hardware-verified READ-ONLY capability check. Reuse the selected
+        # Projects / Sync MIDI ports and never send any BBX1 asset command.
+        link=tk.Frame(panel,bg='#223036',padx=18,pady=13,
+                      highlightbackground='#3C4E4D',highlightthickness=1)
+        link.pack(fill='x',padx=28,pady=(0,8))
+        tk.Label(link,text='DEVICE LINK  /  FM-1_790',bg='#223036',fg=TEAL,
+                 font=('Helvetica',13,'bold')).pack(anchor='w')
+        tk.Label(link,text='Use the USB MIDI ports selected in Projects / Sync. A read-only handshake checks the live device.',
+                 bg='#223036',fg=PAPER,font=('Helvetica',10)).pack(anchor='w',pady=(5,9))
+        self.link_button=tk.Button(link,text='CHECK LIVE USB LINK',command=self.check_live_link,
+                    bg=ORANGE,fg=INK,activebackground=PAPER,relief='flat',
+                    font=('Helvetica',10,'bold'),padx=13,pady=7)
+        self.link_button.pack(anchor='w')
+        self.link_status=tk.StringVar(value='NOT CHECKED  •  FM-1_790 does not support sample upload. No transfers will be sent.')
+        tk.Label(link,textvariable=self.link_status,bg='#223036',fg=PAPER,
+                 font=('Helvetica',10),justify='left',wraplength=750).pack(anchor='w',pady=(9,3))
         tk.Label(section,text='SAMPLE DECK  /  PICK A SLOT',bg=INK,fg=PAPER,
                  font=('Helvetica',14,'bold')).pack(anchor='w')
         tk.Label(section,text='Currently fixed at 5.33 seconds per slot. Flexible lengths come after the transfer protocol.',
@@ -90,6 +111,42 @@ class CrateHome:
         self.deck_status=tk.StringVar(value='No transfer attempted. Sample files stay on this Mac.')
         tk.Label(section,textvariable=self.deck_status,bg=INK,fg=MUTED,justify='left',
                  wraplength=760,font=('Helvetica',10)).pack(anchor='w',pady=(10,20))
+
+    def attach_ports(self, midi_input_var, midi_output_var):
+        # Existing Project Sync owns and refreshes the exact CoreMIDI ports.
+        self._ports=(midi_input_var,midi_output_var)
+
+    def check_live_link(self):
+        if self._link_running:
+            return
+        if self._ports is None:
+            self.link_status.set('NOT CONNECTED: MIDI controls are not available. Open Projects / Sync.')
+            return
+        input_name=self._ports[0].get().strip()
+        output_name=self._ports[1].get().strip()
+        if not input_name or not output_name:
+            self.link_status.set('SELECT PORTS: Open Projects / Sync, refresh MIDI ports, select FM-1 IN and OUT.')
+            return
+        self._link_running=True
+        self.link_button.configure(state='disabled')
+        self.link_status.set('CHECKING: live read-only identity + capability replies…')
+        def worker():
+            try:
+                result=devlink.probe_live(input_name,output_name)
+                msg='CONNECTED  ✓\n'+result.report()
+            except Exception as e:
+                msg='NOT VERIFIED: '+str(e)+'\nNo asset transfer attempted.'
+            try:
+                self.root.after(0,lambda:self._link_done(msg))
+            except (RuntimeError,tk.TclError):
+                pass  # app closed while the short USB handshake was running
+        threading.Thread(target=worker,daemon=True,name='bboy-caps-readonly').start()
+
+    def _link_done(self,message):
+        self._link_running=False
+        self.link_button.configure(state='normal')
+        self.link_status.set(message)
+        self.status.set(message.split('\n',1)[0])
 
     def navigate(self,key):
         selected=self.tabs.get('sample' if key=='fm' else key)

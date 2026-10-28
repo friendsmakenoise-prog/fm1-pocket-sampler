@@ -1,0 +1,12 @@
+STAGE AA — CRATE DEVICE LINK 0.14.35
+2026-10-28
+PASS — 10 native protocol and installer tests under Python 3.
+PASS — Tk/Xvfb Crate GUI smoke test, unsupplied ports are blocked.
+PASS — Pinned Stage Z source hashes verified from immutable fixtures.
+PASS — Experimental .app install simulation creates separate app, original unchanged.
+PASS — Request shape, nonce, capability field mapping and checksum validation.
+PASS — Stale reply, corrupted reply, wrong geometry and unexpected writer flag rejected.
+PASS — Host transport sends exactly one read-only request; timeout fails closed.
+PASS — Original project sync and FX soundbank code untouched.
+PENDING — Actual USB capability response from physical FM-1_790 on user's Mac.
+NO FIRMWARE BUILD, NOR WRITE, SAMPLE UPLOAD OR PROJECT WRITE IN THIS STAGE.
