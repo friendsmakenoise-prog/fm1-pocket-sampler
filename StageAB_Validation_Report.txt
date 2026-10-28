@@ -1,0 +1,16 @@
+STAGE AB — SAMPLE A SHADOW STORAGE / CRATE 0.14.36
+28 October 2026
+PASS - Portable C host test: two 76,800-byte A shadow copies, header-last commit.
+PASS - 66 injected interrupted erase/program points preserve most recent valid copy.
+PASS - Full-payload readback CRC32, corruption rejection and out-of-order packet refusal.
+PASS - NOR simulator bounded to proposed 0xA4000..0xCA000, away from project journal.
+PASS - Clang address/undefined-behaviour sanitizer for the C host test (after fixing harness pointer arithmetic).
+PASS - 8 Python tests: reconstructed full 2,400 chunk transfer, malicious/reordered/invalid packets,
+       pinned Companion source SHA, separate .app clone with original untouched, GUI smoke test.
+PASS - Read-only occupancy auditor self-test for 38 x 4096-byte candidate sectors.
+PASS - UI smoke test under Xvfb; new Sample A NO USB SEND section opens.
+PASS - FM-1_790 asset writer remains unsupported, zero verified writable bytes.
+PENDING - Physical Stage M backup audit (user Mac backup files not available here).
+PENDING - Target firmware sample transport/playback implementation and JieLi linking.
+NOT VALIDATED - Manufacturer VM ownership/OTA retention, physical sample transfer.
+NO firmware flashed; NO device MIDI asset command; NO NOR writes enabled.

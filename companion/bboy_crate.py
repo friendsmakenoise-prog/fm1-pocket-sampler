@@ -1,4 +1,4 @@
-"""The Crate: practical retro B-Boy home screen for Companion 0.14.35.
+"""The Crate: practical retro B-Boy home screen for Companion 0.14.36.
 
 An offline workspace; staged samples have NO device-transfer button because
 FM-1_790 does not accept asset uploads. Existing functional tabs are preserved.
@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk,messagebox
 import bboy_assetproto as proto
 import bboy_devicelink as devlink
+import bboy_transferlab as transferlab
 import threading
 
 INK='#10191D'
@@ -42,7 +43,7 @@ class CrateHome:
         header.pack(fill='x')
         tk.Label(header,text='B-BOY  /  FM-1',bg=INK,fg=TEAL,font=('Helvetica',12,'bold'),anchor='w').pack(anchor='w')
         tk.Label(header,text='THE CRATE.',bg=INK,fg=PAPER,font=('Helvetica',35,'bold'),anchor='w').pack(anchor='w')
-        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.35',bg=INK,fg=ORANGE,
+        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.36',bg=INK,fg=ORANGE,
                  font=('Helvetica',12,'bold')).pack(anchor='w',pady=(3,14))
         tk.Frame(header,bg=TEAL,height=3).pack(fill='x')
         tk.Label(header,text='Your samples, kits, sounds and projects. Pick a job, then follow the steps.',
@@ -101,7 +102,7 @@ class CrateHome:
         row=tk.Frame(section,bg=INK);row.pack(fill='x')
         for ch in 'ABC':
             tk.Button(row,text='SAMPLE  '+ch+'   →',command=lambda s=ch:self.edit_slot(s),
-                      bg='#344951',fg=PAPER,activebackground=TEAL,relief='flat',
+                      bg='#344951',fg=INK,activebackground=TEAL,relief='flat',
                       borderwidth=0,pady=10,font=('Helvetica',12,'bold')).pack(side='left',fill='x',expand=True,padx=(0,9))
         tk.Label(section,text='PREPARED AUDIO  /  LOCAL SAFETY CHECK',bg=INK,fg=PAPER,
                  font=('Helvetica',14,'bold')).pack(anchor='w',pady=(24,5))
@@ -111,6 +112,30 @@ class CrateHome:
         self.deck_status=tk.StringVar(value='No transfer attempted. Sample files stay on this Mac.')
         tk.Label(section,textvariable=self.deck_status,bg=INK,fg=MUTED,justify='left',
                  wraplength=760,font=('Helvetica',10)).pack(anchor='w',pady=(10,20))
+        lab=tk.Frame(panel,bg='#28312E',padx=18,pady=13)
+        lab.pack(fill='x',padx=28,pady=(3,24))
+        tk.Label(lab,text='HOT-SWAP LAB  /  SAMPLE A',bg='#28312E',fg=ORANGE,
+                 font=('Helvetica',13,'bold')).pack(anchor='w')
+        tk.Label(lab,text='Test a complete 2,400-chunk upload against the offline receiver. '
+                 'Nothing is transmitted to FM-1_790.',bg='#28312E',fg=MUTED,
+                 font=('Helvetica',10),wraplength=730,justify='left').pack(anchor='w',pady=(4,8))
+        tk.Button(lab,text='REHEARSE SAMPLE A  ·  NO USB SEND',command=self.rehearse_a,
+                  bg=ORANGE,fg=INK,activebackground=PAPER,relief='flat',
+                  font=('Helvetica',10,'bold'),padx=12,pady=8).pack(anchor='w')
+        self.lab_status=tk.StringVar(value='Sample A must be prepared first; transfer remains locked.')
+        tk.Label(lab,textvariable=self.lab_status,bg='#28312E',fg=PAPER,
+                 font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,0))
+
+    def rehearse_a(self):
+        try:
+            result=transferlab.rehearse(Path(self.destination.get()).expanduser())
+            self.lab_status.set(
+                f'OFFLINE PASS  ✓  A: {result.size:,} bytes / {result.frames:,} packets\n'
+                f'CRC32: {result.crc32}  ·  SHA256: {result.sha256[:20]}…\n'
+                f'{result.wire_bytes:,} framed USB bytes simulated. '
+                'NO AUDIO WAS SENT TO THE DEVICE.')
+        except Exception as exc:
+            self.lab_status.set('NOT READY: '+str(exc)+'\nNo transfer attempted.')
 
     def attach_ports(self, midi_input_var, midi_output_var):
         # Existing Project Sync owns and refreshes the exact CoreMIDI ports.
