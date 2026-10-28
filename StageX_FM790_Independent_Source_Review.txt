@@ -1,0 +1,50 @@
+STAGE X — FM-1_790 FLASH ACTIVATION READINESS REVIEW
+28 October 2026 | Read-only examination of the exact uploaded Stage W ELF + source
+
+CONFIRMED FROM THE USER'S LINKED ELF
+  SHA256 ee5b61366fbbb9cc4e6aa0a5a6c6a702b2bf52fe6300392236a341d70a352311
+  .ram_text 0x01C00000..0x01C0116C (4,460 bytes)
+  bbu_erase4k_ram 0x01C00AE0, 800 bytes, in .ram_text
+  bbu_prog_ram   0x01C00E00, 874 bytes, in .ram_text
+  fl_read_ram   0x01C00938, 424 bytes, in .ram_text
+  XIP .text begins at 0x02000120.
+
+SOURCE REVIEW (BUNDLE bbu_flash_adapter.c)
+  Project window: [0xA0000,0xA4000). Erase requires 4 KB alignment and
+  coverage wholly within window. Program requires one <=256-byte page,
+  no page wrap and coverage wholly within same window.
+  The preexisting OTA code remains restricted to [0xE0000,0xE5000).
+  bbu_erase4k_ram/bbu_prog_ram use the SLOOP inline SPI/SFC helpers;
+  their wrappers disable interrupts and call them via FL_FAR.
+  The adapters additionally require the expected JEDEC flash ID.
+  Journal first erases the inactive slot, writes its header and song,
+  verifies payload CRC and only then programs the commit marker.
+  Full B-Boy project size budget: 7,616 bytes; one slot uses two 4 KB sectors.
+
+UNRESOLVED BINARY AUDIT
+  ELF section membership does not rule out indirect XIP calls or flash
+  constant accesses during SFC disable. The linked pi32v2 disassembly must
+  be inspected, using the pinned JieLi toolchain on the user's Mac.
+  The accompanying script produces it without changing the firmware.
+
+UNRESOLVED OWNERSHIP
+  The exact four sectors were all 0xFF in two previous verified read-only
+  physical backups. But they are part of the manufacturer's VM descriptor
+  spanning 0x93000..0xE9000. BLANK DOES NOT MEAN RESERVED.
+  Reinstalling stock firmware or using a different firmware implementation
+  could collide with or overwrite the project journal. Update retention,
+  wear handling and OEM key ownership are not verified.
+  Public SLOOP/Felucca source using a nearby raw-NOR allocation demonstrates
+  an engineering precedent, NOT ownership of the same locations by B-Boy.
+
+SAFETY DECISION
+  The FM-1_790 binary is WRITE ENABLED, and a HOME SAVE will attempt
+  to erase/program manufacturer-VM sectors. The current evidence is not
+  enough to certify ordinary installation or guarantee long-term project
+  retention. Keep the known-working FM-1_785 until the linked instruction
+  review is complete and the experiment's VM ownership/recovery risks have
+  been explicitly accepted. Do not regard this source report as install approval.
+
+DELIVERABLE
+  Run scripts/audit-fm790-ram-path.py on the pinned Mac toolchain and upload
+  StageX_FM790_RAM_Audit_Review_Bundle.zip, not raw full-flash dumps.
