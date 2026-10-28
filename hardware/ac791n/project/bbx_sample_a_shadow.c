@@ -1,5 +1,5 @@
 /* BBX1 Sample A shadow copy / atomic header-last commit. GPL-3.0-compatible.
- * Host prototype only. No hardware flash calls or USB access.
+ * Stage AE strict ownership check. Host prototype only. No hardware flash calls or USB access.
  * The HAL MUST restrict read/erase/program to BBX_A_LO..BBX_A_HI.
  */
 #include "bbx_sample_a_shadow.h"
@@ -17,7 +17,8 @@ uint32_t bbx_a_crc32(uint32_t crc,const uint8_t*data,uint32_t n){
   for(i=0;i<n;i++){crc^=data[i];for(j=0;j<8;j++)crc=(crc>>1)^((0u-(crc&1u))&0xEDB88320u);}
   return ~crc;
 }
-static int valid_io(const bbx_a_io*io){return io&&io->read&&io->erase&&io->program;}
+static int valid_read(const bbx_a_io*io){return io&&io->read;}
+static int valid_io(const bbx_a_io*io){return valid_read(io)&&io->erase&&io->program;}
 static int payload_ok(const bbx_a_io*io,uint32_t base,uint32_t crc){
   uint8_t buf[256];uint32_t pos=0,c=0,n;
   while(pos<BBX_A_SAMPLE_BYTES){n=BBX_A_SAMPLE_BYTES-pos;if(n>sizeof buf)n=sizeof buf;
@@ -36,7 +37,7 @@ static int slot_ok(const bbx_a_io*io,uint32_t base,bbx_a_saved*out){
 }
 int bbx_a_scan(const bbx_a_io*io,bbx_a_saved*out){
   bbx_a_saved a,b;int av,bv;
-  if(!valid_io(io)||!out)return BBX_A_INPUT;
+  if(!valid_read(io)||!out)return BBX_A_INPUT;
   av=slot_ok(io,base_for(0),&a);bv=slot_ok(io,base_for(1),&b);
   if(!av&&!bv)return BBX_A_NONE;
   /* wrap-safe sequence ordering; unlikely 2^31 ambiguity is handled fail-closed */
@@ -45,6 +46,27 @@ int bbx_a_scan(const bbx_a_io*io,bbx_a_saved*out){
     *out=((int32_t)(a.seq-b.seq)>0)?a:b;
   }else *out=av?a:b;
   return BBX_A_OK;
+}
+/* A blank header is NOT proof of an unused 19-sector slot.
+ * All bytes must be FF or an already authenticated BBX record. A torn upload
+ * without an authenticated header is deliberately quarantined, NOT erased.
+ * This stops raw NOR overwrites of foreign OEM/third-party VM data.
+ */
+static int entirely_blank(const bbx_a_io*io,uint32_t base){
+  uint8_t buf[256];uint32_t pos,i;
+  for(pos=0;pos<BBX_A_SLOT_BYTES;pos+=(uint32_t)sizeof buf){
+    if(io->read(io->ctx,base+pos,buf,(uint32_t)sizeof buf))return -1;
+    for(i=0;i<sizeof buf;i++)if(buf[i]!=255u)return 0;
+  }
+  return 1;
+}
+int bbx_a_read_byte(const bbx_a_io*io,const bbx_a_saved*active,uint32_t frame,uint8_t*code){
+  uint32_t base;
+  if(!valid_read(io)||!active||!code||frame>=BBX_A_SAMPLE_BYTES)return BBX_A_INPUT;
+  base=active->base;
+  if((base!=base_for(0)&&base!=base_for(1))||!inside(base,BBX_A_SLOT_BYTES))return BBX_A_INPUT;
+  if(!inside(base+BBX_A_PAYLOAD_OFF+frame,1u))return BBX_A_INPUT;
+  return io->read(io->ctx,base+BBX_A_PAYLOAD_OFF+frame,code,1u)?BBX_A_IO:BBX_A_OK;
 }
 int bbx_a_begin(bbx_a_txn*t,const bbx_a_io*io,uint32_t expected_crc){
   bbx_a_saved cur;uint32_t i;int rc;
@@ -56,6 +78,16 @@ int bbx_a_begin(bbx_a_txn*t,const bbx_a_io*io,uint32_t expected_crc){
   t->seq=(rc==BBX_A_NONE)?1u:cur.seq+1u;
   t->expected_crc=expected_crc;
   if(!inside(t->base,BBX_A_SLOT_BYTES))return BBX_A_INPUT;
+  /* Check the ENTIRE inactive slot BEFORE its FIRST erase. */
+  {
+    bbx_a_saved prior;int state;
+    state=slot_ok(io,t->base,&prior);
+    if(!state){
+      state=entirely_blank(io,t->base);
+      if(state<0)return BBX_A_IO;
+      if(state==0)return BBX_A_FOREIGN;
+    }
+  }
   for(i=0;i<BBX_A_SLOT_BYTES;i+=BBX_A_SECTOR){
     if(io->erase(io->ctx,t->base+i)){t->failed=1u;return BBX_A_IO;}
   }

@@ -1,5 +1,5 @@
 /* B-Boy BBX Sample A transaction prototype. GPL-3.0-compatible.
- * HOST TEST / REVIEW SOURCE ONLY. NOT LINKED INTO FM-1_790.
+ * HOST TEST / REVIEW SOURCE ONLY. NOT LINKED INTO FM-1_791.
  * No ROM sample changes; hardware flash writes must not be enabled without
  * independent OEM VM ownership and app resource review.
  */
@@ -28,9 +28,11 @@ typedef struct {void*ctx;bbx_a_read_fn read;bbx_a_erase_fn erase;bbx_a_prog_fn p
 typedef struct {uint32_t base,seq,crc;} bbx_a_saved;
 typedef struct {bbx_a_io io; uint32_t base,seq,expected_crc,running_crc,offset;
   uint8_t active,failed,started;} bbx_a_txn;
-enum { BBX_A_OK=0,BBX_A_NONE=-1,BBX_A_INPUT=-2,BBX_A_IO=-3,BBX_A_CORRUPT=-4,BBX_A_ORDER=-5,BBX_A_ABORTED=-6};
+enum { BBX_A_OK=0,BBX_A_NONE=-1,BBX_A_INPUT=-2,BBX_A_IO=-3,BBX_A_CORRUPT=-4,BBX_A_ORDER=-5,BBX_A_ABORTED=-6, BBX_A_FOREIGN=-7};
 uint32_t bbx_a_crc32(uint32_t crc,const uint8_t*data,uint32_t n);
 int bbx_a_scan(const bbx_a_io*io,bbx_a_saved*out);
+/* Read-only API: caller uses its immutable ROM A if result is nonzero. */
+int bbx_a_read_byte(const bbx_a_io*io,const bbx_a_saved*active,uint32_t frame,uint8_t*code);
 int bbx_a_begin(bbx_a_txn*t,const bbx_a_io*io,uint32_t expected_crc);
 int bbx_a_feed(bbx_a_txn*t,uint32_t offset,const uint8_t*bytes,uint32_t n);
 int bbx_a_finish(bbx_a_txn*t);
