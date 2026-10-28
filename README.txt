@@ -1,15 +1,18 @@
-FM-1_779 post-link RAM/resource audit helper
+FM-1 B-Boy Stage AI — OFFLINE ONLY / READ-ONLY OWNERSHIP GATE
 
-This does NOT change firmware or compiled files; it only runs JieLi's objdump
-against your existing generated ELF, validates the exact firmware SHA256,
-reopens FWSC with the existing strict parser, and writes a resource report.
+This source ZIP contains NO firmware, flashing tools, patch to device firmware,
+or device communication. It does NOT prove any writable sector is owned.
 
-Run these four Terminal commands:
+1. Copy this source ZIP and the original Beta905_FM793_Audio_Route_Review_Bundle.zip
+   into your Mac Downloads folder.
+2. From ~/Documents/GitHub/fm1-pocket-sampler, unzip this source ZIP.
+3. Run the Python audit and host-only crash simulation.
 
+Suggested four Mac commands:
 cd ~/Documents/GitHub/fm1-pocket-sampler
-unzip -o ~/Downloads/FM1_BBoy_Beta880_Linked_Resource_Audit.zip
-python3 -m py_compile ./scripts/report-beta880-linked-resources.py
-python3 ./scripts/report-beta880-linked-resources.py
+unzip -o ~/Downloads/FM1_BBoy_StageAI_StorageSafety_SOURCE.zip
+python3 scripts/stageai_storage_gate.py audit --bundle ~/Downloads/Beta905_FM793_Audio_Route_Review_Bundle.zip --out hardware/ac791n/build/StageAI_Storage_Safety_Report.txt
+python3 scripts/stageai_storage_gate.py selftest --out hardware/ac791n/build/StageAI_Failure_Injection_Report.txt
 
-Upload hardware/ac791n/build/Beta880_Linked_Resources.txt.
-DO NOT FLASH BASED ON THIS HELPER ALONE; await combined audit signoff.
+The audit intentionally returns a HOLD storage verdict due to OEM VM collision.
+Passing host tests do NOT imply permissions to write sectors or flash firmware.
