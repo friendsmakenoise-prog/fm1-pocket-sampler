@@ -1,4 +1,4 @@
-/* FM-1_789 / Stage V: compact BBP2 + experimental bounded NOR journal.
+/* FM-1_790 / Stage W: compact BBP2 + explicit FLASH recall.
  * Experimental write-capable firmware. Never install without binary audit.
  * Protected boot, musical engine and HOME RAM SAVE/LOAD remain intact.
  */
@@ -96,29 +96,48 @@ static void bb785_save_after_snapshot(void){
   bb71_status=4u;bb430_mark_page();
  }else{bb71_record_size=restored;bb789_save_result(wr,compact);}
 }
-/* LOAD: backend fills the ONLY project buffer. BBP2 is authenticated,
- * decoded to existing scratch, reconstituted as BBP1 in place, and then
- * fully checked by the existing musical restore routine before applying.
- * Never overwrite a valid RAM snapshot when backend is missing/busy.
+/* FM-1_790 Stage W: HOLD SAVE means FLASH LOAD, never implicit RAM recall.
+ * This operation is explicit and destructive to the TEMPORARY RAM snapshot,
+ * but never touches musical state until Stage D validates the entire project.
+ * A missing/invalid flash save reports LOAD FAILED; it must NOT silently
+ * recall the old RAM snapshot or claim the flash load succeeded.
+ * No additional large RAM allocation is introduced.
  */
+static const char BB790_FLASH_LOAD_MARKER[] __attribute__((used))=
+ "BB790 FLASH LOAD ALWAYS STORAGE 790";
 static void bb785_load_or_restore(uint32_t notes){
- int fromflash=0;
- if(!bb71_record_valid && bb71_snapshot_allowed(notes) && bb787_io.read){
-  bbp2_sink sinks[8];size_t stored=0u,restored=0u;int rc;
-  rc=bb787_io.read(bb787_io.ctx,bb71_record,BB721_WIRE_CAP,&stored);
-  if(rc==0 && stored>=BB71_HEADER_BYTES && stored<=BB721_WIRE_CAP){
-   bb787_sinks(sinks);
-   rc=bbp2_rehydrate_inplace(bb71_record,stored,BB721_WIRE_CAP,sinks,8u,
-                           bb71_bank,bb787_encode_legacy,&restored);
-   if(rc==BBP2_OK){
-    bb71_record_size=restored;bb71_record_valid=1u;fromflash=1;
-    bb71_generation=(uint32_t)bb71_record[12] |
-      ((uint32_t)bb71_record[13]<<8u) |
-      ((uint32_t)bb71_record[14]<<16u) |
-      ((uint32_t)bb71_record[15]<<24u);
-   }else bb787_store_result=(int8_t)rc;
-  }
+ bbp2_sink sinks[8];size_t stored=0u,restored=0u;int rc;
+ if(!bb71_snapshot_allowed(notes)){
+  bb71_status=3u;bb430_mark_page();return;
  }
+ if(!bb787_io.read){
+  bb71_status=9u;bb430_mark_page();return;
+ }
+ /* An explicit FLASH LOAD replaces the RAM snapshot, even if one already
+  * exists. Mark it invalid before touching the sole project record buffer.
+  * On an I/O or format failure the LIVE beat remains as it was. */
+ bb71_record_valid=0u;bb71_record_size=0u;
+ rc=bb787_io.read(bb787_io.ctx,bb71_record,BB721_WIRE_CAP,&stored);
+ if(rc!=0||stored<BB71_HEADER_BYTES||stored>BB721_WIRE_CAP){
+  bb787_store_result=-3;bb71_status=9u;bb430_mark_page();return;
+ }
+ bb787_sinks(sinks);
+ rc=bbp2_rehydrate_inplace(bb71_record,stored,BB721_WIRE_CAP,sinks,8u,
+                         bb71_bank,bb787_encode_legacy,&restored);
+ if(rc!=BBP2_OK||restored<BB71_HEADER_BYTES||restored>BB721_WIRE_CAP){
+  bb787_store_result=(int8_t)rc;bb71_status=9u;bb430_mark_page();return;
+ }
+ bb71_record_size=restored;bb71_record_valid=1u;
+ /* Full musical-state field checks still run in Stage D. Failed validation
+  * cannot partially apply a project; do not leave an untrusted RAM record. */
  bb71_restore_snapshot(notes);
- if(fromflash&&bb71_status==2u){bb71_status=8u;bb430_mark_page();}
+ if(bb71_status!=2u){
+  bb71_record_valid=0u;bb71_record_size=0u;
+  bb787_store_result=-4;bb71_status=9u;bb430_mark_page();return;
+ }
+ bb71_generation=(uint32_t)bb71_record[12u] |
+    ((uint32_t)bb71_record[13u]<<8u) |
+    ((uint32_t)bb71_record[14u]<<16u) |
+    ((uint32_t)bb71_record[15u]<<24u);
+ bb787_store_result=2;bb71_status=8u;bb430_mark_page();
 }
