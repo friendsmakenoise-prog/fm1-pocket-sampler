@@ -1,0 +1,23 @@
+B-BOY STAGE Z — COMPANION v0.14.34 'THE CRATE' / BBX1 FOUNDATION
+Host-side verification: 2026-10-28
+
+PASS: 10 native protocol/staging tests.
+PASS: 2,400-chunk 76,800-byte sample packet roundtrip with begin metadata.
+PASS: CRC/corruption/reordered-packet refusal.
+PASS: simulated old-bank retention across four interrupted transfers.
+PASS: simulated full transfer requires VERIFY before ACTIVATE.
+PASS: local A/B/C prepared sample hashes and atomic manifest writes.
+PASS: FM-1_790 never accepts unsupported BBX1 audio sends.
+PASS: exact source lineage reconstructed from pinned Companion v0.14.31 ->
+      0.14.32 -> 0.14.33; SHA-256 hashes match release.
+PASS: on-disk install tested to separate .app; original app unchanged.
+PASS: Tk/Xvfb GUI smoke: Crate home opens first, tab navigation and A/B/C
+      slot shortcuts work. Real macOS appearance still requires user testing.
+PASS: bash syntax, Python compile, file/package verification.
+
+FIRMWARE: unchanged. FM-1_790 physical persistent saving remains installed.
+MIDI: no new device sends. Project sync uses pre-existing command namespace.
+ASSET WRITER: NOT PRESENT IN FM-1_790, NO HOT-SWAP ENABLED YET.
+PHYSICAL ASSET STORAGE: ownership and allocation remain unresolved.
+NEXT: firmware read-only BBX1 capability handshake + vetted persistent audio
+      staging allocation; one-slot physical test before B/C or drum transfers.
