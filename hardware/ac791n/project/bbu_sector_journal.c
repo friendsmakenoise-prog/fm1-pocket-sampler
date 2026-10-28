@@ -64,6 +64,19 @@ static int choose(const slot_state*s){uint32_t delta;
  delta=s[1].generation-s[0].generation;
  return delta!=0u&&delta<0x80000000u?1:0;
 }
+/* Monotonic project generation across power cycles without loading the old
+ * song into musical RAM; refuses foreign data or unknown bank.
+ * This is READ-ONLY. The caller updates its RAM counter BEFORE a new snapshot.
+ */
+int bbu_next_generation(const bbu_io*io,uint32_t*next){
+ slot_state s[2];int rc,k;
+ if(!valid_io(io,0)||!next)return BBU_INVALID;
+ rc=scan(io,s);if(rc)return rc;
+ k=choose(s);
+ if(k<0){*next=1u;return BBU_OK;}
+ if(s[k].generation==0xffffffffu)return BBU_STALE;
+ *next=s[k].generation+1u;return BBU_OK;
+}
 int bbu_load(const bbu_io*io,uint8_t*song,size_t cap,size_t*written){
  slot_state s[2];int latest,step,k,rc;uint32_t off;uint8_t h[56];size_t n;
  if(written)*written=0u;

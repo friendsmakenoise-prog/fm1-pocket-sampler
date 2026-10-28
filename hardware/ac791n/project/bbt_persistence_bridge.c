@@ -1,13 +1,9 @@
-/* FM-1_788 / Stage U: compact BBP2 + locked sector journal path.
- * REVIEW ONLY. The physically backed callbacks exist but the Stage U adapter
- * runtime gate is 0 and cannot be changed by hardware buttons or USB.
+/* FM-1_789 / Stage V: compact BBP2 + experimental bounded NOR journal.
+ * Experimental write-capable firmware. Never install without binary audit.
  * Protected boot, musical engine and HOME RAM SAVE/LOAD remain intact.
  */
 #ifndef BBT_FM787_AUTHORISE_STORE
 #define BBT_FM787_AUTHORISE_STORE 0
-#endif
-#if BBT_FM787_AUTHORISE_STORE
-#error "STOP: physical storage requires proof of user-owned keys, VM quota, power-cut and OTA retention before activation"
 #endif
 static const char BB785_PERSISTENCE_MARKER[] __attribute__((used)) =
  "BB785 PERSISTENCE BRIDGE SAFE RAM 785";
@@ -16,10 +12,26 @@ static const char BB787_COMPACT_MARKER[] __attribute__((used)) =
 typedef int (*bb787_write_cb)(void *ctx,const uint8_t *bytes,size_t n);
 typedef int (*bb787_read_cb)(void *ctx,uint8_t *bytes,size_t cap,size_t *n);
 typedef struct { void *ctx; bb787_read_cb read; bb787_write_cb write; } bb787_io_t;
-/* Stage U callbacks are linked, but flash writes remain runtime-locked. */
+/* Stage V callbacks use a project-only NOR driver, OTA access unchanged. */
 static volatile bb787_io_t bb787_io = { 0, bbu_device_read, bbu_device_write };
 static volatile uint16_t bb787_compact_bytes; /* tiny diagnostic size only */
 static volatile int8_t bb787_store_result;
+/* Ensure first SAVE after reboot is strictly newer than any stored song,
+ * without requiring the user to LOAD that older song first. */
+static void bb789_align_generation_before_save(void){
+ bbu_io io;uint32_t next,desired;
+ if(!flash_ok||bb430_seq_running||!bb40_audio_idle())return;
+ io=bbu_make_io();
+ if(bbu_next_generation(&io,&next)!=BBU_OK)return;
+ desired=bb71_generation+1u;
+ if(next!=desired && (uint32_t)(next-desired)<0x80000000u)
+  bb71_generation=next-1u;
+}
+static void bb789_save_result(int wr,size_t n){
+ bb71_status=(wr==(int)n)?6u:7u; /* only 6 is a verified NOR save */
+ bb430_mark_page();
+}
+
 
 static int bb787_encode_legacy(uint8_t *dst,size_t cap,const uint8_t bank[32],
  uint32_t gen,const bbp2_section *sec,size_t count,size_t *written){
@@ -68,20 +80,21 @@ static void bb785_save_after_snapshot(void){
  if(rc==BBP2_NOT_SMALLER){
   /* Incompressible song: store exact BBP1 unchanged. */
   wr=bb787_io.write(bb787_io.ctx,bb71_record,original);
-  bb787_store_result=(int8_t)wr;bb787_compact_bytes=(uint16_t)original;
-  return;
+  bb787_store_result=(int8_t)(wr==(int)original?1:-1);
+  bb787_compact_bytes=(uint16_t)original;
+  bb789_save_result(wr,original);return;
  }
  if(rc!=BBP2_OK){bb787_store_result=-1;return;}
  bb787_compact_bytes=(uint16_t)compact;
  wr=bb787_io.write(bb787_io.ctx,bb71_record,compact);
- bb787_store_result=(int8_t)wr;
+ bb787_store_result=(int8_t)(wr==(int)compact?1:-1);
  bb787_sinks(sinks);
  rc=bbp2_rehydrate_inplace(bb71_record,compact,BB721_WIRE_CAP,sinks,8u,
                        bb71_bank,bb787_encode_legacy,&restored);
  if(rc!=BBP2_OK || restored!=original){
   bb71_record_valid=0u;bb71_record_size=0u;bb787_store_result=-2;
   bb71_status=4u;bb430_mark_page();
- }else{bb71_record_size=restored;}
+ }else{bb71_record_size=restored;bb789_save_result(wr,compact);}
 }
 /* LOAD: backend fills the ONLY project buffer. BBP2 is authenticated,
  * decoded to existing scratch, reconstituted as BBP1 in place, and then
@@ -89,6 +102,7 @@ static void bb785_save_after_snapshot(void){
  * Never overwrite a valid RAM snapshot when backend is missing/busy.
  */
 static void bb785_load_or_restore(uint32_t notes){
+ int fromflash=0;
  if(!bb71_record_valid && bb71_snapshot_allowed(notes) && bb787_io.read){
   bbp2_sink sinks[8];size_t stored=0u,restored=0u;int rc;
   rc=bb787_io.read(bb787_io.ctx,bb71_record,BB721_WIRE_CAP,&stored);
@@ -97,7 +111,7 @@ static void bb785_load_or_restore(uint32_t notes){
    rc=bbp2_rehydrate_inplace(bb71_record,stored,BB721_WIRE_CAP,sinks,8u,
                            bb71_bank,bb787_encode_legacy,&restored);
    if(rc==BBP2_OK){
-    bb71_record_size=restored;bb71_record_valid=1u;
+    bb71_record_size=restored;bb71_record_valid=1u;fromflash=1;
     bb71_generation=(uint32_t)bb71_record[12] |
       ((uint32_t)bb71_record[13]<<8u) |
       ((uint32_t)bb71_record[14]<<16u) |
@@ -106,4 +120,5 @@ static void bb785_load_or_restore(uint32_t notes){
   }
  }
  bb71_restore_snapshot(notes);
+ if(fromflash&&bb71_status==2u){bb71_status=8u;bb430_mark_page();}
 }

@@ -36,6 +36,8 @@ typedef struct {
 } bbu_io;
 /* Returns BBP1 or BBP2 bytes, exactly as saved. Never modifies the device. */
 int bbu_load(const bbu_io*,uint8_t *song,size_t capacity,size_t *written);
+/* Read newest committed generation; returns 1 for empty media. */
+int bbu_next_generation(const bbu_io*,uint32_t *next);
 /* Previous complete slot is untouched until new slot is committed. If no
  * valid copy exists, BOTH slots must be blank or contain owned interrupted
  * transactions. NO erase of unfamiliar contents, regardless of FF occupancy.
