@@ -1,0 +1,24 @@
+STAGE AH — EXACT RELOCATION ATTESTATION / READ ONLY
+
+Compiled original intermediate FM-1_994: SHA256 305543bcb87031b246449a90bcd464653fb35fcb0ec56c02b9f1e188eafc6132
+Decrypted application: SHA256 b3846ee8657ef41f3b2be0566cbc76b91a7a4b769a9f8011ae500d42876fd582
+
+ROM bank (legacy build's authenticated original signed bank):
+ A app 0x17176, physical 0x1B296, SHA256 3c1ef9cb0344e294b2c756ed7a797e6504ff55da5996e30dc02638b9a141c932
+ B app 0x29D76, physical 0x2DE96, SHA256 3689eeac2e01b072b95918ecf7de8db85a65ff8bf135f9199abf7cdcdc7bc958
+ C app 0x3C976, physical 0x40A96, SHA256 9d6cba1f3b7bf3e7b296bd259acc207870a4948c9f64e01d5f8f6d7dff0dbc59
+ Combined original bank SHA256 56f27a50497163f78d599dc46afe6688e5664bc9fb89db2aa6e697ab8e1cb99f
+ Offset delta A/B/C -188049 bytes relative to original 994 offsets.
+
+ELF: SHA256 4a9e680ed04a38103de2392e28f6e482c724e9a4a571dcffdcee3fce24cf855a
+ ELF raw BB420_SOURCE_A SHA256 46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc
+ ELF raw BB420_SOURCE_B SHA256 ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a
+ ELF raw BB420_SOURCE_C SHA256 eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14
+ ELF VMA_A=0x02017296, VMA_B=0x02029E96, VMA_C=0x0203CA96.
+ ELF VMA = 0x02000120 + linked app-offset (all three exact).
+ ELF raw sample contents match FM-1_791 and FM-1_792 raw source hashes.
+ Intermediate firmware has the already-replaced sample bank. Not a stale ELF.
+
+OVERRIDE SCOPE: only this exact compiled FWSC and full app SHA, with 3*76,800
+bytes of authenticated content. Original Stage D locator is always first.
+No flash ownership established, no physical write permitted.

@@ -1,0 +1,5 @@
+FM-1_793 STAGE AH NESTED PATCH CHECKSUMS
+f404b826f8f0a55e7b3d725b0eb3e30eb7d745c224d5ed114ee57278d3980868  hardware/ac791n/tools/build_beta905_stageah.py
+ecd22c4721c886061dec4e179af870ccbea5b69be8ffcf268ec7deef37a505be  hardware/ac791n/tools/beta905_stageah_controls.py
+826b3508b4a072debebed4c57b4e78178383990c1ea0323cbad27a9a248fe3da  scripts/run-stageAH-audio-router-macos.sh
+55713cff54e00d001a58cf35997e7608b89a6d139cab5e298c6e6850b4087a45  tests/stageAH/test_nested_build_hooks.py

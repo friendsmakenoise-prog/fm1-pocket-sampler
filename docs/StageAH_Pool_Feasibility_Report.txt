@@ -1,0 +1,20 @@
+STAGE AH: FM-1_792 SINGLE-COPY AUDIO POOL GEOMETRY — HYPOTHETICAL, NOT FLASH APPROVED
+Independent FM792 FWSC SHA256: 57e822c8b2ad472d6ae26b7771d3aefb2b6cb0748a000e9b9cd5b8397c52f5fe
+Current compiled app: 563936 bytes (not an asset-free application)
+Embedded A/B/C phrase data: 230400 bytes
+Naive lower-bound app end, ASSUMING ideal removal without link expansion: 0x55800
+THIS IS NOT A LINKER MEASUREMENT: code/data reordering and later linker growth unknown.
+Proposed pool 0x56000..0x8F000 (exclusive), 233472 bytes / 57 x 4KiB sectors
+A 0x56000..0x69000 (19 sectors, 76,800 bytes + 1,024 padding)
+B 0x69000..0x7C000
+C 0x7C000..0x8F000
+Projected ideal app-end -> pool-start gap: 2048 bytes (NOT guaranteed)
+Pool end -> manufacturer VM at 0x93000: 16384 bytes
+Existing app.bin FILE EXTENT still ends at 0x920DC and its CRC covers proposed pool.
+The app_area_head CRC likewise still covers proposed pool; this is a HARD STOP on enabling flash writes.
+Necessary future conditions: actually relink WITHOUT phrase arrays; measure highest occupied executable
+  flash byte and ELF XIP references; establish boot-validated filesystem/CRC boundary independent
+  of pool; prove updater will not erase/overwrite pool unexpectedly; review sector read/write safety
+  and rollbacks; independently audit source+FWSC. Do not use vendor VM as overflow.
+Current AUTHORISED pool: 0 bytes. Stage AH changes NO firmware partition tables.
+FM-1_791 hardware remains working baseline; FM-1_792 is auditable dev reference.
