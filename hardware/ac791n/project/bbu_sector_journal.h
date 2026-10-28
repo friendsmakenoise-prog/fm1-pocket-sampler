@@ -1,0 +1,44 @@
+/* B-Boy Stage U, FM-1_788: two 8KiB slots in four intentionally selected
+ * 4KiB sectors. Driver callbacks supplied only by the separately reviewed
+ * AC791N HAL adapter. No raw calls hidden in this file.
+ * Copyright 2026 B-Boy project, hardware firmware GPL-3.0-only.
+ */
+#ifndef BBU_SECTOR_JOURNAL_H
+#define BBU_SECTOR_JOURNAL_H
+#include <stddef.h>
+#include <stdint.h>
+#define BBU_SECTOR 4096u
+#define BBU_SLOT 8192u
+#define BBU_PAYLOAD_OFFSET 256u
+#define BBU_MAX_SONG 7616u
+#define BBU_BASE 0x000A0000u
+#define BBU_END (BBU_BASE+4u*BBU_SECTOR)
+#define BBU_OK 0
+#define BBU_EMPTY 1
+#define BBU_LOCKED -1
+#define BBU_IO -2
+#define BBU_FOREIGN -3
+#define BBU_BANK -4
+#define BBU_TOO_BIG -5
+#define BBU_INVALID -6
+#define BBU_STALE -7
+typedef int (*bbu_read_fn)(void *,uint32_t,uint8_t*,uint32_t);
+typedef int (*bbu_erase_fn)(void *,uint32_t);
+typedef int (*bbu_prog_fn)(void *,uint32_t,const uint8_t*,uint32_t);
+typedef struct {
+ void *ctx;
+ int write_approved; /* 0 by default on all first-build candidates */
+ bbu_read_fn read;
+ bbu_erase_fn erase;
+ bbu_prog_fn program;
+ uint8_t actual_bank_sha[32];
+ uint8_t legacy_bank_sha[32];
+} bbu_io;
+/* Returns BBP1 or BBP2 bytes, exactly as saved. Never modifies the device. */
+int bbu_load(const bbu_io*,uint8_t *song,size_t capacity,size_t *written);
+/* Previous complete slot is untouched until new slot is committed. If no
+ * valid copy exists, BOTH slots must be blank or contain owned interrupted
+ * transactions. NO erase of unfamiliar contents, regardless of FF occupancy.
+ */
+int bbu_save(const bbu_io*,const uint8_t *song,size_t n);
+#endif

@@ -1,8 +1,7 @@
-/* FM-1_787 / Stage T: compact BBP2 on-device SAVE/LOAD path.
- * REVIEW ONLY. No storage allocation, syscfg ID, NOR read/erase/program or
- * manufacturer flash rights. The two callback pointers MUST remain null.
- * Boot behavior and RAM-only HOME SAVE/LOAD are inherited unchanged.
- * Actual BBP2 bytes never reach a device storage backend in this build.
+/* FM-1_788 / Stage U: compact BBP2 + locked sector journal path.
+ * REVIEW ONLY. The physically backed callbacks exist but the Stage U adapter
+ * runtime gate is 0 and cannot be changed by hardware buttons or USB.
+ * Protected boot, musical engine and HOME RAM SAVE/LOAD remain intact.
  */
 #ifndef BBT_FM787_AUTHORISE_STORE
 #define BBT_FM787_AUTHORISE_STORE 0
@@ -17,8 +16,8 @@ static const char BB787_COMPACT_MARKER[] __attribute__((used)) =
 typedef int (*bb787_write_cb)(void *ctx,const uint8_t *bytes,size_t n);
 typedef int (*bb787_read_cb)(void *ctx,uint8_t *bytes,size_t cap,size_t *n);
 typedef struct { void *ctx; bb787_read_cb read; bb787_write_cb write; } bb787_io_t;
-/* No callback installation, user VM key, or flash address in this build. */
-static volatile bb787_io_t bb787_io = { 0, 0, 0 };
+/* Stage U callbacks are linked, but flash writes remain runtime-locked. */
+static volatile bb787_io_t bb787_io = { 0, bbu_device_read, bbu_device_write };
 static volatile uint16_t bb787_compact_bytes; /* tiny diagnostic size only */
 static volatile int8_t bb787_store_result;
 
