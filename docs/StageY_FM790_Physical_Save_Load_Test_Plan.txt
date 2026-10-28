@@ -1,0 +1,63 @@
+STAGE Y / FM-1_790 — CONTROLLED FIRST POWER-CYCLE SAVE / LOAD TRIAL
+===================================================================
+STATUS: EXPERIMENTAL. Not a standard firmware update. No firmware is created
+or flashed by the Stage Y script. This trial is NOT guaranteed safe.
+
+WHY FM-1_790?
+- The actual firmware and JieLi linked ELF were already independently audited.
+- FM-1_790 has the compact BBP2 journal, 2 x 8KB slots, explicit flash LOAD,
+  protected 16KB application reserve, and fixed generation-on-reboot.
+- Stage X independently audited the RAM-resident NOR call paths statically.
+- No new firmware image/version is needed just to test physical persistence.
+
+UNRESOLVED RISK:
+- The proposed four 4KB sectors 0xA0000..0xA3FFF are inside OEM VM 0x93000..0xE9000.
+- All four were blank in the last verified backups; that is NOT an ownership proof.
+- OEM firmware, its VM garbage collection, a future OTA or recovery may reuse or
+  erase this part of flash. Do not depend on B-Boy flash projects surviving a firmware
+  change; export projects to Companion first.
+- An interrupted erase/program on an actual NOR chip has not been physically tested.
+
+BEFORE YOU EVEN CONSIDER FLASHING
+1. Run the Stage Y offline self-test and local-readiness check; both must pass.
+2. Make a fresh Companion backup of current live project (song/FX/etc) on Mac.
+3. Confirm the Stage M full-flash backups are stored PRIVATELY, verify identical
+   SHA256 and inspect backup source/provenance. They are from FM-1_784, not a
+   live snapshot of the unit now running FM-1_785.
+4. Keep the known-good FM-1_785 FWSC, stock V15 and proven recovery/update route
+   available. A file existing on disk does not prove you can restore an unbootable FM-1.
+5. Only proceed if you expressly accept the above experimental VM collision risk.
+6. Use ONLY the exact audited firmware sha256:
+   03b540fc7441618718cb81aeb246acfd320b8633018e796e28b59423dd04069a
+   The image is already in hardware/ac791n/build/; do not edit it.
+7. Do not upload either full-flash dump or any project files to test the gate.
+
+IF YOU VOLUNTARILY PROCEED WITH THE EXPERIMENT
+A. Stop playback. Install the exact verified FM-1_790 FWSC using the updater
+   workflow you've used successfully on this unit. No scripts in Stage Y flash it.
+B. Boot. Confirm FM-1_790 and test basic sound, sample and sequencer operations.
+C. On HOME, make a tiny disposable beat (for example one kick and a two-step
+   change). Playback OFF, recording OFF, allow the audio to go idle.
+D. TAP SAVE once. Expected status: 'FLASH SAVED'.
+   If FLASH FAILED, freeze testing and do not hammer SAVE; note exact display.
+E. Power off normally, power on, and HOLD SAVE from HOME while stopped.
+   Expected: 'FLASH LOADED'. Verify the exact steps and FX setting.
+F. OPTIONAL: Make one *different* small test beat, SAVE and do a second
+   power-cycle LOAD. This exercises generation advance and alternating copies.
+G. Export the recovered project to Companion again. Keep the new export safely.
+H. Do NOT do deliberate mid-erase power cuts as the first hardware experiment.
+
+STOP / ROLLBACK
+- Unexpected freeze, reboot, no audio, 'FLASH FAILED' or 'LOAD FAILED': stop
+  flash testing immediately, note observed behaviour. Don't retry SAVE repeatedly.
+- If the unit boots, use the already-proven normal updater to restore FM-1_785.
+- If it will not boot, use only a recovery procedure that has already been
+  demonstrated on your device; a generic full-flash restore can destroy settings.
+- A future stock/firmware reflash may delete your B-Boy songs even if they survive
+  the first power cycle. Always retain Mac project exports.
+
+WHAT TO SHARE BACK
+- The text-only StageY_FM790_Field_Readiness.txt (NO raw flash files)
+- Whether firmware installed and booted, what SAVE displayed, what LOAD displayed
+- Whether beat/FX survived one and two power cycles
+- Any anomalies; NEVER send private device flash contents.
