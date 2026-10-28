@@ -1,7 +1,7 @@
-"""The Crate: practical retro B-Boy home screen for Companion 0.14.36.
+"""The Crate: practical retro B-Boy home screen for Companion 0.14.37.
 
-An offline workspace; staged samples have NO device-transfer button because
-FM-1_790 does not accept asset uploads. Existing functional tabs are preserved.
+Stage AD allows only an EXPLICIT, identity-gated Sample A RAM receipt rehearsal.
+No flash writes, sample activation or sound changes. Functional tabs preserved.
 """
 from __future__ import annotations
 from pathlib import Path
@@ -10,6 +10,7 @@ from tkinter import ttk,messagebox
 import bboy_assetproto as proto
 import bboy_devicelink as devlink
 import bboy_transferlab as transferlab
+import bboy_live_rehearsal as live
 import threading
 
 INK='#10191D'
@@ -26,6 +27,7 @@ class CrateHome:
         self.root=root
         self._ports=None
         self._link_running=False
+        self._live_running=False
         self.destination=destination
         self.sample_slot=sample_slot
         self.status=status
@@ -43,7 +45,7 @@ class CrateHome:
         header.pack(fill='x')
         tk.Label(header,text='B-BOY  /  FM-1',bg=INK,fg=TEAL,font=('Helvetica',12,'bold'),anchor='w').pack(anchor='w')
         tk.Label(header,text='THE CRATE.',bg=INK,fg=PAPER,font=('Helvetica',35,'bold'),anchor='w').pack(anchor='w')
-        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.36',bg=INK,fg=ORANGE,
+        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.37',bg=INK,fg=ORANGE,
                  font=('Helvetica',12,'bold')).pack(anchor='w',pady=(3,14))
         tk.Frame(header,bg=TEAL,height=3).pack(fill='x')
         tk.Label(header,text='Your samples, kits, sounds and projects. Pick a job, then follow the steps.',
@@ -52,8 +54,8 @@ class CrateHome:
         warn.pack(fill='x',padx=28,pady=(0,12))
         tk.Label(warn,text='LIVE PROJECTS  ✓     SAMPLE HOT-SWAP  •  COMING NEXT',
                  bg='#28312E',fg=PAPER,font=('Helvetica',11,'bold')).pack(anchor='w')
-        tk.Label(warn,text='FM-1_790 saves projects. It cannot yet receive new audio over USB.\n'
-                'Samples prepared here stay on your Mac until a verified transfer firmware is ready.',
+        tk.Label(warn,text='FM-1_790 saves projects; FM-1_791 can receive Sample A for RAM-only verification.\n'
+                'No sample NOR writes, sample switching or activation are enabled.',
                  bg='#28312E',fg=MUTED,font=('Helvetica',10),justify='left').pack(anchor='w',pady=(5,0))
         tiles=tk.Frame(panel,bg=INK,padx=22,pady=8)
         tiles.pack(fill='x')
@@ -61,7 +63,7 @@ class CrateHome:
         for col in range(2):tiles.grid_columnconfigure(col,weight=1,uniform='card')
         cards=(('01','SAMPLES  A/B/C','Trim · audition · prepare each slot',TEAL,'sample'),
                ('02','DRUM KIT','16 pads · local kit editor',ORANGE,'drums'),
-               ('03','PROJECTS','Backup / restore · works on 790',PLUM,'projects'),
+               ('03','PROJECTS','Backup / restore · works on 790/791',PLUM,'projects'),
                ('04','RECORD','Capture longer audio on your Mac',TEAL,'record'),
                ('05','FM + BASS','Librarian / .syx transfer next',PLUM,'fm'),
                ('06','DEVICE','Identity · storage · diagnostics',ORANGE,'device'))
@@ -84,7 +86,7 @@ class CrateHome:
         link=tk.Frame(panel,bg='#223036',padx=18,pady=13,
                       highlightbackground='#3C4E4D',highlightthickness=1)
         link.pack(fill='x',padx=28,pady=(0,8))
-        tk.Label(link,text='DEVICE LINK  /  FM-1_790',bg='#223036',fg=TEAL,
+        tk.Label(link,text='DEVICE LINK  /  FM-1_790 / 791',bg='#223036',fg=TEAL,
                  font=('Helvetica',13,'bold')).pack(anchor='w')
         tk.Label(link,text='Use the USB MIDI ports selected in Projects / Sync. A read-only handshake checks the live device.',
                  bg='#223036',fg=PAPER,font=('Helvetica',10)).pack(anchor='w',pady=(5,9))
@@ -92,7 +94,7 @@ class CrateHome:
                     bg=ORANGE,fg=INK,activebackground=PAPER,relief='flat',
                     font=('Helvetica',10,'bold'),padx=13,pady=7)
         self.link_button.pack(anchor='w')
-        self.link_status=tk.StringVar(value='NOT CHECKED  •  FM-1_790 does not support sample upload. No transfers will be sent.')
+        self.link_status=tk.StringVar(value='NOT CHECKED  •  FM-1_791 supports RAM receipt only; no sound activation.')
         tk.Label(link,textvariable=self.link_status,bg='#223036',fg=PAPER,
                  font=('Helvetica',10),justify='left',wraplength=750).pack(anchor='w',pady=(9,3))
         tk.Label(section,text='SAMPLE DECK  /  PICK A SLOT',bg=INK,fg=PAPER,
@@ -102,7 +104,7 @@ class CrateHome:
         row=tk.Frame(section,bg=INK);row.pack(fill='x')
         for ch in 'ABC':
             tk.Button(row,text='SAMPLE  '+ch+'   →',command=lambda s=ch:self.edit_slot(s),
-                      bg='#344951',fg=INK,activebackground=TEAL,relief='flat',
+                      bg='#344951',fg=PAPER,activebackground=TEAL,relief='flat',
                       borderwidth=0,pady=10,font=('Helvetica',12,'bold')).pack(side='left',fill='x',expand=True,padx=(0,9))
         tk.Label(section,text='PREPARED AUDIO  /  LOCAL SAFETY CHECK',bg=INK,fg=PAPER,
                  font=('Helvetica',14,'bold')).pack(anchor='w',pady=(24,5))
@@ -117,11 +119,18 @@ class CrateHome:
         tk.Label(lab,text='HOT-SWAP LAB  /  SAMPLE A',bg='#28312E',fg=ORANGE,
                  font=('Helvetica',13,'bold')).pack(anchor='w')
         tk.Label(lab,text='Test a complete 2,400-chunk upload against the offline receiver. '
-                 'Nothing is transmitted to FM-1_790.',bg='#28312E',fg=MUTED,
+                 'Nothing is transmitted by this OFFLINE button.',bg='#28312E',fg=MUTED,
                  font=('Helvetica',10),wraplength=730,justify='left').pack(anchor='w',pady=(4,8))
         tk.Button(lab,text='REHEARSE SAMPLE A  ·  NO USB SEND',command=self.rehearse_a,
                   bg=ORANGE,fg=INK,activebackground=PAPER,relief='flat',
                   font=('Helvetica',10,'bold'),padx=12,pady=8).pack(anchor='w')
+        self.live_button=tk.Button(lab,text='LIVE RECEIPT TEST  ·  FM-1_791 ONLY  ·  NO SOUND CHANGE',
+                  command=self.rehearse_live_a,bg=TEAL,fg=INK,activebackground=PAPER,
+                  relief='flat',font=('Helvetica',10,'bold'),padx=12,pady=8)
+        self.live_button.pack(anchor='w',pady=(16,0))
+        self.live_status=tk.StringVar(value='Requires FM-1_791 and prepared Sample A. Stops playback first; no flash writes.')
+        tk.Label(lab,textvariable=self.live_status,bg='#28312E',fg=PAPER,
+                 font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,4))
         self.lab_status=tk.StringVar(value='Sample A must be prepared first; transfer remains locked.')
         tk.Label(lab,textvariable=self.lab_status,bg='#28312E',fg=PAPER,
                  font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,0))
@@ -136,6 +145,50 @@ class CrateHome:
                 'NO AUDIO WAS SENT TO THE DEVICE.')
         except Exception as exc:
             self.lab_status.set('NOT READY: '+str(exc)+'\nNo transfer attempted.')
+
+    def rehearse_live_a(self):
+        if self._live_running:
+            return
+        if self._ports is None:
+            self.live_status.set('Select the FM-1 MIDI IN and OUT under Projects / Sync first.')
+            return
+        input_name=self._ports[0].get().strip()
+        output_name=self._ports[1].get().strip()
+        if not input_name or not output_name:
+            self.live_status.set('Select both MIDI ports in Projects / Sync first.')
+            return
+        if not messagebox.askokcancel('FM-1_791 RAM receipt test',
+            'FM-1 must be running FM-1_791 and playback must be stopped.\n\n'
+            'This sends 2,400 Sample A packets over USB, with one acknowledgement per packet.\n'
+            'It NEVER sends ACTIVATE, never changes any sound and never writes sample flash.\n\n'
+            'Start the RAM-only transfer rehearsal?'):
+            return
+        self._live_running=True
+        self.live_button.configure(state='disabled')
+        self.live_status.set('Checking firmware identity… No sample data sent yet.')
+        folder=Path(self.destination.get()).expanduser()
+        def progress(done,total):
+            try:
+                self.root.after(0,lambda a=done,b=total:
+                    self.live_status.set(f'FM-1_791 RAM receipt: {a:,}/{b:,} packets acknowledged; no sound changed.'))
+            except (RuntimeError,tk.TclError):pass
+        def worker():
+            try:
+                result=live.rehearse_live(folder,input_name,output_name,progress)
+                message=(f'REAL USB RAM RECEIPT PASS  ✓  {result.packets:,} packets, '
+                         f'{result.size:,} bytes, CRC32 {result.crc32}\n'
+                         'Audio NOT installed. Original Sample A and project saves untouched.')
+            except Exception as error:
+                message='REHEARSAL STOPPED: '+str(error)+'\nAudio NOT installed. Check connection / MIDI ports.'
+            try:self.root.after(0,lambda msg=message:self._live_done(msg))
+            except (RuntimeError,tk.TclError):pass
+        threading.Thread(target=worker,daemon=True,name='bboy-bbx1-ram-receipt').start()
+
+    def _live_done(self,msg):
+        self._live_running=False
+        self.live_button.configure(state='normal')
+        self.live_status.set(msg)
+        self.status.set(msg.split('\n',1)[0])
 
     def attach_ports(self, midi_input_var, midi_output_var):
         # Existing Project Sync owns and refreshes the exact CoreMIDI ports.

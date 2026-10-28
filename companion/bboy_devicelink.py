@@ -64,8 +64,8 @@ def parse_caps(raw: bytes, nonce: int, identity: str = 'FM-1_790') -> DeviceCapa
             or raw[5:7] != bytes((nonce & 127, nonce >> 7))
             or (sum(raw) & 127) != 127):
         raise ValueError('Foreign, stale or corrupted capabilities')
-    if identity != 'FM-1_790':
-        raise ValueError('Only the audited FM-1_790 capability layout is supported')
+    if identity not in ('FM-1_790','FM-1_791'):
+        raise ValueError('Only the audited FM-1_790/791 capability layout is supported')
     flash, codec, slots, enabled = raw[7:11]
     size = get_u32_7(raw[11:16])
     audio = get_u32_7(raw[16:21])
@@ -81,7 +81,7 @@ def parse_caps(raw: bytes, nonce: int, identity: str = 'FM-1_790') -> DeviceCapa
                               vm_start, vm_end, writable, False)
 
 
-def exchange_caps(rx, tx, mido, nonce: int, timeout: float = 2.5) -> DeviceCapabilities:
+def exchange_caps(rx, tx, mido, nonce: int, timeout: float = 2.5, identity: str = "FM-1_790") -> DeviceCapabilities:
     """Send a single read-only request; ignore unrelated/stale SysEx."""
     if not 0.3 <= timeout <= 8:
         raise ValueError('Capability timeout out of bounds')
@@ -97,7 +97,7 @@ def exchange_caps(rx, tx, mido, nonce: int, timeout: float = 2.5) -> DeviceCapab
                 continue
             if raw[5:7] != bytes((nonce & 127, nonce >> 7)):
                 continue  # a stale response must never satisfy this request
-            return parse_caps(raw, nonce)
+            return parse_caps(raw, nonce, identity)
         time.sleep(.012)
     raise TimeoutError('No BB694 read-only capability reply. Check that the FM-1 is on and that the exact MIDI ports are selected.')
 
@@ -111,11 +111,11 @@ def probe_live(input_name: str, output_name: str, timeout: float = 2.5) -> Devic
     if input_name not in ports.inputs or output_name not in ports.outputs:
         raise ValueError('Selected MIDI input/output is no longer available. Refresh USB ports.')
     identity = bboy_usb.probe_identity(input_name, output_name, timeout=timeout)
-    if identity != 'FM-1_790':
-        raise ValueError(f'Expected physically tested FM-1_790, got {identity}. No asset action permitted.')
+    if identity not in ('FM-1_790','FM-1_791'):
+        raise ValueError(f'Expected FM-1_790 or FM-1_791, got {identity}. No asset action permitted.')
     mido = bboy_usb._mido()
     with mido.open_input(input_name) as rx, mido.open_output(output_name) as tx:
-        result = exchange_caps(rx, tx, mido, secrets.randbelow(16384), timeout)
+        result = exchange_caps(rx, tx, mido, secrets.randbelow(16384), timeout, identity)
     if result.identity != identity or result.sample_upload_enabled:
         raise ValueError('Capability or identity disagreement; stopped')
     return result
