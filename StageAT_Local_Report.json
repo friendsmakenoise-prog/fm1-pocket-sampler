@@ -1,0 +1,16 @@
+{
+  "stage": "AT",
+  "identity_target": "FM-1_797",
+  "host_test_status": "PASS",
+  "stage_as_regressions": 29,
+  "stage_at_companion_archive_and_dx7_tests": 22,
+  "stage_at_protocol_contract_tests": 11,
+  "stage_at_native_bridge": "PASS - hard NOR write lock, ABC presence diagnostics, original A CRC status",
+  "synthetic_packager_exercise": "PASS - tests Stage AT packager against a reconstructed Stage AR app, not a newly linked JieLi binary",
+  "actual_jieli_build": "NOT RUN IN THIS ENVIRONMENT - Mac toolchain required",
+  "flash_approved": false,
+  "live_swap_enabled": false,
+  "safe_recovery_baseline": "FM-1_793 physical hardware",
+  "known_blocker": "new layout boot incompatibility, OEM VM overlap; A/B/C sectors not all independently owned",
+  "note": "Offline library restores are not verified device backups. FM-1_797 is REVIEW ONLY."
+}
