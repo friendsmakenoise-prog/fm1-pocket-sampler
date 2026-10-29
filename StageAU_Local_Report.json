@@ -1,0 +1,10 @@
+{
+  "stage": "AU", "identity": "FM-1_798", "build_status": "source only; local JieLi link required",
+  "one_copy_audio_slots": {"B":"0x5A000..0x6CFFF", "C":"0x6D000..0x7FFFF", "A":"0x80000..0x92FFF"},
+  "slot_audio_bytes": 76800, "total_active_audio_bytes": 230400,
+  "host_C_onecopy_transaction_assertions_passed": 9649,
+  "host_python_regression_checks_passed": 21,
+  "hardware_writes_enabled": false, "hardware_installation_approved": false,
+  "root_cause_previous_boot_failure_known": false,
+  "important": "Do not flash. Stage AU linker/resource validation must pass on Mac before even offline packaging."
+}
