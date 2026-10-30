@@ -1,0 +1,12 @@
+{
+  "stage": "AZ",
+  "target": "FM-1_803",
+  "reference_fw_sha256": "df1da95f0ce6f9060ecb8d583b9c2d10f4de4b5773d013ed8384882440826380",
+  "reference_geometry": "EXACT FM-1_793 JLFS, VM cfg",
+  "native_protocol_assertions": 21663,
+  "offline_py_testcases": 10,
+  "mac_jieli_cross_link": "PENDING",
+  "device_flash": "NOT EXECUTED, PRE-FLASH AUDIT REQUIRED",
+  "on_device_features": "A/B/C BBX1 rehearsal, existing music, OEM VM write lock",
+  "sample_carry": "exact A/B/C previously played bytes from original FWSC"
+}
