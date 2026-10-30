@@ -1,0 +1,21 @@
+{
+  "stage": "AV",
+  "identity_target": "FM-1_799",
+  "status": "HOST TESTED / JIELI LINK NOT RUN HERE / DO NOT FLASH",
+  "native_abc_transaction_assertions": 9649,
+  "native_bbx1_abc_assertions": 14449,
+  "native_tests_total": 24098,
+  "authenticated_reference_firmware_sha256": "df1da95f0ce6f9060ecb8d583b9c2d10f4de4b5773d013ed8384882440826380",
+  "stageau_existing_review_package_sha256": "2e4b8f3b624a47602c16bcf1f7004684d5c47a6935f26bebe74e1651f19b68a9",
+  "offline_package_regression": "PASS using authentic FM-1_798 compiled app and authenticated FM-1_793 sound source; repackaged in memory only",
+  "c_source_compiles": "PASS gcc -std=c11 -O2 -Wall -Wextra -Werror",
+  "jieli_actual_link": "NOT RUN \u2014 requires user Mac local toolchain & generated Stage AU source",
+  "physical_device_access": false,
+  "hardware_flash_approved": false,
+  "pending": [
+    "JieLi link, identity and 16KiB reserve measurement",
+    "actual boot/layout compatibility",
+    "NOR write adapter validation",
+    "project blankness and real device backup attestation"
+  ]
+}

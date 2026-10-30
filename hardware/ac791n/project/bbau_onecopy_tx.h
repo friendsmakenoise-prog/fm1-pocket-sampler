@@ -33,6 +33,7 @@ typedef struct {
  uint16_t buffered;
  uint8_t active,slot;
 } bbau_upload;
+uint32_t bbau_crc32(uint32_t crc,const uint8_t *bytes,uint32_t len);
 uint32_t bbau_base(uint8_t slot);  /* slot 0=A 1=B 2=C */
 int bbau_validate(const bbau_io *io,uint8_t slot);
 int bbau_begin(bbau_upload *tx,const bbau_io *io,uint8_t slot,uint32_t len,uint32_t crc,

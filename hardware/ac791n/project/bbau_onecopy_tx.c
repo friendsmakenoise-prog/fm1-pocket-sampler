@@ -4,6 +4,14 @@
  */
 #include "bbau_onecopy_tx.h"
 #include <stddef.h>
+uint32_t bbau_crc32(uint32_t crc,const uint8_t *p,uint32_t n){
+ uint32_t i,j;crc=~crc;
+ for(i=0u;i<n;i++){
+  crc^=p[i];
+  for(j=0u;j<8u;j++)crc=(crc>>1u)^((0u-(crc&1u))&0xEDB88320u);
+ }
+ return ~crc;
+}
 static uint32_t get32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
 static void set32(uint8_t *p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}
 uint32_t bbau_base(uint8_t s){return s==0u?0x80000u:s==1u?0x5a000u:s==2u?0x6d000u:0u;}
@@ -27,7 +35,7 @@ int bbau_validate(const bbau_io *io,uint8_t slot){
     get32(h+16)!=BBA_SAMPLE_RATE)return BBAU_BAD;
  for(i=0;i<BBA_AUDIO;i+=sizeof(p)){
   if(rd(io,base,base+BBA_HEADER+i,p,sizeof(p)))return BBAU_IO;
-  crc=bba_crc32(crc,p,sizeof(p));
+  crc=bbau_crc32(crc,p,sizeof(p));
  }
  return crc==get32(h+12)?BBAU_OK:BBAU_CRC;
 }
@@ -61,7 +69,7 @@ int bbau_write(bbau_upload *tx,const uint8_t *chunk,uint32_t n){
    tx->buffered=0u;
   }
  }
- tx->actual_crc=bba_crc32(tx->actual_crc,chunk,n);
+ tx->actual_crc=bbau_crc32(tx->actual_crc,chunk,n);
  tx->offset+=n;
  return BBAU_OK;
 }
@@ -72,7 +80,7 @@ int bbau_commit(bbau_upload *tx){
  for(i=0;i<BBA_AUDIO;i+=sizeof(p)){
   rc=rd(tx->io,tx->base,tx->base+BBA_HEADER+i,p,sizeof(p));
   if(rc){bbau_abort(tx);return rc;}
-  crc=bba_crc32(crc,p,sizeof(p));
+  crc=bbau_crc32(crc,p,sizeof(p));
  }
  if(crc!=tx->expected_crc){bbau_abort(tx);return BBAU_CRC;}
  for(i=0;i<sizeof(h);i++)h[i]=0xffu;
