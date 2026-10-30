@@ -1,0 +1,23 @@
+{
+  "stage": "AW",
+  "firmware_identity": "FM-1_800",
+  "status": "HOST TESTED ONLY; real JieLi link required on user Mac; DO NOT FLASH",
+  "parent": "FM-1_799; linked app 332740 bytes; 2461 bytes above 16KiB reserve",
+  "new_features": [
+    "bounded CRC boot validation, <= 256 audio bytes per foreground tick",
+    "read-only 0x18 ABC progress capability",
+    "Companion pure read-only query and response parser"
+  ],
+  "tests": {
+    "one_copy_ABC_C_assertions": 9649,
+    "BBX1_ABC_C_assertions": 14449,
+    "staged_CRC_C_assertions": 6031,
+    "companion_protocol_checks": 29,
+    "firmware_bridge_host": "PASS",
+    "source_migration_and_authentic_package_regression": "PASS"
+  },
+  "NOR_write_gate": "compiled zero; locked erase/program callbacks",
+  "on_device_testing": false,
+  "known_boot_issue": "FM-1_795 boot failure root cause unknown; changed JLFS and cfg layout still inherited",
+  "pending": "JieLi actual link on Mac; input cfg/boot layout; physical NOR ownership/updater preservation; explicit approval"
+}
