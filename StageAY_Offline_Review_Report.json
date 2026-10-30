@@ -1,0 +1,44 @@
+{
+  "stage": "AY / FM-1_802",
+  "status": "SOURCE READY; MAC JIELI LINK REQUIRED; DO NOT FLASH",
+  "source_parent": "FM-1_801",
+  "parent_firmware_sha256": "4ad8d1eec8fb8d2e7569efdf03bea5c6c5a06c107cc37279579b0e210e5a28dd",
+  "known_good_firmware_sha256": "df1da95f0ce6f9060ecb8d583b9c2d10f4de4b5773d013ed8384882440826380",
+  "host_python_assertions_passed": 37,
+  "host_onecopy_tx_assertions_passed": 9649,
+  "host_bbx_protocol_assertions_passed": 14449,
+  "host_bridge_test": "PASS: no sample reads, no validation tick, no erase/program",
+  "planned_link": "requires Mac JieLi pi32v2 toolchain; not run in host container",
+  "diagnostic_caveat": "All A/B/C phrase audio deliberately silent; NOT a user firmware build",
+  "boot_problem_solved": false,
+  "physical_flash_approved": false,
+  "geometry_evidence": {
+    "result": "PASS \u2014 CRITICAL BOOT/ERASE CONSTRAINTS PROVED OFFLINE; NO FLASH",
+    "working_793": {
+      "app_area_len": 582235,
+      "cfg_physical": "0x920dc",
+      "cfg_sector": "0x92000",
+      "cfg_end": "0x9225b"
+    },
+    "experimental_801": {
+      "app_area_len": 333955,
+      "cfg_physical": "0x55704",
+      "cfg_end": "0x55883",
+      "one_copy_pool": "0x5a000..0x93000"
+    },
+    "why_naive_restore_is_unsafe": [
+      "Restoring the original cfg at 0x920DC while retaining current 0x5A000..0x92FFF one-copy pool overlaps the Sample A erase sector",
+      "Restoring original app_area_head length covers mutable sample bytes; a single interrupted NOR write changes the boot-relevant top CRC16",
+      "Moving the 57 sample sectors down 4KiB would put the 16KiB code reserve under pressure and still leave samples within original CRC domain"
+    ],
+    "legacy_app_area_crc16_before": "0xf3b9",
+    "legacy_app_area_crc16_after_single_audio_byte_mutation": "0xb30b",
+    "legacy_crc_changes_on_sample_write": true,
+    "hypothetical_cfg_preserving_sample_pool_start": "0x59000",
+    "hypothetical_code_to_sample_clearance_using_801_app_bytes": 14205,
+    "minimum_required_code_reserve": 16384,
+    "boot_fix_proved": false,
+    "device_installation_approved": false,
+    "engineering_decision": "Do not restore legacy cfg placement/CRC length by sacrificing erase isolation. Use matched-geometry code-path isolation and an owner-authorised boot-only trial before enabling writes."
+  }
+}
