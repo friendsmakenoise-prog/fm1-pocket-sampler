@@ -6,9 +6,10 @@ static uint32_t get32(const uint8_t*p){return (uint32_t)p[0]|((uint32_t)p[1]<<8)
 uint32_t bf_address(uint8_t slot){return slot<BF_SLOTS?BF_BASE+(uint32_t)slot*BF_SLOT_BYTES:0u;}
 uint32_t bf_crc32(uint32_t running,const uint8_t *p,size_t n){size_t i;uint32_t c=~running;unsigned j;
  for(i=0;i<n;i++){c^=p[i];for(j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}return ~c;}
-static int rd(const bf_store*s,uint32_t a,uint8_t*d,uint32_t n){return s&&s->read&&!s->read(s->context,a,d,n)?BF_OK:BF_ERROR;}
-static int wr(const bf_store*s,uint32_t a,const uint8_t*d,uint32_t n){return s&&s->write_enabled&&s->program&&n<=256u&&n&&((a&255u)+n)<=256u&&!s->program(s->context,a,d,n)?BF_OK:BF_ERROR;}
-static int er(const bf_store*s,uint32_t a){return s&&s->write_enabled&&s->erase4k&&!(a&(BF_SECTOR-1u))&&!s->erase4k(s->context,a)?BF_OK:BF_ERROR;}
+static int in_region(uint32_t a,uint32_t n){return a>=BF_BASE&&a<=BF_END&&n<=BF_END-a;}
+static int rd(const bf_store*s,uint32_t a,uint8_t*d,uint32_t n){return in_region(a,n)&&s&&s->read&&!s->read(s->context,a,d,n)?BF_OK:BF_ERROR;}
+static int wr(const bf_store*s,uint32_t a,const uint8_t*d,uint32_t n){return in_region(a,n)&&s&&s->write_enabled&&s->program&&n<=256u&&n&&((a&255u)+n)<=256u&&!s->program(s->context,a,d,n)?BF_OK:BF_ERROR;}
+static int er(const bf_store*s,uint32_t a){return in_region(a,BF_SECTOR)&&s&&s->write_enabled&&s->erase4k&&!(a&(BF_SECTOR-1u))&&!s->erase4k(s->context,a)?BF_OK:BF_ERROR;}
 /* 28-byte header: magic, version, slot, rate, length, audio CRC, header CRC */
 static void header(uint8_t*h,uint8_t slot,uint32_t checksum){size_t i;for(i=0;i<28u;i++)h[i]=0xffu;
  h[0]='B';h[1]='B';h[2]='F';h[3]='1';put32(h+4,BF_FILE_VERSION);put32(h+8,slot);
