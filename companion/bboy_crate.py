@@ -1,4 +1,4 @@
-"""Companion 0.14.39 / FM803 three-slot USB rehearsal and offline sound vault.
+"""Companion 0.14.41 / FM803 three-slot USB rehearsal and offline sound vault.
 
 Preserves the Stage AD FM791 test. No sample activation, device backup or
 on-device project/sample writes.
@@ -52,17 +52,17 @@ class CrateHome:
         header.pack(fill='x')
         tk.Label(header,text='B-BOY  /  FM-1',bg=INK,fg=TEAL,font=('Helvetica',12,'bold'),anchor='w').pack(anchor='w')
         tk.Label(header,text='THE CRATE.',bg=INK,fg=PAPER,font=('Helvetica',35,'bold'),anchor='w').pack(anchor='w')
-        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.39',bg=INK,fg=ORANGE,
+        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.41',bg=INK,fg=ORANGE,
                  font=('Helvetica',12,'bold')).pack(anchor='w',pady=(3,14))
         tk.Frame(header,bg=TEAL,height=3).pack(fill='x')
         tk.Label(header,text='Your samples, kits, sounds and projects. Pick a job, then follow the steps.',
                  bg=INK,fg=MUTED,font=('Helvetica',11)).pack(anchor='w',pady=(14,2))
         warn=tk.Frame(panel,bg='#28312E',padx=18,pady=12)
         warn.pack(fill='x',padx=28,pady=(0,12))
-        tk.Label(warn,text='PROJECT SYNC FM803  •  LOCKED     SAMPLE USB RECEIPT  ✓',
+        tk.Label(warn,text='FM803 VERIFIED BACKUP + RAM RESTORE IN PROJECTS / SYNC  ✓     SAMPLE USB RECEIPT  ✓',
                  bg='#28312E',fg=PAPER,font=('Helvetica',11,'bold')).pack(anchor='w')
-        tk.Label(warn,text='FM-1_803 boots and plays. USB A/B/C CRC rehearsals are available; on-device SAVE is LOCKED.\n'
-                'This Mac can stage drums, DX7 and bass banks. No hot-swap or NOR writes are enabled.',
+        tk.Label(warn,text='FM-1_803 boots and plays; FM-1_804 adds project SAVE for hardware validation.\n'
+                'On-device SAVE and hot-swap writes remain LOCKED. Mac sound-vault preparation is offline only.',
                  bg='#28312E',fg=MUTED,font=('Helvetica',10),justify='left').pack(anchor='w',pady=(5,0))
         tiles=tk.Frame(panel,bg=INK,padx=22,pady=8)
         tiles.pack(fill='x')
@@ -101,7 +101,7 @@ class CrateHome:
                     bg=ORANGE,fg=INK,activebackground=PAPER,relief='flat',
                     font=('Helvetica',10,'bold'),padx=13,pady=7)
         self.link_button.pack(anchor='w')
-        self.link_status=tk.StringVar(value='NOT CHECKED  •  FM-1_803 supports ABC USB receipt only; no sound activation.')
+        self.link_status=tk.StringVar(value='NOT CHECKED  •  FM-1_803/804 supports A/B/C receipt only; sound activation locked.')
         tk.Label(link,textvariable=self.link_status,bg='#223036',fg=PAPER,
                  font=('Helvetica',10),justify='left',wraplength=750).pack(anchor='w',pady=(9,3))
         tk.Label(section,text='SAMPLE DECK  /  PICK A SLOT',bg=INK,fg=PAPER,
@@ -139,7 +139,7 @@ class CrateHome:
         tk.Label(lab,textvariable=self.live_status,bg='#28312E',fg=PAPER,
                  font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,4))
         # FM-1_803: three real USB receipt lanes. A separate opt-in from 791.
-        tk.Label(lab,text='FM-1_803 / USB RECEIPT · A / B / C',bg='#28312E',fg=TEAL,
+        tk.Label(lab,text='FM-1_803 / 804 · USB RECEIPT · A / B / C',bg='#28312E',fg=TEAL,
                  font=('Helvetica',13,'bold')).pack(anchor='w',pady=(17,3))
         tk.Label(lab,text='Transfers 76,800 bytes to the firmware CRC counter only. Does NOT install a sound, '
                  'write flash or back up your song.',bg='#28312E',fg=PAPER,
@@ -150,23 +150,23 @@ class CrateHome:
             tk.Radiobutton(choose,text='SAMPLE '+ch,variable=self.live803_slot,value=ch,
                            bg='#28312E',fg=PAPER,selectcolor='#344951',activebackground='#28312E',
                            activeforeground=PAPER).pack(side='left',padx=(0,14))
-        self.live803_button=tk.Button(lab,text='REHEARSE USB TO FM-1_803 · NO SOUND CHANGE',
+        self.live803_button=tk.Button(lab,text='REHEARSE USB TO FM-1_803/804 · NO SOUND CHANGE',
                     command=self.rehearse_live_803,bg=TEAL,fg=INK,activebackground=PAPER,
                     relief='flat',font=('Helvetica',10,'bold'),padx=12,pady=8)
         self.live803_button.pack(anchor='w')
-        self.live803_status=tk.StringVar(value='Requires FM-1_803, prepared A/B/C audio and idle transport.')
+        self.live803_status=tk.StringVar(value='Requires FM-1_803/804, prepared A/B/C audio and idle transport.')
         tk.Label(lab,textvariable=self.live803_status,bg='#28312E',fg=PAPER,
                  font=('Helvetica',10),justify='left',wraplength=740).pack(anchor='w',pady=(6,12))
-        self.lab_status=tk.StringVar(value='Sample A must be prepared first; transfer remains locked.')
+        self.lab_status=tk.StringVar(value='FM-1_791 uses separate A-only receipt; FM-1_803/804 supports A/B/C. Activation locked.')
         tk.Label(lab,textvariable=self.lab_status,bg='#28312E',fg=PAPER,
                  font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,0))
         # FM-1_803 RAM backup is a DISTINCT read-only BB72 service. No project
         # BEGIN/WRITE/COMMIT and no device/NOR flash writes are sent here.
         backup=tk.Frame(panel,bg='#25353B',padx=18,pady=14)
         backup.pack(fill='x',padx=28,pady=(0,18))
-        tk.Label(backup,text='FM-1_803 / VERIFIED PROJECT + SOUND BACKUP',bg='#25353B',fg=TEAL,
+        tk.Label(backup,text='FM-1_803 / 804 · VERIFIED PROJECT + SOUND BACKUP',bg='#25353B',fg=TEAL,
                  font=('Helvetica',13,'bold')).pack(anchor='w')
-        tk.Label(backup,text='Includes musical project state, A/B/C audio and the exact firmware containing the factory drum/DX7 sounds.\n'
+        tk.Label(backup,text='Includes musical state, original A/B/C audio and authenticated FM803 factory firmware reference.\n'
                 'Two-step capture prevents accidentally backing up an older RAM snapshot. No hardware flash writes.',
                  bg='#25353B',fg=PAPER,font=('Helvetica',10),justify='left',wraplength=750).pack(anchor='w',pady=(5,9))
         tk.Button(backup,text='1  ARM PROJECT BACKUP',command=self.arm_project_backup,
@@ -220,8 +220,8 @@ class CrateHome:
                     self.backup_finish_button.configure(state='normal')
                     self.backup_status.set(
                         f'ARMED (previous generation {gen}). NOW: stop transport, release keys,\n'
-                        'go HOME and tap SAVE once. The current FM-1_803 may display FLASH FAILED,\n'
-                        'but its RAM snapshot is still captured. Then click step 2.')
+                        'go HOME and tap SAVE once. FM803 displays FLASH FAILED; FM804 aims to SAVE,\n'
+                        'and both capture the RAM snapshot. Then click step 2.')
                 self.root.after(0,good)
             except Exception as e:
                 def bad(err=str(e)):
@@ -237,10 +237,10 @@ class CrateHome:
             self.backup_status.set('NOT READY: '+str(e));return
         if not messagebox.askyesno('Confirm RAM snapshot captured',
              'After arming, did you STOP transport, release all keys, go HOME and tap SAVE ONCE?\n\n'
-             'FM-1_803 might display FLASH FAILED because hardware flash saving is disabled.\n'
+             'FM803 may display FLASH FAILED; FM804 standalone SAVE must be checked on hardware.\n'
              'This operation only reads the RAM project; it will refuse a stale snapshot.'):
             return
-        chosen=filedialog.asksaveasfilename(title='Save verified FM-1_803 complete backup',
+        chosen=filedialog.asksaveasfilename(title='Save verified FM-1_803/804 complete backup',
                  defaultextension='.bboybackup',filetypes=[('B-Boy complete backup','*.bboybackup')])
         if not chosen:return
         dst=Path(chosen).expanduser()
@@ -248,17 +248,17 @@ class CrateHome:
             self.backup_status.set('STOP: backup filename exists; choose a new filename.');return
         previous=self._backup_armed_generation
         self._backup_busy=True;self.backup_finish_button.configure(state='disabled')
-        self.backup_status.set('Reading exact eight-section RAM song from FM-1_803…')
+        self.backup_status.set('Reading exact eight-section RAM song from FM-1_803/804…')
         def worker():
             try:
                 record,meta=ram803.read_live(inp,out)
                 if meta is None or meta['generation']<=previous:
                     raise ValueError('No NEW RAM snapshot: tap HOME SAVE after arming, then retry')
                 reference=Path(ram803.__file__).with_name('FM803_authenticated_playable.fwsc')
-                result=ram803.archive_backup(dst,record,firmware_path=reference)
+                result=ram803.archive_backup(dst,record,firmware_path=reference,device_identity=meta['device_identity'])
                 msg=(f'VERIFIED BACKUP SAVED · generation {result["generation"]} · '
                      f'{result["project_bytes"]:,} project bytes + '
-                     f'{result["audio_bytes"]:,} phrase audio bytes + exact firmware\n'
+                     f'{result["audio_bytes"]:,} phrase audio bytes + authenticated factory-audio reference\n'
                      f'{result["file"]}\nNo FM-1 flash writes or project changes.')
                 self.root.after(0,lambda message=msg:self._backup_done(message,True))
             except Exception as e:
@@ -432,12 +432,12 @@ class CrateHome:
                 # proof of a new storage pool or of project-save permissions.
                 import bboy_usb
                 identity=bboy_usb.probe_identity(input_name,output_name,timeout=3.0)
-                if identity == 'FM-1_803':
-                    msg=('CONNECTED  ✓ FM-1_803 identified over USB MIDI\n'
+                if identity in ('FM-1_803','FM-1_804'):
+                    msg=(f'CONNECTED  ✓ {identity} identified over USB MIDI\n'
                          'A/B/C receipt rehearsals supported in The Crate. '
-                         'ACTIVATE and flash writes remain locked.\n'
-                         'On-device SAVE is disabled. Project Sync backups '
-                         'must not be assumed valid until RAM snapshots are verified.')
+                         'ACTIVATE and sound replacement remain locked.\n'
+                         'Onboard SAVE is enabled only in FM804 and still requires physical validation. '
+                         'Companion RAM backups require verified fresh snapshots.')
                     result=None
                 else:
                     result=devlink.probe_live(input_name,output_name)

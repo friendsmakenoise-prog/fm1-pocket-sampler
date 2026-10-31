@@ -20,6 +20,7 @@ import zipfile
 import zlib
 
 IDENTITY='FM-1_803'
+SUPPORTED_IDENTITIES=('FM-1_803','FM-1_804')
 FIRMWARE_SHA='cf224c899a60fd878f75840dc501f8750844787c4b53cd9ed59ea4214fd8137e'
 BBP_BANK='d8ed3e70d3013e7c5b132129dbb260930f0fee1da9fc8f535105a8b4e841abb4'
 AUDIO_SHA={
@@ -120,7 +121,7 @@ def read_live(input_name:str,output_name:str,progress=None):
     if input_name not in ports.inputs or output_name not in ports.outputs:
         raise ValueError('FM-1 USB ports not available; refresh Projects / Sync')
     identity=bboy_usb.probe_identity(input_name,output_name,timeout=3.0)
-    if identity!=IDENTITY:raise ValueError('STOP: exact FM-1_803 required, got '+str(identity))
+    if identity not in SUPPORTED_IDENTITIES:raise ValueError('STOP: requires FM-1_803/804, got '+str(identity))
     mido=bboy_usb._mido()
     with mido.open_input(input_name) as rx,mido.open_output(output_name) as tx:
         nonce=secrets.randbelow(16384)
@@ -135,6 +136,7 @@ def read_live(input_name:str,output_name:str,progress=None):
             rec.extend(chunk)
             if progress and (index+1)%16==0:progress(min(len(rec),size),size)
         record=bytes(rec[:size]);meta=parse_bbp1(record)
+        meta['device_identity']=identity
         if progress:progress(size,size)
         return record,meta
 
@@ -156,8 +158,9 @@ def original_audio_from_firmware(image:bytes)->dict[str,bytes]:
     return found
 
 
-def archive_backup(dst:Path,record:bytes,*,firmware_path:Path):
+def archive_backup(dst:Path,record:bytes,*,firmware_path:Path,device_identity='FM-1_803'):
     """Atomic publish, complete archive readback; requires verified 8-section record."""
+    if device_identity not in SUPPORTED_IDENTITIES:raise ValueError('STOP: unsupported backup source firmware')
     meta=parse_bbp1(record)
     firmware_path=Path(firmware_path).expanduser()
     if firmware_path.is_symlink():raise ValueError('STOP: reference firmware may not be symlinked')
@@ -170,11 +173,13 @@ def archive_backup(dst:Path,record:bytes,*,firmware_path:Path):
     payload={'song.bbp1':record,'firmware/FM1_BBoy_803.fwsc':image}
     payload.update({f'audio/{s}.ulaw':v for s,v in audio.items()})
     metadata={'format':'BBOY-COMPLETE-FM803-V1','firmware_identity':IDENTITY,
-      'firmware_sha256':sha(image),'record':meta,'active_phrase_audio_sha256':sha(b''.join(audio[s] for s in 'ABC')),
+      'firmware_sha256':sha(image),'source_device_identity':device_identity,
+      'firmware_reference_role':'AUTHENTICATED FM803 FACTORY-SOUND REFERENCE, NOT FM804 INSTALLED IMAGE',
+      'record':meta,'active_phrase_audio_sha256':sha(b''.join(audio[s] for s in 'ABC')),
       'included_assets':'Exact original A/B/C audio plus authenticated full bootable firmware with stock drums and factory presets',
       'bytes_sha256':{k:sha(v) for k,v in payload.items()},
       'on_device_nor_written':False,'flash_restore_automatic':False,
-      'note':'RAM musical state + authenticated original factory sounds. Never treats previous sample receipts as installed audio.'}
+      'note':'RAM musical state + authenticated factory audio reference. FM804 is not the embedded reference firmware; no hot-swap has occurred.'}
     fd,tmp=tempfile.mkstemp(prefix='.bboy-backup-',suffix='.partial',dir=dst.parent)
     os.close(fd)
     try:
@@ -200,6 +205,10 @@ def verify_archive(path:Path)->dict:
         if set(names)!=expected or len(names)!=len(expected) or any(i.is_dir() or i.file_size>1000000 for i in entries):
             raise ValueError('STOP: unexpected backup archive structure')
         meta=json.loads(z.read('manifest.json'))
+        if meta.get('source_device_identity','FM-1_803') not in SUPPORTED_IDENTITIES:
+            raise ValueError('STOP: unsupported device source identity')
+        if meta.get('firmware_identity')!=IDENTITY:
+            raise ValueError('STOP: authenticated factory audio reference identity differs')
         if meta.get('format')!='BBOY-COMPLETE-FM803-V1' or set(meta.get('bytes_sha256',{}))!=expected-{'manifest.json'}:
             raise ValueError('STOP: unsupported backup manifest')
         for name,digest in meta['bytes_sha256'].items():

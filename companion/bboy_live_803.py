@@ -12,6 +12,7 @@ from pathlib import Path
 import bboy_assetproto as proto
 
 IDENTITY = 'FM-1_803'
+SUPPORTED_IDENTITIES = ('FM-1_803', 'FM-1_804')
 ACK_OP = 0x60
 OK, ACCEPT, VERIFIED, LOCKED, BUSY, BAD, SESSION, ORDER, CRC, TIMEOUT = range(10)
 
@@ -108,8 +109,8 @@ def rehearse_live(folder: Path, slot: str, input_name: str, output_name: str,
         raise ValueError('MIDI port disappeared; refresh Projects / Sync')
     # Probe live identity BEFORE reading/audio transmission; 790/791 not interchangeable.
     identity = bboy_usb.probe_identity(input_name, output_name, timeout=3.0)
-    if identity != IDENTITY:
-        raise RuntimeError(f'STOP: requires {IDENTITY}, connected device identifies as {identity}')
+    if identity not in SUPPORTED_IDENTITIES:
+        raise RuntimeError(f'STOP: requires FM-1_803/804, connected device identifies as {identity}')
     root = Path(folder).expanduser()
     info = proto.staged_manifest(root)
     if info['slots'][slot] is None:
