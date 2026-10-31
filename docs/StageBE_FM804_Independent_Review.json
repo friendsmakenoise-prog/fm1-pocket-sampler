@@ -1,0 +1,61 @@
+{
+  "verdict": "CONTROLLED HARDWARE TRIAL CANDIDATE ONLY",
+  "physical_boot": "UNTESTED",
+  "nor_save_load": "UNTESTED ON DEVICE",
+  "one_copy_hot_swap": "NOT IMPLEMENTED",
+  "filename": "FM1_BBoy_StageBE_FM-1_804_SAVE_REVIEW_ONLY.fwsc",
+  "sha256": "993a87171aca29dec31dd94f723d145e84185f8e139581b706c8b99ac24cae19",
+  "checks": {
+    "candidate_pinned_sha256": true,
+    "parent_pinned_sha256": true,
+    "baseline_pinned_sha256": true,
+    "firmware_699956_bytes": true,
+    "encrypted_flash_602112_bytes": true,
+    "protected_wrapper_members_exact": true,
+    "bootloader_bytes_identical": true,
+    "cfg_vm_reserved_flash_identical": true,
+    "jlfs_fixed_app_cfg_vm_geometry": true,
+    "correct_app_offset_length": true,
+    "correct_vm_offset_length": true,
+    "app_area_length": true,
+    "original_cfg_data_crc": true,
+    "app_and_area_crc_valid": true,
+    "all_plaintext_changes_limited_to_app_and_header_crc": true,
+    "sample_A_exact_once": true,
+    "sample_B_exact_once": true,
+    "sample_C_exact_once": true,
+    "stageaz_abc_receiver_marker": true,
+    "stagebe_project_journal_marker": true,
+    "old_unbounded_vm_adapter_absent": true,
+    "two_fm804_identities": true,
+    "no_stale_fm803_identity_in_app": true
+  },
+  "passed": 23,
+  "total": 23,
+  "original_audio": {
+    "A": {
+      "sha256": "621b3aa4de9beaa4217b85a0bbbebed27ccbe8427cb9483ed658d43536659205",
+      "bytes": 76800,
+      "candidate_flash_offset": "0x1b286",
+      "exact_occurrences": 1
+    },
+    "B": {
+      "sha256": "c3419b81fcf24655e03ddadbec112f6902716ea578549e902d75c34889f04f86",
+      "bytes": 76800,
+      "candidate_flash_offset": "0x2de86",
+      "exact_occurrences": 1
+    },
+    "C": {
+      "sha256": "6491178314fc372d14fabef12d4fa45f752fb57ec8f4eb47a3578fdfa2ac66d0",
+      "bytes": 76800,
+      "candidate_flash_offset": "0x40a86",
+      "exact_occurrences": 1
+    }
+  },
+  "flash_window_from_compiled_marker": "0x97000..0x9AFFF (runtime enforcement requires source/HAL review)",
+  "notes": [
+    "Flash writer does touch project sectors in OEM VM range; deliberately repurposes native Sloop project0/1.",
+    "These checks verify binary integrity and protected geometry, not runtime boot or NOR-driver correctness.",
+    "Do not flash until recovery method and full-flash backup have been confirmed."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "package": "StageBE_FM804_Companion_01441_DirectInstaller_FIX2",
+  "modified_from_previous_fix": [
+    "scripts/install-companion-fm804-v1441-direct.py"
+  ],
+  "safety": "Companion-only, no firmware flashing or USB MIDI during install",
+  "files": {
+    "README_StageBE_Companion_Installer_Fix2.txt": "36c480aa4f834770ee0b54cfe4f188f027796f5f53804ea5171115347c7a1eb6",
+    "scripts/install-companion-fm804-v1441-direct.py": "550c1b41ffc13d3f022acb8eafd31fd22f9853924204622342f6041247e120a8",
+    "companion/bboy_crate.py": "a40011aa7f00a3fcf28b2b021f00fcd49c92dc2cd72d134e137b6442840cb33a",
+    "companion/bboy_live_803.py": "505983321899567bdcaeb69dc71864883a1efc41feddb9c1679d6230193ac76c",
+    "companion/bboy_ram_backup_803.py": "f28caa1007aa9ac1c998102d0485a76f1447afa019b087c0258c823886e83a59",
+    "companion/bboy_restore_803.py": "196cfd2ad160a192ea38d97273cfbd578cc96065f1ef908f2f1f3327b3525ac2",
+    "companion/bboy_restore_ui_803.py": "35ec364381e70778fc78465197c2a6ce0f870b4b9d4b75e484fcebc839ddda37",
+    "tests/test_fix2_ui_structure.py": "6d5e6b4c12592aa3d8ba10c9d7d32c85fb7eb7619523b7dc65d8b9d8e3f222fe"
+  }
+}

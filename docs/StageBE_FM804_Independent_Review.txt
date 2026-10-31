@@ -1,0 +1,43 @@
+STAGE BE — FM-1_804 INDEPENDENT READ-ONLY REVIEW — 31 OCTOBER 2026
+===================================================================
+VERDICT: 23/23 offline binary gates PASS. Conditional controlled hardware trial.
+Not a physical boot, SAVE/LOAD, or hot-swap validation.
+
+User-supplied firmware:
+  FM1_BBoy_StageBE_FM-1_804_SAVE_REVIEW_ONLY.fwsc
+  699,956 bytes
+  SHA-256 993a87171aca29dec31dd94f723d145e84185f8e139581b706c8b99ac24cae19
+
+Checks performed independently of supplied JSON reports:
+- Firmware UFW header/member CRCs and expected eight members: PASS
+- JieLi flash.bin encryption/decryption and JLFS record CRCs: PASS
+- Bootloader and all protected non-flash UFW members equal exact FM793/803: PASS
+- JLFS app area, cfg_tool and VM file metadata equal bootable originals: PASS
+- All plaintext modifications restricted to app.bin plus header CRC fields: PASS
+- cfg and firmware-reserved flash bytes unchanged: PASS
+- Original playable A/B/C samples located once each, exact SHA-256: PASS
+- Linked FM804 marker twice, StageAZ USB ABC marker and StageBE storage marker: PASS
+- Old A0000 project writer marker absent: PASS
+- Source adapter from Stage BE release bounds its project writes to 97000..9AFFF.
+
+Limitations:
+- The firmware was built on user's Mac, but linked ELF was not provided to independently validate sections and relocation; the report lists ELF SHA only.
+- A readable embedded storage marker is not executable proof; host source tests and bounded HAL code inform the limited trial.
+- The target four 4KiB project sectors are inside the OEM VM flash region, intentionally reserved for B-Boy project0/1 use. Other stock firmware/project data in that region are not guaranteed compatible.
+- Existing projects may be discarded per owner's explicit approval.
+- Runtime flash-die modes, actual SAVE/LOAD and boot remain physical-test pending.
+- No sample activation or hot swapping is included.
+
+Controlled trial decision:
+1. Keep known recoverable FM793 and verified FM803 images and the complete Mac project backup.
+2. If ready for a controlled hardware test, install FM804 via the already-proven recovery/flash procedure.
+3. Create a tiny beat -> HOME tap SAVE -> require SAVED, not FLASH FAILED.
+4. Power cycle -> HOME hold SAVE -> confirm tempo/notes/drums/FX.
+5. Short audio smoke check A/B/C, synth, bass and drum. Do not repeat 7,200-packet tests.
+If SAVE fails, capture message and stop; do not repeatedly erase/reflash sectors.
+
+COMPANION INSTALLER BUG
+Original 0.14.41 script assumes 0.14.40 app at an exact filename. Missing app
+is the sole observed cause of installer STOP, unrelated to the firmware image.
+The direct installer in the companion-fix ZIP accepts authenticated 0.14.39 or
+0.14.40 and creates a separate 0.14.41 app without modifying originals.
