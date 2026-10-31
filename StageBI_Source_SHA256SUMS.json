@@ -1,0 +1,13 @@
+{
+  "README_StageBI.txt": "f6eb3ebf17c4eb17d9382fde56f223fdb187318bd9e8f9cf15075aef6bdb2e0a",
+  "docs/StageBI_Architecture_and_Review.md": "d14782637e56b44d94c30acb105bc9584e65bb844973f358c0752b3559732950",
+  "companion/bboy_onecopy_wire.py": "a20156fdbf00d73d64c6cea977d32d2bc0287859626863ee14c2f64afca364c5",
+  "scripts/stagebi_combined_compile_gate.py": "4d6ac0c98902d107f57d4c8a1c4553595efc85f84bef58f6dbbf5b4a9bebf787",
+  "scripts/run-stagebi-macos.sh": "e8a2953ed8242119755a29b5eb0a399f17a860dd006acddcfa21d1416263e2ef",
+  "scripts/stagebi_build.py": "3bf8059fc478df58e644b0ac31961185b6555647897fbe24bf1257ce9b0a8851",
+  "scripts/install-companion-fm805-v1442.py": "2a0877608c8f0e6ee601c639e30bf9cc8da4d236f6dca7e425f9a43fdcb88b8f",
+  "scripts/stagebi_package.py": "3b27c4b0ba99bd267c4fc2580227151983b28403a7b154a30b6b09fc4ca69853",
+  "scripts/stagebi_provision_test.py": "f2b8b1dd7f345b4667c9541a3d8c9b280edfb8becd046f5b760b83565cbb4f37",
+  "tests/stageBI/test_stagebi.py": "7753aec87c66768a94c54ccc0fb19b8a71e9c3db3bdd53a34a91a3e23871de66",
+  "hardware/ac791n/project/stagebi_provisioner_service.c": "a1b876e210ef9ca360e1f76508cb222c723f84179ad83f2339e1cc18dc6d504b"
+}
