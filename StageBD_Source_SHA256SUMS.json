@@ -1,0 +1,14 @@
+{
+  "name": "FM1 Stage BD persistence preservation",
+  "output": "source only; no firmware",
+  "files": {
+    "README_StageBD.txt": "b539414d36be9e2b4893d3575bb62083843d6bd3af945db94c55dc6cb546438d",
+    "docs/StageBD_Storage_Decision.md": "9298eb2b999c0d52fd6ec03800393381dd83d6f23a4ad9e867f11c8bd1f6253d",
+    "scripts/stagebd_feature_gate.py": "5bf079543e8842da2e71e6eb42ed02992fd039db34b6a4c035af87061c027ec2",
+    "scripts/stagebd_project_region_scan.py": "749adb83409db110741f18da425fbebff386736bd7c34cb74926468e3ff284ef",
+    "scripts/run-stagebd-macos.sh": "e0fee4b8e37115bde9c1a09f457443ff28507180aa20c9299243df4b8a4be7bb",
+    "tests/stageBD/test_project_journal.c": "5c6f1d0d6fbaec135590bc90ce297e538165bb52266bc97a4ddf461e1a62dd3f",
+    "hardware/ac791n/project/bbbd_project_journal.h": "09fe768862e5acc0e644b0a856a5da568536b5f348320b14133608c8dab07bf6",
+    "hardware/ac791n/project/bbbd_project_journal.c": "765682fc90e2fc29de020c2a090ef60e956691563b390d67757b8fdf052399ed"
+  }
+}
