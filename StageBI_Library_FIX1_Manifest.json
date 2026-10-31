@@ -1,0 +1,11 @@
+{
+  "purpose": "Make Documents-protected Bank Library and Recordings scans non-fatal in FM805 Companion 0.14.42",
+  "host_unit_tests": 14,
+  "macos_installed_test": "pending user test",
+  "files": {
+    "README_StageBI_Library_Startup_FIX1.txt": "9b5a80a9fe3a8e984ae2f57e1066d224cc6f32f721b54b1ef6792409b4b8b11c",
+    "scripts/install-companion-fm805-librarysafe.py": "f2d82777a22de80d8ecda7bea13dd582dfa033c596962214352316d6ad9561a0",
+    "tests/test_librarysafe_installer.py": "9ea53fa8ff04a4bc2b9ab1a92377da7bc078824aaba2cb53f562db53528aa5e2",
+    "tests/fixtures/FM805_python_modules.zip": "0aac43fb1d721e53978c6990bbc257114ebfdc1c78a0771885f678a4359d55fe"
+  }
+}

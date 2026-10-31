@@ -1,0 +1,23 @@
+{
+  "result": "HOST TEST PASS; Mac compile pending",
+  "tests": 8,
+  "scope": "Native launcher only; exact 0.14.42 Python files unchanged",
+  "files": {
+    "README_StageBI_Microphone_Startup_FIX2.txt": {
+      "sha256": "d3da83f9c1e58e1745bd03d3d66383db3d36efcffe66a552b2ba63749553dd39",
+      "size": 2467
+    },
+    "scripts/install-companion-fm805-micsafe.py": {
+      "sha256": "f4d9952ebe131b59c578e1a21a028fd5ca916b909782972d63b281e1544c331d",
+      "size": 10482
+    },
+    "tests/fixtures/FM805_python_modules.zip": {
+      "sha256": "0aac43fb1d721e53978c6990bbc257114ebfdc1c78a0771885f678a4359d55fe",
+      "size": 15506
+    },
+    "tests/test_mic_safe_installer.py": {
+      "sha256": "493fde7fa89801909e6cdcdebd9929cd8c2e63ef63e3ae9e2175709f2786f246",
+      "size": 6631
+    }
+  }
+}

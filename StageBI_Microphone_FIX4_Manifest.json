@@ -1,0 +1,15 @@
+{
+  "stage": "BI",
+  "fix": "4",
+  "scope": "macOS developer SDK discovery only; original FIX3 mic gate patch",
+  "files_sha256": {
+    "scripts/install-companion-fm805-micsafe.py": "613ec486a5a62ce696566bafed494ffbdea42068638e7d6567c6b446aa754604",
+    "tests/test_mic_safe_installer.py": "a3129d4b7cb46ae926c36571818f4964e95a7f84dc56255d1b75ae40baba695f",
+    "tests/test_mic_safe_sdk.py": "a32b65de2ca0e31e25684d8ccb0867255fef180a2c1a2d232e09313b48f50de8",
+    "tests/fixtures/FM805_python_modules.zip": "0aac43fb1d721e53978c6990bbc257114ebfdc1c78a0771885f678a4359d55fe",
+    "README_StageBI_Microphone_Startup_FIX4.txt": "8ab7da08b15e040d525b021be7d2786f256b731a9d30492486872cbbe8b40850"
+  },
+  "host_tests_passed": 20,
+  "target": "new separate FM805 Mic-Safe app",
+  "firmware_changed": false
+}

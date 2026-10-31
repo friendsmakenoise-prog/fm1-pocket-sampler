@@ -1,0 +1,27 @@
+{
+  "name": "StageBI Mic-Safe FIX3",
+  "result": "13 host tests PASS, Mac compilation & launch pending",
+  "root_cause": "0.14.42 app compiled native host source missing; previous FIX2 required source in installed .app",
+  "github_pinned_source_git_blob": "507dc9239a6b3ba3348faa842b45ff3daade0c6e",
+  "original_app_modified": false,
+  "native_host_recompiled": true,
+  "mic_permission_overridden": false,
+  "files": {
+    "scripts/install-companion-fm805-micsafe.py": {
+      "sha256": "1cc7b453140d00fa0348dc89570be845c2122efbec5e1b0466defaf024c0be05",
+      "bytes": 13524
+    },
+    "tests/test_mic_safe_installer.py": {
+      "sha256": "a3129d4b7cb46ae926c36571818f4964e95a7f84dc56255d1b75ae40baba695f",
+      "bytes": 10886
+    },
+    "tests/fixtures/FM805_python_modules.zip": {
+      "sha256": "0aac43fb1d721e53978c6990bbc257114ebfdc1c78a0771885f678a4359d55fe",
+      "bytes": 15506
+    },
+    "README_StageBI_Microphone_Startup_FIX3.txt": {
+      "sha256": "056c59f7d6c6660fcc7285bab05396499ffba1a19c09c9f87fc16d3e3d5871d0",
+      "bytes": 2780
+    }
+  }
+}
