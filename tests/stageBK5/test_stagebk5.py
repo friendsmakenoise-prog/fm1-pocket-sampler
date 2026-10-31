@@ -1,8 +1,21 @@
 import importlib.util, pathlib, unittest
-HERE=pathlib.Path(__file__).resolve().parents[1]
-SPEC=importlib.util.spec_from_file_location('stagebk5_first_audio',HERE/'scripts/stagebk5_first_audio.py')
+TEST_FILE=pathlib.Path(__file__).resolve()
+# In the ZIP: root/tests/test_stagebk5.py. In the installed repository:
+# root/tests/stageBK5/test_stagebk5.py. Never construct root/tests/scripts.
+CANDIDATES=(TEST_FILE.parents[1], TEST_FILE.parents[2])
+HERE=next((root for root in CANDIDATES
+           if (root/'scripts/stagebk5_first_audio.py').is_file()), None)
+if HERE is None:
+    raise RuntimeError('STOP: Cannot locate installed or packaged BK5 builder')
+SOURCE=HERE/'scripts/stagebk5_first_audio.py'
+PROJECT=HERE/'project/stagebk5_nor_a_playback.c'
+if not PROJECT.is_file():
+    PROJECT=HERE/'hardware/ac791n/project/stagebk5_nor_a_playback.c'
+if not PROJECT.is_file():
+    raise RuntimeError('STOP: Missing installed BK5 NOR fragment')
+SPEC=importlib.util.spec_from_file_location('stagebk5_first_audio',SOURCE)
 bk=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(bk)
-FRAG=(HERE/'project/stagebk5_nor_a_playback.c').read_text()
+FRAG=PROJECT.read_text()
 
 FIX='''
 #include "stageaz_bbx_receipt_service.c"
@@ -22,9 +35,12 @@ static inline uint8_t bbah_phrase_code(uint32_t track, uint32_t idx) {
 const bbah_phrase_ref *ref = &bbah_rom_phrases[track < 2u ? track : 2u];
 return idx < ref->frames ? ref->bytes[idx] : 0xFFu;
 }
+void fm1_cstart(void)
+{
 if (boot_recovery_requested())
         recovery_loop();
 bb_audio_init();
+}
 '''
 
 class StageBK5(unittest.TestCase):
@@ -33,6 +49,21 @@ class StageBK5(unittest.TestCase):
         self.assertEqual(a.count('stagebk5_nor_a_playback.c'),1)
         self.assertEqual(a.count('bk5_a_ready=bk5_a_validate_at_boot()'),1)
         self.assertEqual(a.count('return ((const volatile uint8_t *)(uintptr_t)FM1_XIP'),1)
+    def test_early_audio_init_comment_is_not_the_real_call(self):
+        # The FM793/FM805 source mentions this text in an earlier comment.
+        altered=FIX.replace('if (boot_recovery_requested())',
+                            '/* before bb_audio_init(); in a much earlier comment */\n'
+                            'if (boot_recovery_requested())')
+        built=bk.transform(altered,FRAG)
+        self.assertIn('bk5_a_ready=bk5_a_validate_at_boot()',built)
+
+    def test_real_audio_init_must_follow_boot_validation(self):
+        # Actual code with an audio init before recovery is unsafe.
+        bad=FIX.replace('if (boot_recovery_requested())',
+                        'bb_audio_init();\nif (boot_recovery_requested())')
+        with self.assertRaisesRegex(RuntimeError,'audio init'):
+            bk.transform(bad,FRAG)
+
     def test_keeps_all_original_samples(self):
         a=bk.transform(FIX,FRAG)
         for s in 'ABC':self.assertIn('BB420_SOURCE_'+s+'[BB_CHOP_BREAK_FRAMES]',a)
@@ -68,7 +99,7 @@ class StageBK5(unittest.TestCase):
         for bad in ('fl_prog_ram','fl_erase4k_ram','ota_erase','ota_write','stagebi_hal_prog('):
             self.assertNotIn(bad,FRAG)
     def test_no_host_hardware_access_in_builder(self):
-        source=(HERE/'scripts/stagebk5_first_audio.py').read_text()
+        source=SOURCE.read_text()
         for bad in ('mido.open_input','mido.open_output','subprocess.run(["m-flasher"','import serial'):
             self.assertNotIn(bad,source)
     def test_missing_flash_data_contract_rejected(self):

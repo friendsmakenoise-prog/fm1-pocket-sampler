@@ -48,10 +48,18 @@ def transform(s,fragment):
     boot=recovery+'\n\n    /* BK5: after recovery check; before any audio DMA, LCD or normal play. */\n'
     boot+='    if (flash_ok) { fl_plain_window_init(); bk5_a_ready=bk5_a_validate_at_boot(); }'
     s=once(s,recovery,boot,'recovery / boot ordering')
-    check(s.index('bk5_a_ready=bk5_a_validate_at_boot()')<s.index('bb_audio_init();'),
-          'BK5 slot validation must happen before audio starts')
-    check(s.index('if (boot_recovery_requested())')<s.index('bk5_a_ready=bk5_a_validate_at_boot()'),
-          'recovery must remain first')
+    # Real boot statement, NOT a comment or an earlier mention of bb_audio_init();
+    # inside the legacy 20k-line application. Restrict to the fm1_cstart body.
+    entry='void fm1_cstart(void)'
+    check(s.count(entry)==1,'FM805 startup entry changed/duplicated')
+    startup=s.split(entry,1)[1]
+    init_calls=list(re.finditer(r'(?m)^[ \t]*bb_audio_init\(\);[ \t]*$',startup))
+    check(len(init_calls)==1,'expected exactly one actual audio init statement in fm1_cstart')
+    validation=startup.find('bk5_a_ready=bk5_a_validate_at_boot()')
+    recovery_at=startup.find('if (boot_recovery_requested())')
+    check(recovery_at>=0 and validation>=0 and
+          recovery_at<validation<init_calls[0].start(),
+          'BK5 slot validation must happen after recovery and before actual audio init')
     check('fl_plain_window_init' in fragment and 'fl_read_ram' in fragment,
           'raw NOR/XIP dual-method boot proof missing')
     return s
