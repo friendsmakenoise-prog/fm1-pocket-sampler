@@ -1,0 +1,24 @@
+{
+  "stage": "BB",
+  "application": "Companion 0.14.39",
+  "firmware_in_device": "FM-1_803 (no firmware change)",
+  "project_backup": "BB72 read-only INFO+READ with generation advance requirement",
+  "eight_section_bbp1_and_fx_validation": true,
+  "backup_binds_exact_original_audio_and_firmware": true,
+  "device_flash_writes_enabled": false,
+  "device_project_upload_enabled": false,
+  "on_device_sample_swap_enabled": false,
+  "installer": "copy signed app separately, original preserved",
+  "file_sha256": {
+    "README_StageBB.txt": "7f41620c496da280d55b82907920320caa63c5513665030e770fe00ebf019236",
+    "scripts/install-companion-fm803-v1439.py": "0042180c844fa8530cc707544061dc59b145eabaa0a11ca63f41476d3c059111",
+    "scripts/run-stagebb-macos.sh": "b6ed7b2939c3306925a2a28138a4876e664792ef5499f518bba5284ffec569ce",
+    "docs/StageBB_Engineering.md": "7ef202e7f174926585c7827307efc8894a1b11c96471fc297a8fc538eb826024",
+    "companion/stagebb_readonly_fwsc.py": "fe6582592114954984854d377a74d1e9e4af7e5f488d6e3d90c4fb09f97b8c3e",
+    "companion/bboy_crate.py": "b76bc4e913187b4c52599bd8aab58c42a0381370b074440964d59d59b7754c55",
+    "companion/bboy_ram_backup_803.py": "2a0e2af872b5e46ac1fe96af91fd11459ff75d5aed20dfc5075617af535560f6",
+    "tests/stageBB/test_backup.py": "16425cac3be79f5d9f69add3a53262800b68d0034cc4f2ab44950a0e7c41e545",
+    "tests/stageBB/stageba_expected_sources.json": "e4c15e21a5d49da03ebcc65bcedab4a9ce916c8f8a345c70e28b11ed6833d581",
+    "hardware/ac791n/reference/FM803_authenticated_playable.fwsc": "cf224c899a60fd878f75840dc501f8750844787c4b53cd9ed59ea4214fd8137e"
+  }
+}

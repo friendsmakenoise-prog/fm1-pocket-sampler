@@ -1,0 +1,16 @@
+{
+  "stage": "BB",
+  "component": "Companion 0.14.39 for boot-verified FM-1_803",
+  "implementation": "New fresh-generation-gated BB72 RAM project readback, eight-section BBP1+FX validation, authenticated original A/B/C sound and full firmware archive, atomic no-replace publication, and separate Mac application",
+  "host_unittests": 10,
+  "host_result": "PASS",
+  "original_firmware_sha256": "cf224c899a60fd878f75840dc501f8750844787c4b53cd9ed59ea4214fd8137e",
+  "real_device_project_backup": "NOT YET TESTED, requires user test on FM-1_803",
+  "real_device_ABC_usb_rehearsal": "A, B, C PASSED in prior user hardware testing",
+  "on_device_flash_writes": "NONE",
+  "on_device_sample_swaps": "NOT IMPLEMENTED",
+  "project_restore_over_USB": "NOT ENABLED",
+  "firmware_flash_required": false,
+  "old_companion_modified": false,
+  "original_experimental_VM_writer": "LOCKED by existing FM-1_803"
+}

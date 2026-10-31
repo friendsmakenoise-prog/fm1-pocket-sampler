@@ -1,4 +1,4 @@
-"""Companion 0.14.38 / FM803 three-slot USB rehearsal and offline sound vault.
+"""Companion 0.14.39 / FM803 three-slot USB rehearsal and offline sound vault.
 
 Preserves the Stage AD FM791 test. No sample activation, device backup or
 on-device project/sample writes.
@@ -12,6 +12,7 @@ import bboy_devicelink as devlink
 import bboy_transferlab as transferlab
 import bboy_live_rehearsal as live
 import bboy_live_803 as live803
+import bboy_ram_backup_803 as ram803
 import bboy_swap_staging as vaultstage
 import bboy_swap_manager as vaultmanager
 import threading
@@ -32,6 +33,8 @@ class CrateHome:
         self._link_running=False
         self._live_running=False
         self._live803_running=False
+        self._backup_busy=False
+        self._backup_armed_generation=None
         self.destination=destination
         self.sample_slot=sample_slot
         self.status=status
@@ -49,7 +52,7 @@ class CrateHome:
         header.pack(fill='x')
         tk.Label(header,text='B-BOY  /  FM-1',bg=INK,fg=TEAL,font=('Helvetica',12,'bold'),anchor='w').pack(anchor='w')
         tk.Label(header,text='THE CRATE.',bg=INK,fg=PAPER,font=('Helvetica',35,'bold'),anchor='w').pack(anchor='w')
-        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.38',bg=INK,fg=ORANGE,
+        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.39',bg=INK,fg=ORANGE,
                  font=('Helvetica',12,'bold')).pack(anchor='w',pady=(3,14))
         tk.Frame(header,bg=TEAL,height=3).pack(fill='x')
         tk.Label(header,text='Your samples, kits, sounds and projects. Pick a job, then follow the steps.',
@@ -157,6 +160,24 @@ class CrateHome:
         self.lab_status=tk.StringVar(value='Sample A must be prepared first; transfer remains locked.')
         tk.Label(lab,textvariable=self.lab_status,bg='#28312E',fg=PAPER,
                  font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,0))
+        # FM-1_803 RAM backup is a DISTINCT read-only BB72 service. No project
+        # BEGIN/WRITE/COMMIT and no device/NOR flash writes are sent here.
+        backup=tk.Frame(panel,bg='#25353B',padx=18,pady=14)
+        backup.pack(fill='x',padx=28,pady=(0,18))
+        tk.Label(backup,text='FM-1_803 / VERIFIED PROJECT + SOUND BACKUP',bg='#25353B',fg=TEAL,
+                 font=('Helvetica',13,'bold')).pack(anchor='w')
+        tk.Label(backup,text='Includes musical project state, A/B/C audio and the exact firmware containing the factory drum/DX7 sounds.\n'
+                'Two-step capture prevents accidentally backing up an older RAM snapshot. No hardware flash writes.',
+                 bg='#25353B',fg=PAPER,font=('Helvetica',10),justify='left',wraplength=750).pack(anchor='w',pady=(5,9))
+        tk.Button(backup,text='1  ARM PROJECT BACKUP',command=self.arm_project_backup,
+                  bg=ORANGE,fg=INK,font=('Helvetica',10,'bold'),padx=12,pady=7,relief='flat').pack(anchor='w')
+        self.backup_finish_button=tk.Button(backup,text='2  VERIFY & SAVE COMPLETE BACKUP TO MAC',
+                  command=self.finish_project_backup,state='disabled',
+                  bg=TEAL,fg=INK,font=('Helvetica',10,'bold'),padx=12,pady=7,relief='flat')
+        self.backup_finish_button.pack(anchor='w',pady=(9,0))
+        self.backup_status=tk.StringVar(value='Not armed. Stop transport before capturing a RAM snapshot.')
+        tk.Label(backup,textvariable=self.backup_status,bg='#25353B',fg=PAPER,
+                 font=('Helvetica',10),justify='left',wraplength=750).pack(anchor='w',pady=(7,0))
         vault=tk.Frame(panel,bg='#223036',padx=18,pady=14)
         vault.pack(fill='x',padx=28,pady=(0,22))
         tk.Label(vault,text='OFFLINE SOUND VAULT / FUTURE SWAPS',bg='#223036',fg=TEAL,
@@ -174,6 +195,83 @@ class CrateHome:
         self.vault_status=tk.StringVar(value='Mac-only preparation; hardware install not implemented.')
         tk.Label(vault,textvariable=self.vault_status,bg='#223036',fg=PAPER,
                  wraplength=740,justify='left',font=('Helvetica',10)).pack(anchor='w',pady=(9,0))
+
+    def _backup_ports(self):
+        if self._ports is None:raise ValueError('Choose FM-1 MIDI IN/OUT in Projects / Sync')
+        inp,out=(v.get().strip() for v in self._ports)
+        if not inp or not out:raise ValueError('Choose both FM-1 MIDI ports')
+        return inp,out
+
+    def arm_project_backup(self):
+        if self._backup_busy:return
+        try:inp,out=self._backup_ports()
+        except Exception as e:
+            self.backup_status.set('NOT READY: '+str(e));return
+        self._backup_busy=True;self._backup_armed_generation=None
+        self.backup_finish_button.configure(state='disabled')
+        self.backup_status.set('Checking current RAM snapshot generation (USB read-only)…')
+        def worker():
+            try:
+                _,meta=ram803.read_live(inp,out)
+                gen=meta['generation'] if meta else 0
+                def good():
+                    self._backup_armed_generation=gen
+                    self._backup_busy=False
+                    self.backup_finish_button.configure(state='normal')
+                    self.backup_status.set(
+                        f'ARMED (previous generation {gen}). NOW: stop transport, release keys,\n'
+                        'go HOME and tap SAVE once. The current FM-1_803 may display FLASH FAILED,\n'
+                        'but its RAM snapshot is still captured. Then click step 2.')
+                self.root.after(0,good)
+            except Exception as e:
+                def bad(err=str(e)):
+                    self._backup_busy=False
+                    self.backup_status.set('ARM FAILED: '+err)
+                self.root.after(0,bad)
+        threading.Thread(target=worker,daemon=True,name='bboy-fm803-backup-arm').start()
+
+    def finish_project_backup(self):
+        if self._backup_busy or self._backup_armed_generation is None:return
+        try:inp,out=self._backup_ports()
+        except Exception as e:
+            self.backup_status.set('NOT READY: '+str(e));return
+        if not messagebox.askyesno('Confirm RAM snapshot captured',
+             'After arming, did you STOP transport, release all keys, go HOME and tap SAVE ONCE?\n\n'
+             'FM-1_803 might display FLASH FAILED because hardware flash saving is disabled.\n'
+             'This operation only reads the RAM project; it will refuse a stale snapshot.'):
+            return
+        chosen=filedialog.asksaveasfilename(title='Save verified FM-1_803 complete backup',
+                 defaultextension='.bboybackup',filetypes=[('B-Boy complete backup','*.bboybackup')])
+        if not chosen:return
+        dst=Path(chosen).expanduser()
+        if dst.exists():
+            self.backup_status.set('STOP: backup filename exists; choose a new filename.');return
+        previous=self._backup_armed_generation
+        self._backup_busy=True;self.backup_finish_button.configure(state='disabled')
+        self.backup_status.set('Reading exact eight-section RAM song from FM-1_803…')
+        def worker():
+            try:
+                record,meta=ram803.read_live(inp,out)
+                if meta is None or meta['generation']<=previous:
+                    raise ValueError('No NEW RAM snapshot: tap HOME SAVE after arming, then retry')
+                reference=Path(ram803.__file__).with_name('FM803_authenticated_playable.fwsc')
+                result=ram803.archive_backup(dst,record,firmware_path=reference)
+                msg=(f'VERIFIED BACKUP SAVED · generation {result["generation"]} · '
+                     f'{result["project_bytes"]:,} project bytes + '
+                     f'{result["audio_bytes"]:,} phrase audio bytes + exact firmware\n'
+                     f'{result["file"]}\nNo FM-1 flash writes or project changes.')
+                self.root.after(0,lambda message=msg:self._backup_done(message,True))
+            except Exception as e:
+                msg='BACKUP NOT SAVED: '+str(e)
+                self.root.after(0,lambda message=msg:self._backup_done(message,False))
+        threading.Thread(target=worker,daemon=True,name='bboy-fm803-backup-copy').start()
+
+    def _backup_done(self,message,success):
+        self._backup_busy=False
+        self.backup_status.set(message)
+        self.status.set(message.split('\n',1)[0])
+        if success:self._backup_armed_generation=None
+        else:self.backup_finish_button.configure(state='normal')
 
     def stage_sound(self,kind):
         # Offline processing only; no USB port opened and no device write.
