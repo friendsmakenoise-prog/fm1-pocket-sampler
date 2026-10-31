@@ -1,16 +1,19 @@
-"""The Crate: practical retro B-Boy home screen for Companion 0.14.37.
+"""Companion 0.14.38 / FM803 three-slot USB rehearsal and offline sound vault.
 
-Stage AD allows only an EXPLICIT, identity-gated Sample A RAM receipt rehearsal.
-No flash writes, sample activation or sound changes. Functional tabs preserved.
+Preserves the Stage AD FM791 test. No sample activation, device backup or
+on-device project/sample writes.
 """
 from __future__ import annotations
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk,messagebox
+from tkinter import ttk,messagebox,filedialog,simpledialog
 import bboy_assetproto as proto
 import bboy_devicelink as devlink
 import bboy_transferlab as transferlab
 import bboy_live_rehearsal as live
+import bboy_live_803 as live803
+import bboy_swap_staging as vaultstage
+import bboy_swap_manager as vaultmanager
 import threading
 
 INK='#10191D'
@@ -28,6 +31,7 @@ class CrateHome:
         self._ports=None
         self._link_running=False
         self._live_running=False
+        self._live803_running=False
         self.destination=destination
         self.sample_slot=sample_slot
         self.status=status
@@ -45,17 +49,17 @@ class CrateHome:
         header.pack(fill='x')
         tk.Label(header,text='B-BOY  /  FM-1',bg=INK,fg=TEAL,font=('Helvetica',12,'bold'),anchor='w').pack(anchor='w')
         tk.Label(header,text='THE CRATE.',bg=INK,fg=PAPER,font=('Helvetica',35,'bold'),anchor='w').pack(anchor='w')
-        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.37',bg=INK,fg=ORANGE,
+        tk.Label(header,text='DIG. CHOP. FLIP.  //  Companion 0.14.38',bg=INK,fg=ORANGE,
                  font=('Helvetica',12,'bold')).pack(anchor='w',pady=(3,14))
         tk.Frame(header,bg=TEAL,height=3).pack(fill='x')
         tk.Label(header,text='Your samples, kits, sounds and projects. Pick a job, then follow the steps.',
                  bg=INK,fg=MUTED,font=('Helvetica',11)).pack(anchor='w',pady=(14,2))
         warn=tk.Frame(panel,bg='#28312E',padx=18,pady=12)
         warn.pack(fill='x',padx=28,pady=(0,12))
-        tk.Label(warn,text='LIVE PROJECTS  ✓     SAMPLE HOT-SWAP  •  COMING NEXT',
+        tk.Label(warn,text='PROJECT SYNC FM803  •  LOCKED     SAMPLE USB RECEIPT  ✓',
                  bg='#28312E',fg=PAPER,font=('Helvetica',11,'bold')).pack(anchor='w')
-        tk.Label(warn,text='FM-1_790 saves projects; FM-1_791 can receive Sample A for RAM-only verification.\n'
-                'No sample NOR writes, sample switching or activation are enabled.',
+        tk.Label(warn,text='FM-1_803 boots and plays. USB A/B/C CRC rehearsals are available; on-device SAVE is LOCKED.\n'
+                'This Mac can stage drums, DX7 and bass banks. No hot-swap or NOR writes are enabled.',
                  bg='#28312E',fg=MUTED,font=('Helvetica',10),justify='left').pack(anchor='w',pady=(5,0))
         tiles=tk.Frame(panel,bg=INK,padx=22,pady=8)
         tiles.pack(fill='x')
@@ -86,7 +90,7 @@ class CrateHome:
         link=tk.Frame(panel,bg='#223036',padx=18,pady=13,
                       highlightbackground='#3C4E4D',highlightthickness=1)
         link.pack(fill='x',padx=28,pady=(0,8))
-        tk.Label(link,text='DEVICE LINK  /  FM-1_790 / 791',bg='#223036',fg=TEAL,
+        tk.Label(link,text='DEVICE LINK  /  FM-1_790 / 791 / 803',bg='#223036',fg=TEAL,
                  font=('Helvetica',13,'bold')).pack(anchor='w')
         tk.Label(link,text='Use the USB MIDI ports selected in Projects / Sync. A read-only handshake checks the live device.',
                  bg='#223036',fg=PAPER,font=('Helvetica',10)).pack(anchor='w',pady=(5,9))
@@ -94,7 +98,7 @@ class CrateHome:
                     bg=ORANGE,fg=INK,activebackground=PAPER,relief='flat',
                     font=('Helvetica',10,'bold'),padx=13,pady=7)
         self.link_button.pack(anchor='w')
-        self.link_status=tk.StringVar(value='NOT CHECKED  •  FM-1_791 supports RAM receipt only; no sound activation.')
+        self.link_status=tk.StringVar(value='NOT CHECKED  •  FM-1_803 supports ABC USB receipt only; no sound activation.')
         tk.Label(link,textvariable=self.link_status,bg='#223036',fg=PAPER,
                  font=('Helvetica',10),justify='left',wraplength=750).pack(anchor='w',pady=(9,3))
         tk.Label(section,text='SAMPLE DECK  /  PICK A SLOT',bg=INK,fg=PAPER,
@@ -116,7 +120,7 @@ class CrateHome:
                  wraplength=760,font=('Helvetica',10)).pack(anchor='w',pady=(10,20))
         lab=tk.Frame(panel,bg='#28312E',padx=18,pady=13)
         lab.pack(fill='x',padx=28,pady=(3,24))
-        tk.Label(lab,text='HOT-SWAP LAB  /  SAMPLE A',bg='#28312E',fg=ORANGE,
+        tk.Label(lab,text='HOT-SWAP LAB  /  RECEIPT ONLY',bg='#28312E',fg=ORANGE,
                  font=('Helvetica',13,'bold')).pack(anchor='w')
         tk.Label(lab,text='Test a complete 2,400-chunk upload against the offline receiver. '
                  'Nothing is transmitted by this OFFLINE button.',bg='#28312E',fg=MUTED,
@@ -131,9 +135,81 @@ class CrateHome:
         self.live_status=tk.StringVar(value='Requires FM-1_791 and prepared Sample A. Stops playback first; no flash writes.')
         tk.Label(lab,textvariable=self.live_status,bg='#28312E',fg=PAPER,
                  font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,4))
+        # FM-1_803: three real USB receipt lanes. A separate opt-in from 791.
+        tk.Label(lab,text='FM-1_803 / USB RECEIPT · A / B / C',bg='#28312E',fg=TEAL,
+                 font=('Helvetica',13,'bold')).pack(anchor='w',pady=(17,3))
+        tk.Label(lab,text='Transfers 76,800 bytes to the firmware CRC counter only. Does NOT install a sound, '
+                 'write flash or back up your song.',bg='#28312E',fg=PAPER,
+                 font=('Helvetica',10),justify='left',wraplength=730).pack(anchor='w')
+        choose=tk.Frame(lab,bg='#28312E');choose.pack(anchor='w',pady=(9,6))
+        self.live803_slot=tk.StringVar(value='A')
+        for ch in 'ABC':
+            tk.Radiobutton(choose,text='SAMPLE '+ch,variable=self.live803_slot,value=ch,
+                           bg='#28312E',fg=PAPER,selectcolor='#344951',activebackground='#28312E',
+                           activeforeground=PAPER).pack(side='left',padx=(0,14))
+        self.live803_button=tk.Button(lab,text='REHEARSE USB TO FM-1_803 · NO SOUND CHANGE',
+                    command=self.rehearse_live_803,bg=TEAL,fg=INK,activebackground=PAPER,
+                    relief='flat',font=('Helvetica',10,'bold'),padx=12,pady=8)
+        self.live803_button.pack(anchor='w')
+        self.live803_status=tk.StringVar(value='Requires FM-1_803, prepared A/B/C audio and idle transport.')
+        tk.Label(lab,textvariable=self.live803_status,bg='#28312E',fg=PAPER,
+                 font=('Helvetica',10),justify='left',wraplength=740).pack(anchor='w',pady=(6,12))
         self.lab_status=tk.StringVar(value='Sample A must be prepared first; transfer remains locked.')
         tk.Label(lab,textvariable=self.lab_status,bg='#28312E',fg=PAPER,
                  font=('Helvetica',10),wraplength=740,justify='left').pack(anchor='w',pady=(8,0))
+        vault=tk.Frame(panel,bg='#223036',padx=18,pady=14)
+        vault.pack(fill='x',padx=28,pady=(0,22))
+        tk.Label(vault,text='OFFLINE SOUND VAULT / FUTURE SWAPS',bg='#223036',fg=TEAL,
+                 font=('Helvetica',13,'bold')).pack(anchor='w')
+        tk.Label(vault,text='Prepare one-shots and preset banks on this Mac now. '
+                 'Existing FM-1 pad notes, steps and presets are NOT modified.',
+                 bg='#223036',fg=PAPER,font=('Helvetica',10),wraplength=730,
+                 justify='left').pack(anchor='w',pady=(4,9))
+        actions=tk.Frame(vault,bg='#223036');actions.pack(anchor='w')
+        for label,kind in (('PREPARE DRUM PAD','drum'),('ADD DX7 .SYX','syx'),
+                           ('ADD BASS BANK','bass'),('BUILD 50 DX7 VOICES','dx7')):
+            tk.Button(actions,text=label,command=lambda k=kind:self.stage_sound(k),
+                 bg='#344951',fg=PAPER,activebackground=TEAL,relief='flat',
+                 padx=9,pady=7,font=('Helvetica',9,'bold')).pack(side='left',padx=(0,5))
+        self.vault_status=tk.StringVar(value='Mac-only preparation; hardware install not implemented.')
+        tk.Label(vault,textvariable=self.vault_status,bg='#223036',fg=PAPER,
+                 wraplength=740,justify='left',font=('Helvetica',10)).pack(anchor='w',pady=(9,0))
+
+    def stage_sound(self,kind):
+        # Offline processing only; no USB port opened and no device write.
+        try:
+            root=Path(self.destination.get()).expanduser()
+            if not root.is_dir():raise ValueError('Select an existing Companion sample folder first')
+            if kind=='drum':
+                pad=simpledialog.askinteger('Drum pad','Stage replacement for pad 1–16:',
+                                            parent=self.root,minvalue=1,maxvalue=16)
+                if pad is None:return
+                src=filedialog.askopenfilename(title='Choose PCM WAV one-shot',
+                      filetypes=[('WAV audio','*.wav')])
+                if not src:return
+                path,meta=vaultstage.stage_drum(root,pad,Path(src))
+                text=f'Pad {pad:02} staged locally · SHA {meta["sha256"][:16]}… · no note/step changes'
+            elif kind=='syx':
+                src=filedialog.askopenfilename(title='Choose DX7 32-voice bulk .syx',
+                     filetypes=[('DX7 SysEx','*.syx')])
+                if not src:return
+                meta=vaultstage.stage_syx(root,Path(src))
+                text=f'{meta["voices"]} authentic DX7 voices staged locally · no upload'
+            elif kind=='bass':
+                src=filedialog.askopenfilename(title='Choose bass preset-bank JSON',
+                     filetypes=[('JSON bank','*.json')])
+                if not src:return
+                meta=vaultstage.stage_bass(root,Path(src))
+                text=f'{meta["count"]} bass presets staged · conversion/device loading pending'
+            elif kind=='dx7':
+                result=vaultmanager.build_50_voice_bank(root)
+                text=f'50 DX7 voices built · SHA {result["sha256"][:16]}… · no device upload'
+            else:raise ValueError('Unrecognised sound type')
+            self.vault_status.set(text)
+            self.status.set(text)
+        except Exception as exc:
+            self.vault_status.set('OFFLINE STAGING STOP: '+str(exc))
+            messagebox.showerror('Sound vault',str(exc))
 
     def rehearse_a(self):
         try:
@@ -184,6 +260,49 @@ class CrateHome:
             except (RuntimeError,tk.TclError):pass
         threading.Thread(target=worker,daemon=True,name='bboy-bbx1-ram-receipt').start()
 
+    def rehearse_live_803(self):
+        if self._live803_running or self._live_running:return
+        if self._ports is None:
+            self.live803_status.set('Select the actual FM-1 MIDI ports in Projects / Sync first.')
+            return
+        inp,out=(x.get().strip() for x in self._ports)
+        if not inp or not out:
+            self.live803_status.set('Select both MIDI ports under Projects / Sync.')
+            return
+        slot=self.live803_slot.get()
+        if slot not in 'ABC':return
+        if not messagebox.askokcancel('FM-1_803 A/B/C receipt-only test',
+             'Stop the FM-1 transport, release all keys and stop previews.\n\n'
+             f'Send 2,400 acknowledged USB packets for Sample {slot}?\n'
+             'This does NOT change, install or back up any sound or project. '
+             'It cannot write sample flash.\n\nProceed?'):
+            return
+        self._live803_running=True
+        self.live803_button.configure(state='disabled')
+        self.live803_status.set('Probing FM-1_803 identity before transmitting sample data…')
+        root=Path(self.destination.get()).expanduser()
+        def progress(done,total):
+            try:self.root.after(0,lambda a=done,b=total:
+                self.live803_status.set(f'Sample {slot}: {a:,}/{b:,} USB packets acknowledged; no audio installed.'))
+            except (RuntimeError,tk.TclError):pass
+        def work():
+            try:
+                result=live803.rehearse_live(root,slot,inp,out,progress)
+                msg=(f'FM-1_803 USB RECEIPT PASS · {result.slot}: {result.packets:,} packets '
+                     f'/ {result.audio_bytes:,} bytes · CRC32 {result.crc32}\n'
+                     'NO sound installed or changed. NO project backup made.')
+            except Exception as e:
+                msg='FM-1_803 RECEIPT STOPPED: '+str(e)+'\nNo sound installed.'
+            try:self.root.after(0,lambda message=msg:self._live803_done(message))
+            except (RuntimeError,tk.TclError):pass
+        threading.Thread(target=work,daemon=True,name='bboy-fm803-bbx-abc').start()
+
+    def _live803_done(self,msg):
+        self._live803_running=False
+        self.live803_button.configure(state='normal')
+        self.live803_status.set(msg)
+        self.status.set(msg.split('\n',1)[0])
+
     def _live_done(self,msg):
         self._live_running=False
         self.live_button.configure(state='normal')
@@ -210,8 +329,21 @@ class CrateHome:
         self.link_status.set('CHECKING: live read-only identity + capability replies…')
         def worker():
             try:
-                result=devlink.probe_live(input_name,output_name)
-                msg='CONNECTED  ✓\n'+result.report()
+                # FM-1_803 uses the verified Stage AZ receipt-only contract.
+                # Do NOT treat the obsolete BB694 write-capability layout as
+                # proof of a new storage pool or of project-save permissions.
+                import bboy_usb
+                identity=bboy_usb.probe_identity(input_name,output_name,timeout=3.0)
+                if identity == 'FM-1_803':
+                    msg=('CONNECTED  ✓ FM-1_803 identified over USB MIDI\n'
+                         'A/B/C receipt rehearsals supported in The Crate. '
+                         'ACTIVATE and flash writes remain locked.\n'
+                         'On-device SAVE is disabled. Project Sync backups '
+                         'must not be assumed valid until RAM snapshots are verified.')
+                    result=None
+                else:
+                    result=devlink.probe_live(input_name,output_name)
+                if result is not None:msg='CONNECTED  ✓\n'+result.report()
             except Exception as e:
                 msg='NOT VERIFIED: '+str(e)+'\nNo asset transfer attempted.'
             try:
@@ -234,8 +366,8 @@ class CrateHome:
             # FM & Bass: sample editor is not a .syx editor; don't imply otherwise.
             if key=='fm':
                 messagebox.showinfo('FM & bass librarian',
-                    'DX7 .syx banks and bass-preset transfers are the next stages.\n'
-                    'No FM bank is changed in FM-1_790 by this Companion version.')
+                    'Use the OFFLINE SOUND VAULT below to stage authentic DX7 .syx banks\n'
+                    'and bass presets. FM-1_803 does not yet support their installation.')
                 return
             selected.master.select(selected)
 

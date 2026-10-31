@@ -1,0 +1,39 @@
+{
+  "ABC_full_receipts": 3,
+  "ABC_packets_each": 2400,
+  "companion_version": "0.14.38",
+  "firmware_tested_against": "FM-1_803 Stage AZ receiver core",
+  "hardware_audio_activation": false,
+  "live_usb_ABC_receipt": true,
+  "offline_sound_staging": [
+    "drum pad WAV 1-16",
+    "authentic bulk DX7 syx",
+    "50 voice VMEM bank",
+    "bass JSON"
+  ],
+  "on_device_backup_authority": false,
+  "original_companion_unmodified": true,
+  "project_sync_FM803": false,
+  "sample_flash_writes": false,
+  "source_files": {
+    "README_StageBA.txt": "fc0b2f67c8e710faf900fb689572ac89a9abbf37276a119f39a507895d65082e",
+    "companion/bboy_assetproto.py": "493c5058dc3a5c6b3754de6e4cc70df23ffdaa36fe9d52e0c870f411f0eedb67",
+    "companion/bboy_crate.py": "9f7bfea0124f4bfb9d676cb53b0bbac7daf8ef9637133fe29164518b9a2fca54",
+    "companion/bboy_live_803.py": "cc2fc55158c1eecb4b231c118089dc271066e52a21fd30e887fdfc2951d3b76d",
+    "companion/bboy_swap_manager.py": "bc8f7181c3852b1b910c5c002e1976385793122c2bdce03a52dab7d051716c67",
+    "companion/bboy_swap_policy_803.py": "d4da2b08fec033fcb6b0b0f5140ff017c22e9faefd903a176da6f5076d035e4b",
+    "companion/bboy_swap_staging.py": "a7fb6570ac3b9ee1a5b6255d0fbb29b0f6e60293b69d5632436afc69cbc00aea",
+    "scripts/install-companion-fm803-v1438.py": "d41d78fcc52ab0aafc96107d3e6d243a2a0635acb80c4e120277efd35ed56c63",
+    "scripts/run-stageba-macos.sh": "5ea45dcf53ede6e4797638da1d72da81c852fea3cc1d214e2005efeb1ef387c2",
+    "tests/stageBA/c_receipt_shim.c": "70b6658678aaa7afe50af1cfec68ffdc9e4f9fbec3b9caaa6bbc0404964d299f",
+    "tests/stageBA/fixtures/v1437_assetproto.py.zlib": "b0a494e7681656cb5fe1892c085d65040be330e92b684f1a5c41433f734bab6f",
+    "tests/stageBA/fixtures/v1437_crate.py.zlib": "819d09898be908f19ec54901f5771e0a38b2aa9239746e9f64fcb684f8a56f25",
+    "tests/stageBA/fixtures/v1437_live.py.zlib": "31c69e053cdbfe9ef1f969e3a20e6791a54b2c3aba4bacba5daf51d19e4cea64",
+    "tests/stageBA/fixtures/v1437_main.py.zlib": "5245d9e6a162d9e955ce46756396f2563f2e602f1ba2bb8b9e981c71abf4f008",
+    "tests/stageBA/stageaz_bbx_receipt_core.c": "f09f5fd62f3b22d981e5ea5bda929179350661f71fb010d381aed9c862450534",
+    "tests/stageBA/stageaz_bbx_receipt_core.h": "abc130c35b095d5541734f9d55e51c62e5a235304619e60f925333a07944e9a5",
+    "tests/stageBA/test_fm803_companion.py": "d315ec617d45670cf1e1b3276d5256897ed5124005400763f2e5e3318a17d36e"
+  },
+  "stage": "BA",
+  "test_suites": 8
+}
