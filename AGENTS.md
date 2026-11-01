@@ -1,3 +1,10 @@
+<!-- FM808-CURRENT-STATUS -->
+> **Status update (2026-11-01):** Owner has now physically verified FM-1_808
+> with custom NOR A/B/C, chopping, and SAVE/LOAD. Statements below describing
+> FM-1_793 as currently installed are historical; 793 remains a source/recovery
+> reference, not today's installed firmware. See `docs/CURRENT_FM808.md`.
+> All existing hardware safety and no-flash-without-approval requirements remain.
+
 # FM-1 B-Boy Edition — instructions for coding agents
 
 **Read `docs/codex/START_HERE.md` and `docs/codex/ENGINEERING_HANDOVER.md` before touching firmware or Companion code.** For the currently requested task, read `docs/codex/CODEX_TASK_PROMPT.md`, `docs/codex/ACCEPTANCE_TESTS.md`, and `docs/codex/REPOSITORY_CLEANUP_PLAN.md`.

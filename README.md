@@ -1,3 +1,9 @@
+<!-- FM808-CURRENT-STATUS -->
+> **CURRENT HARDWARE CHECKPOINT (2026-11-01): FM-1_808 — physically tested by the owner.**
+> Custom NOR-backed A/B/C, chops and project SAVE/LOAD have been confirmed working
+> across a power cycle. Previous Beta 2.x and FM793 passages below are **historical**.
+> See [current status and safe build/recovery inputs](docs/CURRENT_FM808.md).
+
 # FM-1 B-Boy Edition
 
 > **Hardware status (v0.9.4):** Beta 2.1 is now physically proven: the six-op voice is clean, the release click is fixed and one voice renders at about 366 us peak against a ~5805 us half-buffer deadline. Beta 2.2 (`FM-1_822`) expands that exact proof engine to four voices so we can measure real polyphonic scaling before moving to the msfa/DX7 core. See `hardware/ac791n/README.md`.
