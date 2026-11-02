@@ -27,7 +27,7 @@ class BK11H(unittest.TestCase):
         cls.exe=pathlib.Path(cls.tmp.name)/'nor_test'
         cls.fixture=pathlib.Path(cls.tmp.name)/'bank.bin'
         cls.fixture.write_bytes(image())
-        run=subprocess.run([cc,'-std=c11','-O2','-Wall','-Wextra','-Werror',
+        run=subprocess.run([cc,'-std=c11','-DBK11H_HOST_ONLY_MOCK=1','-O2','-Wall','-Wextra','-Werror',
             '-I',str(PROJECT),str(PROJECT/'bk11b_bank.c'),str(C),
             str(HERE/'nor_cli.c'),'-o',str(cls.exe)],text=True,capture_output=True)
         if run.returncode:raise RuntimeError(run.stderr)
@@ -40,6 +40,10 @@ class BK11H(unittest.TestCase):
         self.assertEqual(len(r.stdout),7750)
     def test_no_certification_fail_closed(self):self.assertNotEqual(self.go('unapproved').returncode,0)
     def test_known_sample_region_rejected(self):self.assertNotEqual(self.go('sample').returncode,0)
+    def test_all_known_vendor_regions_fail_closed(self):
+        for mode in ('sample','fm6','userpreset','vm','autosave','usr4'):
+            with self.subTest(mode=mode):
+                self.assertNotEqual(self.go(mode).returncode,0)
     def test_raw_xip_disagree_rejected(self):self.assertNotEqual(self.go('rawdiff').returncode,0)
     def test_tampered_image_rejected(self):self.assertNotEqual(self.go('badmap').returncode,0)
     def test_truncated_region_rejected(self):self.assertNotEqual(self.go('trunc').returncode,0)

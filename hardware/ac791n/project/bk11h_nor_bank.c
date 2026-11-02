@@ -51,22 +51,17 @@ int bk11h_mount_image(const uint8_t *image,size_t bytes,int ownership_approved)
  * These exclusions are not a claim that the other sectors are safe. */
 static int bk11h_valid_bounds(uint32_t base,uint32_t end)
 {
-    uint32_t last;
-    if((base&4095u)!=0u || base<0x93000u || base>0xFE000u)
-        return 0;
-    last=base+BK11B_IMAGE_BYTES;
-    if(last<base || last>0x100000u || end<last || end>0x100000u)
-        return 0;
-    if(base<0x9B000u && last>0x97000u)return 0; /* project SAVE */
-    /* Reserve all original Sloop user sample slots (0xA0000..0xDBFFF),
-     * two user-preset sectors and OTA staging (through 0xE4FFF).
-     * The final 12KiB of Sloop sample area is NOT available. */
-    if(base<0xE5000u && last>0xA0000u)return 0;
-    if(base<0x93000u && last>0x00000u)return 0; /* firmware */
-    if(base<0xEA000u && last>0xE9000u)return 0; /* BTIF */
-    if(base<0xFC000u && last>0xEA000u)return 0; /* USR */
-    if(last>0xFC000u)return 0;                  /* tail settings */
-    return 1;
+    /* CRITICAL: no physical NOR range is approved. A caller-supplied
+     * ownership_certified flag cannot establish storage ownership. The
+     * previously permissive blacklist accepted OEM/Sloop-owned regions. */
+#if defined(BK11H_HOST_ONLY_MOCK) && BK11H_HOST_ONLY_MOCK == 1
+    /* Synthetic address outside the FM-1 1MiB address space. This branch
+     * is compiled in standalone tests only, never in production firmware. */
+    return base==0x30000000u && end==base+BK11B_IMAGE_BYTES;
+#else
+    (void)base;(void)end;
+    return 0;
+#endif
 }
 static int bk11h_spot_match(const bk11h_readonly_nor *flash,uint32_t offset)
 {
