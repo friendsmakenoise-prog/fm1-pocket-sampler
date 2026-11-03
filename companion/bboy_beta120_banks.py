@@ -16,6 +16,7 @@ from tkinter import ttk, filedialog, messagebox, simpledialog
 import beta100_sample_swap as samples
 import beta101_recovery as recovery
 import beta110_dx7_swap as dx7
+import bboy_dx7_patch_prep as patches
 import bboy_usb
 
 
@@ -33,6 +34,10 @@ class BankTransferTab:
         self.sample_mode = tk.StringVar(value='backup-replace')
         self.status = tk.StringVar(value='Ready. No device actions occur until you choose a transfer.')
         self.dx7_status = tk.StringVar(value='Select a prepared 8 KiB BK11 bank image.')
+        self.dx7_base_path = tk.StringVar(value='')
+        self.dx7_syx_path = tk.StringVar(value='')
+        self.dx7_source_choice = tk.StringVar(value='')
+        self.dx7_target_choice = tk.StringVar(value='')
         self.progress = tk.StringVar(value='')
         self._busy_buttons = []
 
@@ -116,6 +121,42 @@ class BankTransferTab:
         ttk.Label(dx, text='Use a prepared BK11 8,192-byte bank image. The existing Companion bank '
                   'library and .syx files are preserved; this control uploads a validated bank image.',
                   wraplength=790).pack(anchor='w', pady=(5, 9))
+        patchbox = ttk.LabelFrame(dx, text='DX7 PATCH IMPORT / PREPARE OFFLINE', padding=10)
+        patchbox.pack(fill='x', pady=(8, 14))
+        ttk.Label(patchbox, text='Replace ONE mapped preset from a Yamaha 32-voice .syx. '
+                  'All other 49 voices and existing preset IDs are preserved.',
+                  wraplength=780).pack(anchor='w', pady=(0, 7))
+        brow = ttk.Frame(patchbox)
+        brow.pack(fill='x', pady=3)
+        ttk.Button(brow, text='Choose starting BK11 bank…',
+                   command=self.choose_dx7_base).pack(side='left', padx=(0, 8))
+        ttk.Button(brow, text='Find original Lean50 bank',
+                   command=self.find_dx7_stock).pack(side='left', padx=(0, 8))
+        self.dx7_snapshot_button = ttk.Button(
+            brow, text='Read current FM-1 DX7 bank (backup)',
+            command=self.read_dx7_base)
+        self.dx7_snapshot_button.pack(side='left')
+        self._busy_buttons.append(self.dx7_snapshot_button)
+        ttk.Label(patchbox, textvariable=self.dx7_base_path,
+                  wraplength=780, style='Muted.TLabel').pack(anchor='w', pady=(3, 7))
+        ttk.Button(patchbox, text='Import Yamaha DX7 .syx…',
+                   command=self.choose_dx7_syx).pack(anchor='w')
+        ttk.Label(patchbox, textvariable=self.dx7_syx_path,
+                  wraplength=780, style='Muted.TLabel').pack(anchor='w', pady=(4, 8))
+        ttk.Label(patchbox, text='Source voice from .syx:').pack(anchor='w')
+        self.dx7_source_combo = ttk.Combobox(patchbox, textvariable=self.dx7_source_choice,
+                                             width=44, state='readonly')
+        self.dx7_source_combo.pack(anchor='w', pady=(2, 8))
+        ttk.Label(patchbox, text='Replace mapped FM-1 preset:').pack(anchor='w')
+        self.dx7_target_combo = ttk.Combobox(patchbox, textvariable=self.dx7_target_choice,
+                                             width=44, state='readonly')
+        self.dx7_target_combo.pack(anchor='w', pady=(2, 8))
+        ttk.Button(patchbox, text='Prepare selected DX7 patch (offline)',
+                   command=self.prepare_dx7_patch).pack(anchor='w', pady=(3, 3))
+        ttk.Label(patchbox, text='After preparation, use the existing confirmed bank-transfer '
+                  'button below. For a second edit, read the CURRENT bank first.',
+                  style='Muted.TLabel', wraplength=780).pack(anchor='w')
+        ttk.Separator(dx).pack(fill='x', pady=(8, 10))
         ttk.Button(dx, text='Choose 8 KiB DX7 bank…', command=self.choose_dx7).pack(anchor='w')
         ttk.Label(dx, textvariable=self.dx7_path, wraplength=790).pack(anchor='w', pady=(7, 6))
         self.dx7_button = ttk.Button(dx, text='Back up existing DX7 bank & send new bank',
@@ -206,6 +247,96 @@ class BankTransferTab:
         except Exception as exc:
             messagebox.showerror('Sample format', str(exc))
 
+    def _set_dx7_base(self, filename):
+        import bboy_dx7_wire as wire
+        path = Path(filename).expanduser()
+        choices = patches.base_options(wire.read_bank(path))
+        if not choices:
+            raise ValueError('No mapped voices in this bank')
+        self.dx7_base_path.set(str(path))
+        self.dx7_target_combo['values'] = [f'{number:03d}  {name}' for number, name in choices]
+        self.dx7_target_combo.current(0)
+        self.dx7_status.set('Starting DX7 bank validated. Other 49 voices will be retained.')
+
+    def choose_dx7_base(self):
+        if self.running:
+            return
+        filename = filedialog.askopenfilename(title='Choose starting BK11 bank to preserve',
+                      filetypes=[('BK11 DX7 bank', '*.bin')])
+        if filename:
+            try:
+                self._set_dx7_base(filename)
+            except Exception as exc:
+                messagebox.showerror('Starting DX7 bank invalid', str(exc))
+
+    def find_dx7_stock(self):
+        if self.running:
+            return
+        original = (Path.home() / 'Documents/GitHub/fm1-pocket-sampler/hardware/ac791n/'
+                    'build/stagebk11_dx7_offline/BK11_Lean50_NOR_LAYOUT_FIXTURE_DO_NOT_FLASH.bin')
+        if not original.is_file():
+            messagebox.showinfo('Original Lean50 bank not found',
+                'Choose a BK11 bank file, or generate the original offline fixture with:\n'
+                'python3 scripts/stagebk11_dx7_bank.py\n\n'
+                'That command does not write to the FM-1.')
+            return
+        try:
+            self._set_dx7_base(original)
+        except Exception as exc:
+            messagebox.showerror('Original Lean50 bank invalid', str(exc))
+
+    def read_dx7_base(self):
+        if self.running:
+            return
+        try:
+            port = self._selected_port()
+        except Exception as exc:
+            messagebox.showerror('DX7 readback', str(exc))
+            return
+        if not messagebox.askokcancel('Read current DX7 bank',
+            'Stop transport and release all notes. Companion will read the custom '
+            'DX7 NOR bank TWICE and save it locally. No write or erase is performed.'):
+            return
+        self._run_job('Reading current DX7 bank (read-only)',
+            lambda: dx7.snapshot_current(port, progress=self._progress))
+
+    def choose_dx7_syx(self):
+        if self.running:
+            return
+        filename = filedialog.askopenfilename(title='Import standard Yamaha DX7 32-voice bulk .syx',
+                      filetypes=[('Yamaha DX7 SysEx', '*.syx'), ('All files', '*.*')])
+        if not filename:
+            return
+        try:
+            choices = patches.source_options(filename)
+            self.dx7_source_combo['values'] = choices
+            self.dx7_source_combo.current(0)
+            self.dx7_syx_path.set(filename)
+            self.dx7_status.set(f'Imported {len(choices)} valid Yamaha DX7 voices offline.')
+        except Exception as exc:
+            messagebox.showerror('DX7 .syx invalid', str(exc))
+
+    def prepare_dx7_patch(self):
+        if self.running:
+            return
+        try:
+            source_index = self.dx7_source_combo.current()
+            target_text = self.dx7_target_choice.get()
+            if source_index < 0 or not target_text:
+                raise ValueError('Choose a source voice and a mapped target preset.')
+            target_id = int(target_text.split()[0])
+            image, info = patches.prepare(
+                self.dx7_base_path.get(), self.dx7_syx_path.get(),
+                source_index, target_id)
+            dx7.inspect_file(image)
+            self.dx7_path.set(str(image))
+            self.dx7_status.set(
+                f'PREPARED OFFLINE: preset {target_id} '
+                f'{info["replaced_voice_name"]} → {info["imported_voice_name"]}; '
+                '49 other voices preserved. Use bank transfer below when ready.')
+        except Exception as exc:
+            messagebox.showerror('DX7 patch preparation stopped', str(exc))
+
     def choose_dx7(self):
         filename = filedialog.askopenfilename(title='Choose prepared 8 KiB DX7 bank',
                       filetypes=[('BK11 DX7 bank', '*.bin')])
@@ -271,8 +402,17 @@ class BankTransferTab:
                         button.configure(state='normal')
                     self.probe_button.configure(state='normal')
                     if kind == 'done':
+                        if isinstance(value, dict) and value.get('kind') == 'dx7_snapshot':
+                            try:
+                                self._set_dx7_base(value['bank_file'])
+                            except Exception as exc:
+                                self.status.set('STOP: DX7 readback valid but base selection failed: ' + str(exc))
+                                messagebox.showerror('DX7 starting bank', str(exc))
+                                continue
+                            self.progress.set('Read-only bank backup complete. No flash changed.')
+                        else:
+                            self.progress.set('Completed. Reboot the FM-1 after verified bank replacement.')
                         self.status.set('PASS: ' + json.dumps(value, sort_keys=True, default=str))
-                        self.progress.set('Completed. Reboot the FM-1 after verified bank replacement.')
                     else:
                         self.status.set('STOP: ' + str(value))
                         messagebox.showerror('B-BOY Bank Transfer stopped', str(value))
