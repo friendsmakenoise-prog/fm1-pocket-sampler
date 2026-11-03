@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path.home()/'Applications/B-Boy Companion Beta 1.2.0.app'
 TARGET = Path.home()/'Applications/B-Boy Companion Beta 1.2.2 DX7 Patches.app'
 RUNTIME = Path('Contents/Resources/CompanionRuntime')
-UPDATES = ('bboy_beta120_banks.py', 'beta110_dx7_swap.py')
+REPLACEMENTS = {'bboy_beta120_banks.py': 'bboy_beta122_banks.py',
+                'beta110_dx7_swap.py': 'beta122_dx7_swap.py'}
 ADDITIONS = ('bboy_dx7_patch_prep.py',)
 SUFFIX = '.beta122.dx7patches'
 
@@ -63,7 +64,7 @@ def inspect(source, destination):
     require('def send(filename:' in old_dx and 'def _read_bank(' in old_dx and
             'def snapshot_current(' not in old_dx,
             'existing DX7 transport differs from expected Beta 1.1.0')
-    for filename in UPDATES+ADDITIONS:
+    for filename in tuple(REPLACEMENTS.values())+ADDITIONS:
         new=ROOT/'companion'/filename
         require(new.is_file() and not new.is_symlink(), 'missing repo update: '+filename)
         compile(new.read_text(encoding='utf-8'),filename,'exec')
@@ -90,10 +91,10 @@ def install(source,destination,info):
     try:
         shutil.copytree(source,staged,symlinks=True)
         runtime=staged/RUNTIME
-        for filename in UPDATES+ADDITIONS:
-            shutil.copyfile(ROOT/'companion'/filename,runtime/filename)
-            require(sha(ROOT/'companion'/filename)==sha(runtime/filename),
-                    'copy verification failed for '+filename)
+        for dest_name, source_name in list(REPLACEMENTS.items()) + [(s,s) for s in ADDITIONS]:
+            shutil.copyfile(ROOT/'companion'/source_name,runtime/dest_name)
+            require(sha(ROOT/'companion'/source_name)==sha(runtime/dest_name),
+                    'copy verification failed for '+dest_name)
         info=dict(info)
         info['CFBundleIdentifier']=info['CFBundleIdentifier']+SUFFIX
         info['CFBundleName']='B-Boy Companion Beta 1.2.2 DX7 Patches'
