@@ -153,10 +153,6 @@ def send(filename: Path, port: str, typed: str, *, progress=None,
     require(typed == 'REPLACE DX7 BANK', 'exact confirmation phrase required')
     wire, usb = _wire_and_usb()
     data = wire.read_bank(Path(filename).expanduser())
-    expected_previous_bank = None
-    if Path(filename).name == 'prepared_dx7_bank.bin':
-        import bboy_dx7_patch_prep as patches
-        expected_previous_bank = patches.verify_prepared(Path(filename), data)
     port = str(port)
     available = usb.list_ports()
     require(port and port in available.inputs and port in available.outputs,
@@ -170,11 +166,6 @@ def send(filename: Path, port: str, typed: str, *, progress=None,
     with mido.open_input(port) as rx, mido.open_output(port) as tx:
         # Read BEFORE any erase; two complete reads must agree.
         current = _read_bank(rx, tx, mido, wire, progress)
-        if expected_previous_bank is not None and current is not None:
-            require(hashlib.sha256(current).hexdigest() == expected_previous_bank,
-                    'The DX7 bank on the FM-1 has changed since this patch was '
-                    'prepared. Read the current DX7 bank and prepare the patch again '
-                    'to avoid losing previously changed voices.')
         if current is not None:
             again = _read_bank(rx, tx, mido, wire, progress)
             require(again == current, 'existing DX7 NOR bank readbacks disagree')
@@ -207,28 +198,6 @@ def send(filename: Path, port: str, typed: str, *, progress=None,
             'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data),
             'previous_bank_backup': str(saved) if saved else None,
             'reboot_required': True}
-
-
-def snapshot_current(port: str, *, progress=None, backup_dir: Path=BACKUPS):
-    """Read and archive the CURRENT valid custom DX7 bank, never erase/write."""
-    wire, usb = _wire_and_usb()
-    available = usb.list_ports()
-    require(port and port in available.inputs and port in available.outputs,
-            'select an exact FM-1 MIDI input/output port')
-    identity = usb.probe_identity(port, port, timeout=3.0)
-    require(identity == IDENTITY, f'DX7 live readback requires {IDENTITY}; got {identity!r}')
-    mido = usb._mido()
-    with mido.open_input(port) as rx, mido.open_output(port) as tx:
-        first = _read_bank(rx, tx, mido, wire, progress)
-        require(first is not None,
-                'No valid custom DX7 bank is installed yet. '
-                'Start with the original offline Lean50 BK11 fixture instead.')
-        again = _read_bank(rx, tx, mido, wire, progress)
-        require(first == again, 'physical DX7 bank readbacks disagree')
-    saved = _save_backup(first, backup_dir, wire)
-    return {'kind': 'dx7_snapshot', 'bank_file': str(saved / 'dx7_bank.bin'),
-            'sha256': hashlib.sha256(first).hexdigest(), 'bytes': len(first),
-            'read_only': True, 'device_untouched': True}
 
 
 def main():
