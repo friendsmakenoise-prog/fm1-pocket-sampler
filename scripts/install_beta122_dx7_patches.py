@@ -25,6 +25,15 @@ ADDITIONS = ('bboy_dx7_patch_prep.py',)
 SUFFIX = '.beta122.dx7patches'
 
 
+def runtime(app):
+    for relative in (RUNTIME, Path('Contents/Resources')):
+        candidate = app / relative
+        if all((candidate / name).is_file() for name in
+               ('bboy_companion.py', 'bboy_beta120_banks.py', 'beta110_dx7_swap.py')):
+            return candidate
+    raise RuntimeError('STOP Beta 1.2.2: complete CompanionRuntime not found')
+
+
 def require(ok, message):
     if not ok:
         raise RuntimeError('STOP Beta 1.2.2: ' + message)
@@ -49,18 +58,18 @@ def inspect(source, destination):
             (source/'Contents/MacOS'/executable).is_file(), 'native Companion host missing')
     require(isinstance(bundle,str) and bundle and not bundle.endswith(SUFFIX),
             'unexpected/already-patched app ID')
-    runtime=source/RUNTIME
-    require(runtime.is_dir() and not runtime.is_symlink(), 'CompanionRuntime missing')
-    main=(runtime/'bboy_companion.py').read_text(encoding='utf-8')
+    rt=runtime(source)
+    require(not rt.is_symlink(), 'CompanionRuntime is a symlink')
+    main=(rt/'bboy_companion.py').read_text(encoding='utf-8')
     require('BBOY_BETA_1_2_0_FULL_COMPANION_BANK_TRANSFER' in main and
             'BankTransferTab(self.tabs, root, self)' in main,
             'complete integrated Beta 1.2.0 Companion is required')
-    old=(runtime/'bboy_beta120_banks.py').read_text(encoding='utf-8')
+    old=(rt/'bboy_beta120_banks.py').read_text(encoding='utf-8')
     require('class BankTransferTab:' in old and
             'def send_dx7(self):' in old and
             'import bboy_dx7_patch_prep as patches' not in old,
             'existing bank transfer differs from expected Beta 1.2.0')
-    old_dx=(runtime/'beta110_dx7_swap.py').read_text(encoding='utf-8')
+    old_dx=(rt/'beta110_dx7_swap.py').read_text(encoding='utf-8')
     require('def send(filename:' in old_dx and 'def _read_bank(' in old_dx and
             'def snapshot_current(' not in old_dx,
             'existing DX7 transport differs from expected Beta 1.1.0')
@@ -69,7 +78,7 @@ def inspect(source, destination):
         require(new.is_file() and not new.is_symlink(), 'missing repo update: '+filename)
         compile(new.read_text(encoding='utf-8'),filename,'exec')
     for filename in ADDITIONS:
-        require(not (runtime/filename).exists() and not (runtime/filename).is_symlink(),
+        require(not (rt/filename).exists() and not (rt/filename).is_symlink(),
                 'patch dependency already in source Companion: '+filename)
     return source,destination,info
 
@@ -90,10 +99,10 @@ def install(source,destination,info):
     staged=staging_dir/destination.name
     try:
         shutil.copytree(source,staged,symlinks=True)
-        runtime=staged/RUNTIME
+        rt=runtime(staged)
         for dest_name, source_name in list(REPLACEMENTS.items()) + [(s,s) for s in ADDITIONS]:
-            shutil.copyfile(ROOT/'companion'/source_name,runtime/dest_name)
-            require(sha(ROOT/'companion'/source_name)==sha(runtime/dest_name),
+            shutil.copyfile(ROOT/'companion'/source_name,rt/dest_name)
+            require(sha(ROOT/'companion'/source_name)==sha(rt/dest_name),
                     'copy verification failed for '+dest_name)
         info=dict(info)
         info['CFBundleIdentifier']=info['CFBundleIdentifier']+SUFFIX
