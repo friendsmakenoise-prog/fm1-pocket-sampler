@@ -4,6 +4,36 @@
 The owner has hardware-verified FM811 A/B/C transfers and two successive DX7
 NOR bank swaps; ROM-free FM812 boot and audio are NOT yet tested.
 
+## Owner Mac build evidence — 4 November 2026
+
+The owner ran the native JieLi `--package-review-only` build and the
+independent read-only preflight on the Mac checkout. Reported output:
+
+| Check | Observed |
+| --- | --- |
+| Native JieLi link | PASS |
+| FM811 linked application | 346,992 bytes |
+| FM812 linked application | 340,400 bytes |
+| App bytes recovered | **6,592 bytes** |
+| Redundant DX7 ROM voices removed | 6,400 bytes |
+| RAM remaining | **3,936 bytes** |
+| Independent FM812 preflight | PASS |
+| Bootloader / CFG / VM / nonflash members | unchanged |
+| FWSC SHA-256 | `e53b7c301c104f034cbcbe649ef5da6248639e38ce209ae17488b3b30f0dda2a` |
+
+**Important:** these results are owner-reported Mac tool outputs. The
+firmware image itself is generated locally, ignored by Git, and was not
+uploaded for an independent binary inspection in this record. No hardware
+FM812 flash, missing-bank fallback test or sound-bank preservation test
+has occurred. Firmware application space reclaimed is **not** extra
+user-writable NOR capacity.
+
+**Next gate:** double-read and archive active FM811 A/B/C + DX7 NOR using
+`python3 scripts/beta123_backup_active_nor.py --port Felucca`, confirm
+matching SHA-256 for all four saved files, and retain the exact FM811
+rollback image separately. Only then consider the separate FM812 Companion
+preflight and owner-controlled firmware trial.
+
 ## Why this stage exists
 
 FM808 already removed 230,400 bytes of literal A/B/C factory phrases, and
