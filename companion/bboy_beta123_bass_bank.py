@@ -163,3 +163,119 @@ def from_vmem(packed):
 def name(v):
     inspect_vced(v)
     return bytes(v[145:155]).decode('ascii',errors='replace').strip() or '(unnamed)'
+
+
+def prepare_patch(base_file,syx_file,source_index,target_index,seed_file,
+                  output_root=None):
+    """Prepare one Bass patch WITHOUT USB, archive input/provenance for stale-base guard.
+
+    If original bank has no Bass trailer, seed all 10 slots from exact
+    native-generated FM811 Bass VCEDs. If it already contains BBS1, preserve
+    every unrelated Bass voice. The 50 DX7 voices are ALWAYS identical.
+    """
+    import datetime
+    import json
+    import shutil
+    import tempfile
+    import bboy_dx7_patch_prep as syx
+    base=read_bank(base_file)
+    prior=inspect_bank(base)
+    prepared=syx.parse_syx(syx_file)
+    need(type(source_index) is int and 0<=source_index<len(prepared),
+         'select one valid Yamaha .syx source voice')
+    need(type(target_index) is int and 0<=target_index<10,
+         'select Bass preset 1..10')
+    source=from_vmem(prepared[source_index])
+    seed=Path(seed_file).expanduser()
+    need(seed.is_file() and not seed.is_symlink() and seed.stat().st_size==1550,
+         'verified FM811 Bass seed of exactly 1550 bytes required')
+    seed_data=seed.read_bytes()
+    for i in range(10):
+        inspect_vced(seed_data[i*155:(i+1)*155])
+    if prior['bass_voices']==10:
+        voices=[base[BASS_START+i*155:BASS_START+(i+1)*155]
+                for i in range(10)]
+    else:
+        voices=[seed_data[i*155:(i+1)*155] for i in range(10)]
+    voices[target_index]=source
+    image=assemble_bass(base,voices)
+    need(image[:TAIL_OFFSET]==base[:TAIL_OFFSET],
+         'Bass patch preparation changed one or more DX7 presets')
+    if output_root is None:
+        output_root=Path.home()/'Documents/FM1 B-Boy/Bass Prepared Banks'
+    root=Path(output_root).expanduser()
+    need(not root.is_symlink(),'output directory must not be symlinked')
+    root.mkdir(parents=True,exist_ok=True)
+    dest=root/('Bass_' + datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
+    need(not dest.exists() and not dest.is_symlink(),'Bass output already exists')
+    src=Path(syx_file).expanduser()
+    need(src.is_file() and not src.is_symlink(),'original .syx missing or symlinked')
+    source_bytes=src.read_bytes()
+    manifest={
+        'schema':'BBOY-FM812-BASS-PREP-V1',
+        'base_sha256':sha(base),'prepared_sha256':sha(image),
+        'seed_sha256':sha(seed_data),'syx_sha256':sha(source_bytes),
+        'bass_voice_count':10,'dx7_voice_count':50,
+        'target_bass_preset':target_index+1,'source_syx_voice':source_index+1,
+        'replacement_voice_name':name(source),
+        'previous_bass_bank_present':prior['bass_voices']==10,
+        'other_bass_voices_preserved':True,'all_dx7_voices_preserved':True,
+        'device_access':False,
+    }
+    staging=Path(tempfile.mkdtemp(prefix='.bass_prepare_',dir=root))
+    try:
+        (staging/'prepared_bass_bank.bin').write_bytes(image)
+        (staging/'source_bank.bin').write_bytes(base)
+        (staging/'bass_seed.bin').write_bytes(seed_data)
+        (staging/'source_patches.syx').write_bytes(source_bytes)
+        (staging/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+        verify_prepared(staging/'prepared_bass_bank.bin',image)
+        shutil.move(str(staging),str(dest))
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging,ignore_errors=True)
+    return dest/'prepared_bass_bank.bin',manifest
+
+
+def verify_prepared(image_path,data):
+    """Return the expected physical BEFORE-bank hash; called before NOR BEGIN."""
+    import json
+    import bboy_dx7_patch_prep as syx
+    file=Path(image_path).expanduser()
+    need(file.name=='prepared_bass_bank.bin' and file.is_file() and not file.is_symlink(),
+         'prepared Bass bank file missing')
+    folder=file.parent
+    manifest_file=folder/'manifest.json'
+    need(manifest_file.is_file() and not manifest_file.is_symlink(),
+         'prepared Bass bank manifest absent')
+    record=json.loads(manifest_file.read_text())
+    need(record.get('schema')=='BBOY-FM812-BASS-PREP-V1' and
+         record.get('prepared_sha256')==sha(data),
+         'wrong Bass prep manifest or output SHA-256')
+    inspect_bank(data,require_bass=True)
+    base=read_bank(folder/'source_bank.bin')
+    need(record.get('base_sha256')==sha(base),'Bass starting bank modified')
+    seed_file=folder/'bass_seed.bin'
+    need(seed_file.is_file() and not seed_file.is_symlink() and
+         seed_file.stat().st_size==1550,'Bass starting seed invalid')
+    seed=seed_file.read_bytes()
+    need(record.get('seed_sha256')==sha(seed),'Bass voice seed changed')
+    source_file=folder/'source_patches.syx'
+    need(source_file.is_file() and not source_file.is_symlink(),
+         'Bass source .syx missing')
+    source=source_file.read_bytes()
+    need(record.get('syx_sha256')==sha(source),'Bass source .syx changed')
+    voices=syx.parse_syx(source_file)
+    idx=record.get('target_bass_preset')
+    si=record.get('source_syx_voice')
+    need(type(idx) is int and 1<=idx<=10 and
+         type(si) is int and 1<=si<=len(voices),'Bass selection manifest invalid')
+    original=inspect_bank(base)
+    expect=[base[BASS_START+i*155:BASS_START+(i+1)*155]
+            if original['bass_voices']==10 else seed[i*155:(i+1)*155]
+            for i in range(10)]
+    for v in expect:inspect_vced(v)
+    expect[idx-1]=from_vmem(voices[si-1])
+    compare=assemble_bass(base,expect)
+    need(compare==data,'Bass bank does not preserve other voices or DX7 map')
+    return sha(base)
