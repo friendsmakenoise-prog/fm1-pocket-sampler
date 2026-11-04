@@ -1,8 +1,6 @@
 # B-BOY Beta 1.2.2 — DX7 patch import into the complete Companion
 
-Status: offline patch preparation HOST TESTED; macOS app installation and physical
-FM811 DX7 writes NOT YET TESTED. The owner separately verified a Sample A
-replacement on FM811, including playback after a power cycle.
+Status (2026-11-04): **PHYSICAL HARDWARE VERIFIED for the first imported DX7 patch** on FM-1_811. The owner reported that Beta 1.2.2 Companion opened on macOS after preflight tests passed, the 8192-byte bank transfer completed with byte-exact NOR readback, and the custom patch played after reboot. A/B/C samples and other FM presets stayed intact by owner listening/functional checks. FM811 Sample A replacement had already been physically verified after a power cycle. Repeated successive DX7 imports, interrupted bank-write recovery and the other individual sample slots remain separate tests.
 
 ## What changed
 
@@ -78,7 +76,7 @@ No previously changed voice should silently revert.
 - Changing a single preset still sends a complete 8192-byte bank and requires a reboot.
 - Only standard Yamaha DX7 32-voice bulk SysEx frames; not single-voice or
   proprietary library containers.
-- DX7 physical NOR writes are **not yet hardware verified** on FM811.
+- The **first** DX7 physical NOR upload, readback and audible playback after reboot are hardware verified on FM811 (2026-11-04); repeated bank swaps and power-interruption recovery are **not yet verified**.
 - Physical DX7 NOR 0xD9000..0xDAFFF overlaps stock Sloop storage;
   the user approved experimental B-BOY use, not vendor compatibility.
 - Single-copy NOR programming cannot prevent loss of active custom bank
