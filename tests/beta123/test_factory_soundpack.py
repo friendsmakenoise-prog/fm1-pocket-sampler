@@ -33,7 +33,8 @@ def valid_dx7():
     struct.pack_into('<I',head,60,wire.crc(head[:60]))
     bank=bytes(head)+ids+voices+b'\xff'*1600
     wire.inspect_bank(bank)
-    return bank
+    import bboy_beta123_bass_bank as bass
+    return bass.assemble_bass(bank,[bytes(155) for _ in range(10)])
 
 
 class SoundPackTests(unittest.TestCase):
@@ -52,8 +53,9 @@ class SoundPackTests(unittest.TestCase):
 
     def test_build_and_verify_no_hardware(self):
         info=mod.assemble(self.abc,self.dx7,self.zip)
-        self.assertEqual(info['schema'],'BBOY-FACTORY-SOUND-PACK-V1')
+        self.assertEqual(info['schema'],'BBOY-FACTORY-SOUND-PACK-V2')
         self.assertTrue(info['not_flashable_firmware'])
+        self.assertEqual(info['DX7']['bass_voices'],10)
         self.assertEqual(mod.verify(self.zip)['DX7']['bytes'],8192)
         with zipfile.ZipFile(self.zip) as z:
             self.assertEqual(z.read('samples/A.ulaw'),self.abc['A'].read_bytes())
