@@ -4,6 +4,9 @@ No device, USB, JieLi toolchain or firmware flashing required.
 """
 from __future__ import annotations
 import hashlib
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 import struct
 import sys
@@ -89,6 +92,33 @@ class BassBankTests(unittest.TestCase):
         invalid[11]=88
         with self.assertRaisesRegex(b.BassBankError,'operator'):
             b.inspect_vced(invalid)
+
+    def test_real_c_bk11_validator_accepts_bbs1_and_legacy(self):
+        """Compile actual modified BK11B C validator and validate both formats."""
+        cc=shutil.which('clang') or shutil.which('gcc')
+        if not cc:self.skipTest('host C compiler not installed')
+        core=(ROOT/'hardware/ac791n/project/bk11b_bank.c').read_text()
+        verified=fw.validator(core)
+        c=('#include <stdint.h>\n#include <stdio.h>\n'
+            +verified+'\n'
+            'int main(void){uint8_t bankbytes[8192];bk11b_bank bank;'
+            'if(fread(bankbytes,1u,8192u,stdin)!=8192u)return 2;'
+            'return bk11b_bank_validate(bankbytes,8192u,&bank)==0?0:3;}\n')
+        with tempfile.TemporaryDirectory() as d:
+            src=Path(d)/'validator.c'
+            exe=Path(d)/'validator'
+            src.write_text(c)
+            cmd=[cc,'-std=c11','-Os','-Wall','-Wextra','-Werror',
+                 '-I'+str(ROOT/'hardware/ac791n/project'),
+                 str(src),'-o',str(exe)]
+            build=subprocess.run(cmd,capture_output=True,text=True)
+            self.assertEqual(build.returncode,0,build.stderr)
+            base=legacy()
+            v2=b.assemble_bass(base,[voice(i) for i in range(10)])
+            corrupt=bytearray(v2);corrupt[b.BASS_START]^=1
+            for data,expected in ((base,0),(v2,0),(bytes(corrupt),3)):
+                run=subprocess.run([str(exe)],input=data,capture_output=True)
+                self.assertEqual(run.returncode,expected,run.stderr)
 
     def test_source_only_provenance_and_bass_architecture(self):
         self.assertEqual(fw.BASE_SOURCE,extract.PARENT_SHA)
