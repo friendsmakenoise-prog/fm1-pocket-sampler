@@ -1,0 +1,162 @@
+# Beta 1.2.3 / FM812 — Dual DX7 + Bass NOR bank
+
+**Development status:** SOURCE/TEST IMPLEMENTED, review-only. No FM812
+hardware flash, bass upload or real linked Bass build has yet passed on
+the owner's Mac. FM811 remains the only proven and installed firmware.
+No standalone app, redesign, new NOR sectors or 0x04 USB protocol changes.
+
+## Why Bass needs a slightly different migration
+
+The existing ten Bass presets are **procedural VCED generators**:
+`BB65_INIT_VCED[155]` plus ten algorithmic `bb65_patch()` cases.
+Unlike the DX7 Lean50 packed voice array, there is no single 10-voice
+ROM payload to delete. Replacing Bass requires producing the exact 10
+current VCED payloads first, then changing the Bass note-on voice source
+to validated NOR. Bass's monophonic sequencer, filters, envelope, FM
+engine and note controls must remain identical.
+
+## Shared BK11+BBS1 bank: NO ADDITIONAL NOR SPACE
+
+FM811 uses the physical 8KiB custom DX7 sector allocation
+`0xD9000..0xDAFFF` and the verified BK11 50-voice map. Its original
+BK11 format requires the final 1,600 bytes to be FF. For FM812 only,
+that existing trailer becomes:
+
+| Bank byte position | Length | Content |
+| --- | ---: | --- |
+| 0..6591 | 6,592 | Unchanged BK11 header, 128-preset mapping and 50 DX7 VMEM voices |
+| 6592..6607 | 16 | `BBS1` magic, LE16 version=1, voice count=10, VCED size=155, flags=0, LE32 Bass-voice CRC |
+| 6608..8157 | 1,550 | Ten full 155-byte Bass VCED presets (including 10-character names) |
+| 8158..8191 | 34 | All FF padding |
+
+The existing BK11 DX7 bank CRC32/SHA-256 and mapping cover bytes
+64..6591 and do not change. A separate BBS1 CRC covers the ten Bass
+voices. The FM812 C parser accepts a legacy all-FF tail (DX7 works;
+**Bass stays silent**) or a fully verified BBS1 tail (both work).
+It rejects all other non-FF trailers. FM811's existing bank parser
+rejects BBS1 by design — **DO NOT upload BBS1 using FM811**.
+
+FM812 Bass uses an already-validated plain XIP voice copy, never
+a raw SPI read or a flash write from the audio callback. The firmware
+displays Bass labels from the mounted bank. The old procedural Bass
+generator and its INIT VCED are eliminated. This frees application
+bytes, not extra user-writable NOR, and must pass real native
+JieLi linkage before any physical trial.
+
+## Exact FM811 bank preservation confirmed by owner
+
+The owner completed the read-only double snapshot on 4 November 2026
+under `~/Documents/FM1 B-Boy/FM811_PreLean_NOR_Backups/FM811_NOR_20261104T225040644528Z`:
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| A.ulaw | 76,800 | 2696fb8933034962953a8fc309eea8c37f3a6888386c6aa3c1d064c34d4eb53e |
+| B.ulaw | 76,800 | 5a31df512f2eb42c872e1b1ff1f56ab0260a9e9bb543a01e9447681453bdd134 |
+| C.ulaw | 76,800 | a2f9407af719bd21e7107421b03ff032059803e72bcfd3e473bea6e316db6399 |
+| dx7_bank.bin | 8,192 | 1ba92fc8a97a44a0cf1bb29aafeef7f8f01270c4596117ce58c23a6c417b76d3 |
+
+These existing backups need no new readback unless the sounds change.
+Retain exact experimental FM811 .fwsc rollback image separately.
+NOR data are NOT restored by firmware rollback alone.
+
+## Mac-only source tests + real combined firmware build
+
+From the repository, with changes stashed/committed first:
+
+~~~bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git fetch origin
+git switch feature/beta123-dx7-nor-only
+git pull --ff-only origin feature/beta123-dx7-nor-only
+
+# Host tests include C-native BK11+BBS1 validation and patch preservation
+python3 -m unittest discover -s tests/beta123 -v
+
+# Run the exact existing C Bass generator for ten presets on the Mac
+python3 scripts/beta123_extract_bass.py
+
+# Build the COMBINED DX7+Bass FM812 candidate, not the superseded DX7-only one
+python3 scripts/beta123_fm812_with_bass.py --package-review-only
+python3 scripts/beta123_bass_preflight.py
+
+# Full Companion compatibility check, NO app installation yet
+python3 scripts/install_beta123_fm812_companion.py --check
+~~~
+
+The new source/firmware output is under
+`hardware/ac791n/build/beta123_dx7_bass_nor/`. The source generator
+requires the exact pinned hardware-proven FM811 source/app hashes.
+The native linker must report RAM headroom above 3 KiB, preserve all
+sample/USB/project/boot stages, and recover application flash bytes.
+The independent preflight checks the packaged binary, CRCs and OEM
+geometry. These scripts do not invoke M-UPGRADE or send any MIDI.
+
+**Do not flash** even if these checks pass without reviewing the report,
+retaining recovery images, proving the new complete Companion opens and
+planning the explicit Bass-bank migration.
+
+## Prepare the original ten Bass voices + current DX7 bank offline
+
+After source extraction and successful checks, use the saved FM811 DX7
+bank as the starting library. This step does NOT touch the device:
+
+~~~bash
+BACKUP="$HOME/Documents/FM1 B-Boy/FM811_PreLean_NOR_Backups/FM811_NOR_20261104T225040644528Z"
+mkdir -p "$HOME/Documents/FM1 B-Boy/Factory Sound Packs"
+python3 scripts/beta123_prepare_initial_bass_bank.py \
+  --dx7-backup "$BACKUP/dx7_bank.bin" \
+  --out "$HOME/Documents/FM1 B-Boy/Factory Sound Packs/FM812_Combined_Original_Bass.bin"
+~~~
+
+The resulting exact 8,192-byte BBS1 image preserves Orch.Power and
+SUMMER II in the current DX7 bank and adds the exact ten generated Bass
+voices. The metadata file records hashes and the no-new-sectors contract.
+
+A verified A/B/C + DX7+Bass sound-pack archive can then be built:
+
+~~~bash
+python3 scripts/beta123_factory_soundpack.py --build \
+  --a "$BACKUP/A.ulaw" --b "$BACKUP/B.ulaw" --c "$BACKUP/C.ulaw" \
+  --dx7 "$HOME/Documents/FM1 B-Boy/Factory Sound Packs/FM812_Combined_Original_Bass.bin"
+~~~
+
+The output is a NONFLASHABLE sound-pack ZIP. It is not bundled inside
+the firmware application. No unattended NOR writes are implemented.
+
+## Physical test sequence — NOT AUTHORIZED YET
+
+Only after separate FM812 image and Companion checks:
+
+1. Verify working FM811 and the saved four-bank snapshot remain intact.
+2. Install a separately signed full FM812 Companion clone (retains working
+   FM811 Companion). This switches strict transfer identity gating to FM812.
+3. Owner-directed M-UPGRADE of independently approved FM812 candidate,
+   with the full known-good FM811 rollback package available.
+4. Boot on FM812. A valid legacy DX7-only bank should play DX7; Bass
+   reports NO BASS and is silent until combined BBS1 installed.
+5. Select the prepared combined bank in the new Companion, perform
+   owner-authorised 0x04 transfer with HOME+SELECT and readback. Reboot.
+6. Verify all 50 DX7 voices, Bass 1..10, A/B/C, Save/Load, sequencer,
+   mixer and effects. Repeat a Bass .syx single-voice edit and confirm
+   original DX7 and nine other Bass sounds remain untouched.
+7. Back up the new full bank; only then consider keeping FM812 as the
+   new working checkpoint.
+
+The DX7 + Bass bank still uses `0xD9000..0xDAFFF`, overlapping
+stock Sloop USR3; manufacturer compatibility/updater NOR preservation
+remain unproven. Interruption of single-copy NOR writes can temporarily
+lose the bank. No extra sectors are allocated or assumed owned.
+
+## Files
+
+- `scripts/beta123_extract_bass.py` — pinned host C extraction of ten Bass VCED voices.
+- `companion/bboy_beta123_bass_bank.py` — V1/V2 reader, 10-voice slot editor, offline .syx import, provenance.
+- `scripts/beta123_prepare_initial_bass_bank.py` — bootstraps BBS1 from the FM811 DX7 snapshot and native Bass seed.
+- `scripts/beta123_fm812_with_bass.py` — source-pinned FM812 C bank parser/reader, native link and review packaging.
+- `scripts/beta123_bass_preflight.py` — independent packaged firmware integrity/geometry audit.
+- `companion/bboy_beta123_wire.py` — legacy 0x04 frame codec plus FM812-only BBS1 inspector.
+- `companion/bboy_beta123_bass_ui.py` — Bass selection in existing full Bank Transfer.
+- `scripts/install_beta123_fm812_companion.py` — safe complete-app clone and copy/identity gates.
+- `scripts/beta123_factory_soundpack.py` — offline A/B/C + DX7 + Bass ZIP archive.
+- `tests/beta123/` — Python and native C host-only tests.
