@@ -60,7 +60,7 @@ def pinned_rom(src):
             fields.pop()
         need(len(fields) == 128, 'unexpected packed DX7 voice width')
         try:
-            values = [int(item.strip(), 0) for item in fields]
+            values = [int(item.strip(), 10) for item in fields]
         except ValueError as exc:
             raise Stop('STOP Beta 1.2.3: non-integer DX7 voice') from exc
         need(all(0 <= x < 128 for x in values), 'DX7 VMEM values not seven-bit')
