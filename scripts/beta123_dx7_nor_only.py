@@ -108,20 +108,25 @@ def transform(src):
     return out, packed
 
 
-def verified_parent(root):
+def verified_parent(root, *, link):
     sys.path.insert(0, str(root / 'scripts'))
     import beta101_firmware_link as b101
-    b101.build(root, True)   # Regenerate the EXACT hardware-proven FM811 parent.
+    b101.build(root, link)   # Regenerate exact audited FM811 source; link only on request.
     source = (root / BASE / 'BBOY_Beta_1_0_1_FM811_SOURCE_ONLY.c').read_bytes()
-    app = (root / BASE / 'StageBK9_FM808_APP_LINK_ONLY.bin').read_bytes()
-    need(sha(source) == BASE_SOURCE_SHA and sha(app) == BASE_APP_SHA and
-         len(app) == BASE_APP_BYTES, 'FM811 baseline differs from hardware-trial fingerprints')
+    need(sha(source) == BASE_SOURCE_SHA,
+         'FM811 source differs from hardware-trial fingerprint')
+    if link:
+        app = (root / BASE / 'StageBK9_FM808_APP_LINK_ONLY.bin').read_bytes()
+        need(sha(app) == BASE_APP_SHA and len(app) == BASE_APP_BYTES,
+             'FM811 linked application differs from hardware-trial fingerprint')
+    else:
+        app = None
     return source.decode('utf-8'), app
 
 
 def build(root, *, link=False, package=False):
     root = Path(root).resolve()
-    src, baseline = verified_parent(root)
+    src, baseline = verified_parent(root, link=link)
     lean, packed = transform(src)
     folder = root / OUT
     need(not folder.is_symlink(), 'build folder is a symlink')
