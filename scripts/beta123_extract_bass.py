@@ -59,7 +59,7 @@ def source_parts(source):
     need(len(m)==1,'ten named Bass presets missing')
     names=re.findall(r'"([^"]+)"',m[0])
     need(len(names)==10 and len(set(names))==10 and
-         all(0<len(n)<=10 and n.isascii() for n in names),
+         all(0<len(n)<=32 and n.isascii() for n in names),
          'unexpected Bass preset labels')
     return arr[0],generator,names
 
@@ -103,7 +103,7 @@ def build(root=ROOT):
     for i in range(10):
         raw=bytearray(original[i*155:(i+1)*155])
         need(bank.inspect_vced(raw)==raw,'generated Bass voice invalid')
-        raw[145:155]=names[i].encode('ascii').ljust(10,b' ')
+        raw[145:155]=names[i][:10].encode('ascii').ljust(10,b' ')
         bank.inspect_vced(raw)
         voices.append(bytes(raw))
     out=root/OUT
