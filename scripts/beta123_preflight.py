@@ -71,6 +71,10 @@ def check(root=ROOT):
             need(a[key][field]==b[key][field], 'JLFS geometry changed: '+key)
     need(b['vm']['offset']==0x93000 and b['vm']['length']==0x56000,
          'manufacturer NOR storage reservation moved')
+    need(fw.crc(new[be.APP:be.APP+be.APP_LEN]) == b['app']['data_crc'],
+         'app.bin JLFS CRC mismatch')
+    need(fw.crc(new[0x4020:be.CFG+be.CFG_LEN]) == b['area']['data_crc'],
+         'app-area JLFS CRC mismatch')
     count=manifest.get('lean_linked_app_bytes')
     need(type(count) is int and count>0 and count<346992 and
          manifest.get('app_bytes_recovered')==346992-count and
