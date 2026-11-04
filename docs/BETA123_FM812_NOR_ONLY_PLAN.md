@@ -1,5 +1,12 @@
 # Beta 1.2.3 / FM-1_812 — Lean DX7 firmware + factory sound pack
 
+**SUPERSEDED CANDIDATE:** This document describes the first DX7-only FM812
+review build, which correctly saved 6,592 application bytes but **does not
+include replaceable Bass voices**. The final proposed FM812 revision must
+instead follow [`BETA123_FM812_DX7_BASS_MIGRATION.md`](BETA123_FM812_DX7_BASS_MIGRATION.md)
+using `scripts/beta123_fm812_with_bass.py`, `scripts/beta123_bass_preflight.py`
+and the updated full Companion. **Do not flash the older DX7-only FM812 image.**
+
 **Status:** Review-only developer candidate, NOT installed and NOT approved for flashing.
 The owner has hardware-verified FM811 A/B/C transfers and two successive DX7
 NOR bank swaps; ROM-free FM812 boot and audio are NOT yet tested.
