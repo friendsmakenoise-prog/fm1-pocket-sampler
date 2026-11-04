@@ -98,7 +98,7 @@ class BassBankTests(unittest.TestCase):
         self.assertIn("bk11k_boot_mount();",script)
         self.assertIn("bk11j_usb_service()",script)
         self.assertIn("NO BASS   ",script)
-        self.assertIn('No additional flash sectors',script)
+        self.assertIn('No new NOR allocation',script)
         self.assertNotIn("mido.open",script)
         self.assertNotIn("subprocess.run",script)
 
