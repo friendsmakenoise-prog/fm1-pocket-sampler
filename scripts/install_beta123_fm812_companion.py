@@ -8,6 +8,7 @@ re-sign the clone. This script never performs any USB, NOR, or firmware action.
 from __future__ import annotations
 import argparse
 import ast
+import hashlib
 import os
 import plistlib
 from pathlib import Path
@@ -15,6 +16,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SEED = ROOT/'hardware/ac791n/build/beta123_bass_seed/FM811_Bass10_Exact_VCED155_REVIEW_ONLY.bin'
+ADDED = {'bboy_beta123_bass_bank.py':'bboy_beta123_bass_bank.py',
+         'bboy_beta123_bass_ui.py':'bboy_beta123_bass_ui.py',
+         'bboy_dx7_wire.py':'bboy_beta123_wire.py'}
 
 SOURCE = Path.home() / 'Applications/B-Boy Companion Beta 1.2.2 DX7 Patches.app'
 DEST = Path.home() / 'Applications/B-Boy Companion Beta 1.2.3 FM812 NOR Only.app'
@@ -67,6 +74,25 @@ def edits(folder):
     need('def recover(' in result['beta101_recovery.py'] and
          'def send(' in result['beta100_sample_swap.py'],
          'sample swap/recovery client missing')
+    # Keep all 50 DX7 import controls in the same complete Companion tab.
+    hook="        ttk.Separator(dx).pack(fill='x', pady=(8, 10))"
+    need(ui.count(hook)==1,'Bank Transfer UI hook missing/nonunique')
+    ui=ui.replace(hook,
+        "        import bboy_beta123_bass_ui as bass_ui\n"
+        "        bass_ui.attach(self, dx)\n"+hook)
+    ast.parse(ui,'bboy_beta120_banks.py')
+    result['bboy_beta120_banks.py']=ui
+    # The physical 0x04 MIDI transport remains identical; require an
+    # authenticated BBS1-preparation manifest for Bass writes as for DX7.
+    dx=result['beta110_dx7_swap.py']
+    guard="expected_previous_bank = patches.verify_prepared(Path(filename), data)"
+    need(dx.count(guard)==1,'existing DX7 stale-bank guard changed')
+    dx=dx.replace(guard,guard+
+       "\n    if Path(filename).name == 'prepared_bass_bank.bin':\n"
+       "        import bboy_beta123_bass_bank as bass\n"
+       "        expected_previous_bank = bass.verify_prepared(Path(filename), data)")
+    ast.parse(dx,'beta110_dx7_swap.py')
+    result['beta110_dx7_swap.py']=dx
     return result
 
 
@@ -91,6 +117,18 @@ def inspect(source, destination):
     need('BBOY_BETA_1_2_0_FULL_COMPANION_BANK_TRANSFER' in main,
          'not the integrated full Companion')
     changes = edits(rt)
+    need((rt/'bboy_dx7_wire.py').is_file() and
+         not (rt/'bboy_dx7_wire.py').is_symlink() and
+         not (rt/'bboy_dx7_wire_legacy.py').exists(),
+         'exact working FM811 DX7 wire parser missing or already upgraded')
+    need(SEED.is_file() and not SEED.is_symlink() and
+         SEED.stat().st_size == 1550,
+         'FM811 ten-voice seed not found. Run: python3 scripts/beta123_extract_bass.py')
+    for dest_name,source_name in ADDED.items():
+        path=ROOT/'companion'/source_name
+        need(path.is_file() and not path.is_symlink(),
+             'missing FM812 bank/transfer module: '+source_name)
+        compile(path.read_text(encoding='utf-8'),source_name,'exec')
     return source, destination, info, changes
 
 
@@ -115,6 +153,13 @@ def install(source, destination, info, changes):
         rt = runtime(staged)
         for name, updated in changes.items():
             (rt / name).write_text(updated, encoding='utf-8')
+        shutil.copyfile(rt/'bboy_dx7_wire.py',rt/'bboy_dx7_wire_legacy.py')
+        for destination_name,source_name in ADDED.items():
+            shutil.copyfile(ROOT/'companion'/source_name,rt/destination_name)
+            need(hashlib.sha256((rt/destination_name).read_bytes()).digest() ==
+                 hashlib.sha256((ROOT/'companion'/source_name).read_bytes()).digest(),
+                 'FM812 module copy changed: '+destination_name)
+        shutil.copyfile(SEED,rt/'BBOY_Bass10_seed.bin')
         meta = dict(info)
         meta['CFBundleIdentifier'] = info['CFBundleIdentifier'] + SUFFIX
         meta['CFBundleName'] = 'B-Boy Companion Beta 1.2.3 FM812 NOR Only'
@@ -140,7 +185,7 @@ def main(argv=None):
     try:
         src, dst, info, changes = inspect(args.source_app, args.destination_app)
         print('PASS: verified full Beta 1.2.2 Companion and FM811-only clients')
-        print('PASS: proposed separate FM812 clients preserve existing NOR protocols')
+        print('PASS: FM812 Bass/DX7 wire, shared bank UI and seed installed to clone only')
         if args.install:
             print('INSTALLED NEW FM812 app:', install(src, dst, info, changes))
             print('Original working FM811 Companion is unchanged.')
