@@ -25,6 +25,8 @@ def main(argv=None):
         sys.path.insert(0,str(ROOT/'companion'))
         import bboy_beta123_bass_bank as bank
         original=bank.read_bank(a.dx7_backup)
+        if bank.inspect_bank(original)['bass_voices']!=0:
+            raise ValueError('initial preparation expects legacy FM811 DX7-only bank; do not reset an existing Bass collection')
         seed=a.bass_seed.expanduser()
         if not seed.is_file() or seed.is_symlink() or seed.stat().st_size!=1550:
             raise ValueError('missing exact native-generated 10 Bass voices')
@@ -38,6 +40,9 @@ def main(argv=None):
         path=a.out.expanduser()
         if path.suffix.lower()!='.bin' or path.exists() or path.is_symlink() or not path.parent.is_dir():
             raise ValueError('choose new .bin output in an existing directory')
+        info_file=path.with_suffix('.manifest.json')
+        if info_file.exists() or info_file.is_symlink():
+            raise ValueError('refuse to overwrite existing bank manifest')
         with path.open('xb') as f:f.write(output)
         if path.read_bytes()!=output:
             raise ValueError('written bank differs from offline verified bank')
@@ -48,9 +53,6 @@ def main(argv=None):
             'fm812_combined_bank_sha256':hashlib.sha256(output).hexdigest(),
             'bytes':8192,'dx7_voices_unchanged':50,'original_bass_voices':10,
             'new_nor_sectors':0,'device_access':False,'flashable_firmware':False}
-        info_file=path.with_suffix('.manifest.json')
-        if info_file.exists() or info_file.is_symlink():
-            raise ValueError('refuse to overwrite existing bank manifest')
         info_file.write_text(json.dumps(manifest,indent=2)+'\n')
         print('PASS: verified combined FM812 DX7+Bass NOR image',path)
         print('SHA-256:',manifest['fm812_combined_bank_sha256'])
