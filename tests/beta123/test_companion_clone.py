@@ -19,6 +19,8 @@ def test_source():
         'bboy_beta120_banks.py': (
             "import bboy_dx7_patch_prep as patches\n"
             "class BankTransferTab:\n"
+            "    def __init__(self):\n"
+            "        ttk.Separator(dx).pack(fill='x', pady=(8, 10))\n"
             "    def read_dx7_base(self): pass\n"
             "    def send_dx7(self): pass\n"
             "    def probe(self): return 'FM-1_811'\n"),
@@ -31,6 +33,8 @@ def test_source():
         'beta110_dx7_swap.py': (
             "IDENTITY = 'FM-1_811'\n"
             "expected_previous_bank = None\n"
+            "def send(filename):\n"
+            "    expected_previous_bank = patches.verify_prepared(Path(filename), data)\n"
             "def snapshot_current(*args, **kwargs): return IDENTITY\n"),
     }
 
@@ -49,6 +53,9 @@ class InstallerTests(unittest.TestCase):
         (runtime/'bboy_companion.py').write_text(
             '# BBOY_BETA_1_2_0_FULL_COMPANION_BANK_TRANSFER\n')
         (runtime/'bboy_dx7_patch_prep.py').write_text('# offline module remains unchanged\n')
+        (runtime/'bboy_dx7_wire.py').write_text('# original FM811 wire module\n')
+        self.seed=top/'bass_seed.bin'
+        self.seed.write_bytes(bytes(1550))
         for name, source in test_source().items():
             (runtime/name).write_text(source)
         return original, runtime
@@ -58,13 +65,14 @@ class InstallerTests(unittest.TestCase):
             root = Path(d)
             source, rt = self.fixture(root)
             target = root/'B-Boy Companion Beta 1.2.3 FM812 NOR Only.app'
-            src, dest, info, changes = inst.inspect(source, target)
+            with patch.object(inst,'SEED',self.seed):
+                src, dest, info, changes = inst.inspect(source, target)
             self.assertEqual(src, source)
             self.assertTrue(all('FM-1_812' in v and 'FM-1_811' not in v
                                 for v in changes.values()))
             self.assertIn("IDENTITY='FM-1_811'",
                           (rt/'beta100_sample_swap.py').read_text())
-            with patch.object(inst, 'sign'):
+            with patch.object(inst, 'sign'), patch.object(inst,'SEED',self.seed):
                 self.assertEqual(inst.install(src, dest, info, changes), target)
             self.assertEqual((target/'Contents/MacOS/Host').read_bytes(),
                              b'ORIGINAL NATIVE HOST')
@@ -76,8 +84,16 @@ class InstallerTests(unittest.TestCase):
                           (inst.runtime(target)/'beta110_dx7_swap.py').read_text())
             with (target/'Contents/Info.plist').open('rb') as f:
                 self.assertTrue(plistlib.load(f)['CFBundleIdentifier'].endswith(inst.SUFFIX))
-            with self.assertRaisesRegex(RuntimeError, 'destination must be a new'):
-                inst.inspect(source, target)
+            self.assertTrue((inst.runtime(target)/'bboy_dx7_wire_legacy.py').is_file())
+            self.assertTrue((inst.runtime(target)/'bboy_beta123_bass_bank.py').is_file())
+            self.assertEqual((inst.runtime(target)/'BBOY_Bass10_seed.bin').read_bytes(),bytes(1550))
+            self.assertIn('import bboy_beta123_bass_ui as bass_ui',
+                          (inst.runtime(target)/'bboy_beta120_banks.py').read_text())
+            self.assertIn("prepared_bass_bank.bin",
+                          (inst.runtime(target)/'beta110_dx7_swap.py').read_text())
+            with patch.object(inst,'SEED',self.seed):
+                with self.assertRaisesRegex(RuntimeError, 'destination must be a new'):
+                    inst.inspect(source, target)
 
     def test_refuse_unexpected_ui(self):
         with tempfile.TemporaryDirectory() as d:
