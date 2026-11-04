@@ -1,0 +1,106 @@
+"""Beta 1.2.3 / FM812 Bass extension contract and source-extraction tests.
+
+No device, USB, JieLi toolchain or firmware flashing required.
+"""
+from __future__ import annotations
+import hashlib
+from pathlib import Path
+import struct
+import sys
+import unittest
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'companion'))
+sys.path.insert(0,str(ROOT/'scripts'))
+
+import bboy_dx7_wire as v1
+import bboy_beta123_bass_bank as b
+import beta123_extract_bass as extract
+import beta123_fm812_with_bass as fw
+
+
+def legacy():
+    keep=list(range(16))+list(range(32,48))+list(range(64,72))+[
+        98,100,105,106,109,110,113,114,115,117]
+    ids=[255]*128
+    for i,original in enumerate(keep):ids[original]=i
+    mapped=bytes(ids)
+    packed=bytes([0])*6400
+    h=bytearray(64)
+    h[:4]=b'BK11'
+    struct.pack_into('<6I',h,4,1,50,128,6400,v1.crc(mapped),v1.crc(packed))
+    h[28:60]=hashlib.sha256(mapped+packed).digest()
+    struct.pack_into('<I',h,60,v1.crc(h[:60]))
+    image=bytes(h)+mapped+packed+b'\xff'*1600
+    v1.inspect_bank(image)
+    return image
+
+
+def voice(i):
+    sample=bytearray(b'\0'*155)
+    sample[145:155]=f'BASS{i:06d}'.encode().ljust(10,b' ')
+    b.inspect_vced(sample)
+    return bytes(sample)
+
+
+class BassBankTests(unittest.TestCase):
+    def test_geometry_fit_without_new_sector(self):
+        self.assertEqual((b.TAIL_OFFSET,b.BASS_START,b.BASS_END,b.SIZE),
+                         (6592,6608,8158,8192))
+        self.assertEqual(b.SIZE-b.BASS_END,34)
+        self.assertEqual(b.VCED*b.BASS_COUNT,1550)
+
+    def test_legacy_accepted_only_for_dx7(self):
+        raw=legacy()
+        self.assertEqual(b.inspect_bank(raw)['bass_voices'],0)
+        with self.assertRaisesRegex(b.BassBankError,'missing BBS1'):
+            b.inspect_bank(raw,require_bass=True)
+
+    def test_bass_extension_retains_all_50_dx7_voices(self):
+        before=legacy()
+        filled=b.assemble_bass(before,[voice(i) for i in range(10)])
+        self.assertEqual(len(filled),8192)
+        self.assertEqual(before[:6592],filled[:6592])
+        self.assertEqual(b.inspect_bank(filled,require_bass=True)['bass_voices'],10)
+        self.assertEqual(filled[b.BASS_START:b.BASS_START+155],voice(0))
+        self.assertEqual(filled[b.BASS_END:],b'\xff'*34)
+        with self.assertRaises(v1.BankError):
+            v1.inspect_bank(filled) # FM811 MUST reject new format
+
+    def test_replace_one_bass_voice_without_damaging_others(self):
+        initial=b.assemble_bass(legacy(),[voice(i) for i in range(10)])
+        changed=b.replace_bass(initial,3,voice(9))
+        self.assertEqual(changed[:6592],initial[:6592])
+        for i in range(10):
+            part=changed[b.BASS_START+i*155:b.BASS_START+(i+1)*155]
+            self.assertEqual(part,voice(9) if i==3 else voice(i))
+        self.assertEqual(b.inspect_bank(changed)['bass_voices'],10)
+
+    def test_reject_tail_checksum_changes_and_invalid_vced(self):
+        raw=bytearray(b.assemble_bass(legacy(),[voice(i) for i in range(10)]))
+        raw[b.BASS_START+12]^=1
+        with self.assertRaisesRegex(b.BassBankError,'CRC mismatch'):
+            b.inspect_bank(raw)
+        raw=bytearray(b.assemble_bass(legacy(),[voice(i) for i in range(10)]))
+        raw[10]=123
+        with self.assertRaises(b.BassBankError):
+            b.inspect_bank(raw)
+        invalid=bytearray(voice(0))
+        invalid[11]=88
+        with self.assertRaisesRegex(b.BassBankError,'operator'):
+            b.inspect_vced(invalid)
+
+    def test_source_only_provenance_and_bass_architecture(self):
+        self.assertEqual(fw.BASE_SOURCE,extract.PARENT_SHA)
+        self.assertEqual(fw.DX7_BANK_SHA,'c874f8f1f38fe807d13ed117baaf29e3098732747cc14d05f6a06b8f15cb7d15')
+        self.assertIn('b123_tail_check',(ROOT/'scripts/beta123_fm812_with_bass.py').read_text())
+        script=(ROOT/'scripts/beta123_fm812_with_bass.py').read_text()
+        self.assertIn("bk11k_boot_mount();",script)
+        self.assertIn("bk11j_usb_service()",script)
+        self.assertIn("NO BASS   ",script)
+        self.assertIn('No additional flash sectors',script)
+        self.assertNotIn("mido.open",script)
+        self.assertNotIn("subprocess.run",script)
+
+
+if __name__=='__main__':unittest.main()
