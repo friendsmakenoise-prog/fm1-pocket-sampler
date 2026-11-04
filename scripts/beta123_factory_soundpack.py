@@ -14,7 +14,7 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUT = Path.home()/'Documents/FM1 B-Boy/Factory Sound Packs/BBOY_ABC_DX7_Factory_Pack_V1.zip'
+DEFAULT_OUT = Path.home()/'Documents/FM1 B-Boy/Factory Sound Packs/BBOY_ABC_DX7_Bass_Factory_Pack_V2.zip'
 CHUNKS = {'A': 0xA0000, 'B': 0xB3000, 'C': 0xC6000}
 DX7_BASE = 0xD9000
 
@@ -40,11 +40,11 @@ def read_file(path, length):
 def assemble(samples, dx7, output):
     """Use only known, validated NON-BOOT NOR assets; never modify source files."""
     sys.path.insert(0, str(ROOT/'companion'))
-    import bboy_dx7_wire as wire
+    import bboy_beta123_bass_bank as wire
     need(set(samples) == set('ABC'), 'required A/B/C sources')
     payloads = {'samples/'+s+'.ulaw': read_file(samples[s], 76800) for s in 'ABC'}
     bank = read_file(dx7, wire.SIZE)
-    wire.inspect_bank(bank)  # CRC, SHA, 128 map, 50 unique voices, FF padding
+    wire.inspect_bank(bank,require_bass=True)  # CRC, SHA, 128 map, 50 unique voices, FF padding
     payloads['dx7/BK11_bank.bin'] = bank
     entries = {}
     for slot, base in CHUNKS.items():
@@ -54,7 +54,7 @@ def assemble(samples, dx7, output):
                          'format':'G711-ULAW-14400HZ',
                          'bytes':len(raw),'sha256':sha(raw)}
     manifest = {
-        'schema':'BBOY-FACTORY-SOUND-PACK-V1',
+        'schema':'BBOY-FACTORY-SOUND-PACK-V2',
         'hardware_family':'MVAVE-FM1-AC791N',
         'compatible_firmware_identities':['FM-1_811','FM-1_812'],
         'install_method':'B-Boy full Companion Bank Transfer; MANUAL verified NOR upload',
@@ -63,8 +63,8 @@ def assemble(samples, dx7, output):
         'A_B_C':entries,
         'DX7':{'archive_file':'dx7/BK11_bank.bin',
                'storage_offset':f'0x{DX7_BASE:05X}',
-               'bytes':len(bank),'voices':50,'sha256':sha(bank)},
-        'drum_and_bass_migration':'NOT YET IMPLEMENTED',
+               'bytes':len(bank),'voices':50,'bass_voices':10,'sha256':sha(bank)},
+        'drum_migration':'NOT YET IMPLEMENTED; Bass uses BBS1 within DX7 bank',
         'updater_may_erase_NOR':'Unknown; backup before changing firmware',
     }
     p = Path(output).expanduser()
@@ -83,7 +83,7 @@ def assemble(samples, dx7, output):
 
 def verify(file):
     sys.path.insert(0, str(ROOT/'companion'))
-    import bboy_dx7_wire as wire
+    import bboy_beta123_bass_bank as wire
     p = Path(file).expanduser()
     need(p.is_file() and not p.is_symlink(), 'sound pack does not exist')
     with zipfile.ZipFile(p) as z:
@@ -91,7 +91,7 @@ def verify(file):
         expected = {'manifest.json', 'dx7/BK11_bank.bin'} | {'samples/'+c+'.ulaw' for c in 'ABC'}
         need(set(z.namelist()) == expected, 'unexpected files in archive')
         manifest = json.loads(z.read('manifest.json'))
-        need(manifest.get('schema') == 'BBOY-FACTORY-SOUND-PACK-V1' and
+        need(manifest.get('schema') == 'BBOY-FACTORY-SOUND-PACK-V2' and
              manifest.get('not_flashable_firmware') is True,
              'unexpected sound pack schema')
         for c in 'ABC':
@@ -100,8 +100,9 @@ def verify(file):
             need(len(data)==76800 and sha(data)==meta['sha256'],
                  'sample payload invalid: '+c)
         bank = z.read('dx7/BK11_bank.bin')
-        wire.inspect_bank(bank)
-        need(sha(bank) == manifest['DX7']['sha256'], 'DX7 bank digest mismatch')
+        wire.inspect_bank(bank,require_bass=True)
+        need(sha(bank) == manifest['DX7']['sha256'] and manifest['DX7'].get('bass_voices')==10,
+             'DX7/Bass combined-bank digest/count mismatch')
     return manifest
 
 
