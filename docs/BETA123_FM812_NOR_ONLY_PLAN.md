@@ -52,13 +52,15 @@ python3 -m unittest discover -s tests/beta123 -v
 python3 scripts/beta123_dx7_nor_only.py --source-only
 python3 scripts/beta123_dx7_nor_only.py --link-review
 python3 scripts/beta123_dx7_nor_only.py --package-review-only
+python3 scripts/beta123_preflight.py
 ~~~
 
 All three commands are offline/device-safe; only --link-review and
---package-review-only invoke the installed Mac JieLi linker. The last
-command generates the **review-only** FM812 .fwsc in
+--package-review-only invoke the installed Mac JieLi linker. The package-review command generates the **review-only** FM812 .fwsc in
 hardware/ac791n/build/beta123_dx7_nor_only/ and a report with the actual
-linked bytes saved, app SHA and RAM headroom. It does not flash anything.
+linked bytes saved, app SHA and RAM headroom. The independent preflight
+reopens that package to check firmware identity, CRCs and untouched vendor
+flash sections. Neither command flashes anything.
 
 ### FM812 Companion compatibility (separate clone)
 
@@ -143,4 +145,5 @@ also overlaps stock Sloop USR3; vendor firmware compatibility is not assured.
 - scripts/install_beta123_fm812_companion.py — isolated full Companion clone.
 - scripts/beta123_backup_active_nor.py — double read-only physical backup.
 - scripts/beta123_factory_soundpack.py — validated offline factory sound archive.
+- scripts/beta123_preflight.py — independent read-only FM812 .fwsc validation.
 - tests/beta123/ — fail-closed host tests, no device access.
