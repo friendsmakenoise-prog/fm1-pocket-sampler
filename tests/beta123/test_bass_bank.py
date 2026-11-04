@@ -120,6 +120,43 @@ class BassBankTests(unittest.TestCase):
                 run=subprocess.run([str(exe)],input=data,capture_output=True)
                 self.assertEqual(run.returncode,expected,run.stderr)
 
+    def test_offline_bass_syx_patch_and_stale_base_guard(self):
+        import bboy_dx7_patch_prep as syx
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            original=root/'starting.bin'
+            original.write_bytes(legacy())
+            seed=root/'bass_seed.bin'
+            seed.write_bytes(b''.join(voice(i) for i in range(10)))
+            rawvoices=[]
+            for i in range(32):
+                p=bytearray(128)
+                p[118:128]=f'IMPORTED{i:02d}'.encode().ljust(10,b' ')
+                rawvoices.append(bytes(p))
+            block=b''.join(rawvoices)
+            syx_file=root/'sounds.syx'
+            syx_file.write_bytes(b'\xf0\x43\x00\x09\x20\x00'+block+
+                                 bytes(((-sum(block))&127,0xf7)))
+            syx.parse_syx(syx_file)
+            first,_=b.prepare_patch(original,syx_file,2,3,seed,root/'prepared')
+            self.assertEqual(b.verify_prepared(first,first.read_bytes()),b.sha(original.read_bytes()))
+            first_image=b.read_bank(first,require_bass=True)
+            self.assertEqual(first_image[:6592],original.read_bytes()[:6592])
+            # A second edit STARTS FROM CURRENT v2 bank, retaining Bass slot 4.
+            current=root/'current.bin'
+            current.write_bytes(first_image)
+            second,_=b.prepare_patch(current,syx_file,3,4,seed,root/'prepared')
+            updated=b.read_bank(second,require_bass=True)
+            self.assertEqual(updated[b.BASS_START+3*155:b.BASS_START+4*155],
+                             first_image[b.BASS_START+3*155:b.BASS_START+4*155])
+            self.assertEqual(updated[:6592],first_image[:6592])
+            self.assertEqual(b.verify_prepared(second,updated),b.sha(first_image))
+            with self.assertRaises(b.BassBankError):
+                # A tampered local source must be rejected before any USB access.
+                old=second.parent/'source_bank.bin'
+                old.write_bytes(b'corrupt')
+                b.verify_prepared(second,updated)
+
     def test_source_only_provenance_and_bass_architecture(self):
         self.assertEqual(fw.BASE_SOURCE,extract.PARENT_SHA)
         self.assertEqual(fw.DX7_BANK_SHA,'c874f8f1f38fe807d13ed117baaf29e3098732747cc14d05f6a06b8f15cb7d15')
