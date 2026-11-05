@@ -11,6 +11,7 @@ from pathlib import Path
 import struct
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'companion'))
@@ -92,6 +93,22 @@ class BassBankTests(unittest.TestCase):
         invalid[11]=88
         with self.assertRaisesRegex(b.BassBankError,'operator'):
             b.inspect_vced(invalid)
+
+    def test_exact_historical_bass_c_generator_with_operator_edit_helpers(self):
+        """Run original 10-case Bass C with its real no-edit editor path."""
+        path=ROOT/'hardware/ac791n/reference/FM793_verified_source.c'
+        if not path.is_file():self.skipTest('historical pinned source fixture unavailable')
+        src=path.read_text()
+        with patch.object(extract,'PARENT_SHA',extract.sha(src.encode())):
+            init,generator,names,apply,bass_apply=extract.source_parts(src)
+        self.assertEqual(len(names),10)
+        self.assertIn('bb691_apply_bass(patch,(uint32_t)bb65_preset);',generator)
+        output=extract.compile_voices(init,generator,apply,bass_apply)
+        self.assertEqual(len(output),1550)
+        self.assertEqual(len(set(output[i*155:(i+1)*155]
+                                 for i in range(10))),10)
+        for i in range(10):
+            b.inspect_vced(output[i*155:(i+1)*155])
 
     def test_real_c_bk11_validator_accepts_bbs1_and_legacy(self):
         """Compile actual modified BK11B C validator and validate both formats."""
