@@ -16,7 +16,7 @@ class FullCompanionPatch(unittest.TestCase):
         mock_source=(
             "def build(self, sections, dx, ttk, bass_ui):\n"
             "    if True:\n"
-            "        BBOY = 'FM-1_812'  # bboy_beta123_bass_ui\n"
+            "        B_BOY = 'FM-1_812'  # B-BOY  # bboy_beta123_bass_ui\n"
             "        sections.add(dx, text='  DX7 bank  ')\n"
             "        self.sections = sections\n"
             "        bass_ui.attach(self, dx)\n"
@@ -32,7 +32,7 @@ class FullCompanionPatch(unittest.TestCase):
         src=(
             "def build(self, sections, dx, ttk, bass_ui):\n"
             "    if True:\n"
-            "        BBOY = 'FM-1_812'  # bboy_beta123_bass_ui\n"
+            "        B_BOY = 'FM-1_812'  # B-BOY  # bboy_beta123_bass_ui\n"
             "        sections.add(dx, text='  DX7 bank  ')\n"
             "        self.sections = sections\n"
             "        bass_ui.attach(self, dx)\n"
