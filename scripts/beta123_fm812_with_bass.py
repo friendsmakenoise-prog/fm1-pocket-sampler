@@ -126,12 +126,18 @@ def transform(source, core):
     bass_header='static void bb65_patch(uint8_t patch[155])'
     old_fn=function(dx7_src,bass_header)
     need(old_fn.count('switch(bb65_preset)')==1 and
-         all(old_fn.count(f'case {i}u:')==1 for i in range(10)),
-         'original ten Bass generator cases changed')
+         all(old_fn.count(f'case {i}u:')==1 for i in range(10)) and
+         old_fn.count('bb691_apply_bass(patch,(uint32_t)bb65_preset);')==1,
+         'original ten Bass generator or operator-edit path changed')
     replacement=(BASS_READER+'\n'+bass_header+'''
 {
     uint32_t i;
-    if(b123_bass_copy((uint32_t)bb65_preset,patch))return;
+    if(b123_bass_copy((uint32_t)bb65_preset,patch)){
+        /* Keep the established in-RAM per-preset operator editor and
+         * project SAVE/LOAD overlays on top of the NOR factory VCED. */
+        bb691_apply_bass(patch,(uint32_t)bb65_preset);
+        return;
+    }
     /* No valid BBS1 bank means no Bass sound; never use stale ROM audio. */
     for(i=0u;i<155u;i++)patch[i]=0u;
     for(i=0u;i<10u;i++)patch[145u+i]=(uint8_t)"NO BASS   "[i];
