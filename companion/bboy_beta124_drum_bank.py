@@ -65,7 +65,8 @@ def canonical_samples(source):
     def numbers(name):
         m=re.search(r"\bstatic const (?:uint8_t|uint32_t) "+re.escape(name)+
                     r"\[[^\]]+\]\s*=\s*\{([^}]*)\};",text)
-        need(m is not None and text.count(name+"[")==1,"unique source array absent: "+name)
+        need(m is not None and len(re.findall(r"\\bstatic const (?:uint8_t|uint32_t) "+re.escape(name)+r"\\[",text))==1,
+             "unique source array absent: "+name)
         return tuple(int(x) for x in re.findall(r"\b\d+\b",m.group(1)))
     need(numbers("BB53_DRUM_RATE")==RATES,"ROM drum playback rates changed")
     need(numbers("BB_SAMPLE_LENGTH")==ORIGINAL_LENGTHS,"ROM drum lengths changed")
@@ -92,9 +93,9 @@ class Kit:
         need(len(self.samples)==len(self.names)==16,"exactly 16 drum sounds required")
         for i,raw in enumerate(self.samples):
             need(0<len(raw)<=CAPACITY[i],"drum voice exceeds its fixed sector capacity: "+str(i))
-            need(0<len(self.names[i])<=24 and
+            need(0<len(self.names[i])<=16 and
                  all(32<=ord(c)<127 for c in self.names[i]),
-                 "drum label must be printable ASCII, maximum 24 chars")
+                 "drum label must be printable ASCII, maximum 16 chars")
     def manifest(self):
         return {"format":ARCHIVE_FORMAT,"firmware_target":"FM-1_812",
                 "transfer_enabled":False,"physical_nor_allocation":None,
@@ -112,7 +113,7 @@ class Kit:
         need(type(voice) is int and 0<=voice<16,"voice 0..15 required")
         new=list(self.samples);new[voice]=bytes(encoded)
         labels=list(self.names)
-        if name is not None:labels[voice]=str(name)[:24]
+        if name is not None:labels[voice]=str(name)[:16]
         out=Kit(new,labels,self.source_sha)
         need(all(out.samples[i]==self.samples[i] and out.names[i]==self.names[i]
                  for i in range(16) if i!=voice),
@@ -126,7 +127,7 @@ class Kit:
         voice=KEY_TO_VOICE[key-1]
         audio=wav_to_ulaw(wav_path,RATES[voice],CAPACITY[voice],
                           start=start,duration=duration,fade_ms=fade_ms)
-        return self.replace_voice(voice,audio,name or Path(wav_path).stem[:24])
+        return self.replace_voice(voice,audio,name or Path(wav_path).stem[:16])
     def save(self,path):
         path=Path(path).expanduser()
         need(path.suffix.lower()==".bbdk" and path.parent.is_dir() and
@@ -246,7 +247,7 @@ def image_from_kit(kit):
     """
     need(isinstance(kit,Kit),"Kit required")
     meta=bytearray(b"\xff"*SECTOR)
-    struct.pack_into("<6I",meta,0,0x31444442,1,16,HEADER_SECTORS,
+    struct.pack_into("<6I",meta,0,0x31444242,1,16,HEADER_SECTORS,
                      sum(CAPACITY)//SECTOR,TOTAL_BYTES)
     pos=HEADER_BYTES
     for i,raw in enumerate(kit.samples):
@@ -272,11 +273,10 @@ def inspect_image(image):
          "redundant metadata copies disagree in original host fixture")
     meta=image[:SECTOR]
     need(struct.unpack_from("<6I",meta,0)==(
-         0x31444442,1,16,HEADER_SECTORS,sum(CAPACITY)//SECTOR,TOTAL_BYTES),
+         0x31444242,1,16,HEADER_SECTORS,sum(CAPACITY)//SECTOR,TOTAL_BYTES),
          "BBD1 metadata geometry changed")
     stored=struct.unpack_from("<I",meta,28)[0]
     need(stored==crc(meta[:28]+meta[32:]),"BBD1 metadata CRC failed")
-    need(meta[24:28]==b"\xff"*4 or True,"no-op")
     pads=[];off=HEADER_BYTES
     for i,capacity in enumerate(CAPACITY):
         index,base,cap,used,rate,checksum,name=struct.unpack_from(
