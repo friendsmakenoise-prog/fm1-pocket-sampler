@@ -65,7 +65,7 @@ def canonical_samples(source):
     def numbers(name):
         m=re.search(r"\bstatic const (?:uint8_t|uint32_t) "+re.escape(name)+
                     r"\[[^\]]+\]\s*=\s*\{([^}]*)\};",text)
-        need(m is not None and len(re.findall(r"\\bstatic const (?:uint8_t|uint32_t) "+re.escape(name)+r"\\[",text))==1,
+        need(m is not None and len(re.findall(r"\bstatic const (?:uint8_t|uint32_t) "+re.escape(name)+r"\[",text))==1,
              "unique source array absent: "+name)
         return tuple(int(x) for x in re.findall(r"\b\d+\b",m.group(1)))
     need(numbers("BB53_DRUM_RATE")==RATES,"ROM drum playback rates changed")
