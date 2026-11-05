@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import json
 import os
 import plistlib
 from pathlib import Path
@@ -124,6 +125,19 @@ def inspect(source, destination):
     need(SEED.is_file() and not SEED.is_symlink() and
          SEED.stat().st_size == 1550,
          'FM811 ten-voice seed not found. Run: python3 scripts/beta123_extract_bass.py')
+    provenance=SEED.with_name('Bass10_Seed_Report.json')
+    need(provenance.is_file() and not provenance.is_symlink(),
+         'Bass seed extraction report missing; rerun native extraction')
+    seed_report=json.loads(provenance.read_text())
+    need(seed_report.get('firmware_source_sha256')==
+             '65266c4c7d6848cc74ddd466b459a75d687ebd9da593fda6f13985565df1d917' and
+         seed_report.get('bass_seed_bytes')==1550 and
+         seed_report.get('voices')==10 and
+         seed_report.get('device_access') is False and
+         seed_report.get('flash_approved') is False and
+         seed_report.get('bass_seed_sha256')==
+             hashlib.sha256(SEED.read_bytes()).hexdigest(),
+         'Bass seed SHA/provenance differs from exact FM811 extraction')
     for dest_name,source_name in ADDED.items():
         path=ROOT/'companion'/source_name
         need(path.is_file() and not path.is_symlink(),
