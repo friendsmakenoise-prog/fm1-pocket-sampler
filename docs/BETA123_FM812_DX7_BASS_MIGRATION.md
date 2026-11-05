@@ -168,6 +168,57 @@ The owner has a double-read, byte-exact saved FM811 NOR archive from
 subsequent firmware rollback or bank restoration is a separate conscious
 hardware write and requires explicit owner approval after diagnostics.
 
+## FM812 physical read-only results — 5 Nov 2026, 14:39 UTC
+
+**Owner verified** the separate FM812 hardware trial is still producing
+audio from **drum pads and metronome**, but A/B/C sample playback and
+DX7/Bass voices are silent. The read-only field triage was run against
+firmware identity `FM-1_812`:
+
+- The A sample `0x03` protocol returned **MISSING_OR_INVALID**;
+  no live audio bytes were read or changed.
+- The DX7 `0x04` protocol returned **MISSING_OR_INVALID**;
+  no live voice bytes were read or changed.
+- Samples B and C have been reported silent but their read protocols
+  have **not yet been separately checked**.
+
+**Do not confuse the four simulated unit-test messages printed earlier
+(`A EXACT_BACKUP_MATCH`, `DX7 MISSING`) with device results.** Those
+come from mocked byte streams in `test_fm812_readonly_triage.py`.
+Only the subsequent two `python3 scripts/beta123_fm812_readonly_triage.py`
+invocations accessed the actual FM-1, and **both returned missing/invalid**.
+
+Source review confirmed `bk11j_receive()` checks the complete BK11
+CRC/voice bank *before* accepting READ_BEGIN; the sample `bf_readback_begin()`
+also checks a valid complete BBF1 header and audio CRC. Therefore neither
+MISSING result proves NOR is erased; bytes can remain but fail validation.
+The boot-time A/B/C `bk9_validate_at_boot()` and DX7 `bk11k_boot_mount()`
+further require functioning `flash_ok`/raw-XIP. The physical sound output
+working through drums/metronome substantially narrows the fault to
+NOR content/recognition rather than complete output failure.
+
+The UFW `flash.bin` member spans **0x00000..0x92FFF**, while all
+B-Boy sound slots are **0xA0000..0xDAFFF**; firmware packager
+preservation of `flash.bin` geometry does not establish updater
+retention of the separate device NOR/VM sectors. Do not yet claim
+M-UPGRADE erased those sectors; device flash state is unresolved.
+
+### Safe next evidence
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta123-dx7-nor-only
+python3 scripts/beta123_fm812_readonly_triage.py --port Felucca --slot B
+python3 scripts/beta123_fm812_readonly_triage.py --port Felucca --slot C
+python3 scripts/beta123_verify_fm811_recovery_inputs.py
+```
+
+The last command independently verifies the exact FM811 rollback image,
+its official UFW flash-member geometry, all four saved audio-bank hashes
+and double-read manifest. These commands perform **no device writes**.
+The user must explicitly authorise a later firmware rollback or NOR
+provisioning; a missing/invalid state is not permission to erase.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
