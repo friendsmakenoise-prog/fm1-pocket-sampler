@@ -376,6 +376,47 @@ preserve FM811 rollback, and plan a *separate guarded post-flash bank
 restore* phase. Do not claim automatic NOR retention or automatically
 reenable a BBS1 transfer to older FM811.
 
+## VERIFIED PHYSICAL FM812 SOUND SNAPSHOT — 5 November 2026, 15:25 UTC
+
+The owner ran `python3 scripts/beta123_backup_restored_fm812.py --port Felucca`
+against the **actual installed FM-1_812**, returning **PASS**. The
+read-only client successfully downloaded each A/B/C sample and the
+complete shared DX7/Bass NOR bank **twice**, required the two copies of
+each file to agree exactly, and validated the full BK11+BBS1 bank.
+
+New independent on-Mac sound recovery point (do not overwrite):
+
+`~/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/FM812_NOR_20261105T152525455016Z/`
+
+| Physical bank | Bytes | SHA-256 of physical double-read backup |
+| --- | ---: | --- |
+| A.ulaw | 76,800 | `46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc` |
+| B.ulaw | 76,800 | `ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a` |
+| C.ulaw | 76,800 | `eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14` |
+| dx7_bass_bank.bin | 8,192 | `094120696ccf1f4d92ba7e6c1dc21ffa84bfdab00153d0dde2a56051030465f0` |
+
+**Physically confirmed bank contents:** 50 DX7 VMEM voices and **10 Bass
+VCED voices** in BK11+BBS1, sharing the original 8KiB DX7 allocation
+without additional NOR sectors. The DX7/Bass hash matches the owner-reported
+offline initial combined-bank hash in the full Companion. Previous DX7
+patches 001 Orch.Power and 002 SUMMER II were separately reported audible
+by the owner. The current A/B/C sample hashes differ from the FM811
+4-Nov pre-flash archive because the owner intentionally restored the
+earlier original sample set.
+
+This upgrades the evidence to **real hardware sound playback plus
+complete byte-exact double-read of all four current banks**, and preserves
+the prior initial FM812 NOR loss incident. It does NOT by itself prove
+every Bass preset was auditioned, persistence across a new power cycle,
+or the M-UPGRADE NOR erasure root cause. Do not claim those tests passed
+without separate physical confirmation.
+
+**Operational rule:** For each future firmware update, back up all
+four physical NOR banks and the firmware first. Treat NOR retention as
+unproven and plan a separate guarded restore of the current snapshot.
+Keep the older FM811 archive and original rollback unchanged. Store
+a duplicate of the new FM812 backup off the Mac before another flash.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
