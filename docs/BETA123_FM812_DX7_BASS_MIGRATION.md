@@ -273,6 +273,61 @@ as it tests NOR programmability and FM812 boot-time mount/playback using
 the already proven per-slot protection. The BBS1 combined-bank upload
 is still blocked pending successful Sample A evidence.
 
+## FM812 PHYSICAL SOUND RESTORATION: SAMPLE A SUCCESS — 5 Nov 2026
+
+**Owner confirms Sample A restoration using the existing complete FM812
+Companion succeeded and physical audio is playing on the installed FM812.**
+This is the first direct proof that FM812 can accept a previously
+missing sound, write NOR through the guarded 0x03 protocol, and play
+the stored A audio. All original four FM811 NOR backup images remain
+saved off-device.
+
+The successful A transfer used the read-missing route. Source review
+shows the `BG_BEGIN` empty-only command is accepted only if the physical
+firmware classifies the **entire selected 19-sector A slot** as completely
+FF. This is stronger evidence of erased A sectors than the earlier
+MISSING read result, and makes firmware-updater loss of user NOR data
+the leading explanation. Other regions B/C/DX7 have NOT yet been proven
+erased, although all initially returned MISSING. This is not proof
+that FM812's original A failure was an audio-engine bug.
+
+**Not yet reported:** Sample A audio surviving a further power cycle,
+physical B/C restoration, DX7+BBS1 upload, or Bass voice playback.
+Do not mark any of those as hardware-verified.
+
+Next recommended sequence, one physical write at a time:
+
+1. Power-cycle FM812, confirm A still plays, then use read-only
+   `beta123_fm812_readonly_triage.py --port Felucca --slot A`
+   to verify the on-device audio equals original A SHA-256
+   `2696fb8933034962953a8fc309eea8c37f3a6888386c6aa3c1d064c34d4eb53e`.
+2. Use **full FM812 Companion / Bank Transfer / Sample A/B/C** with
+   verified `B.ulaw` from original FM811 backup, target B, choice
+   **Back Up & Replace**. If missing the existing client uses only
+   the original `0x21` empty-only BEGIN; the firmware independently
+   enforces full-slot FF. Wait for byte-exact readback, reboot and
+   verify B audio; **stop** if locked/invalid/partial.
+3. Repeat for `C.ulaw`, target C, same independent confirmation,
+   readback, reboot and listening gate. Do not send B/C together or
+   bypass refusal for a nonblank unknown slot.
+4. When A/B/C sound/play/persist, select the already prepared
+   `FM812_Combined_Original_Bass.bin` in full FM812 Companion
+   DX7 bank tab and validate its 8,192-byte BK11+BBS1 image with
+   50 DX7 + 10 Bass voices. The FM812 `0x04` physical writer
+   requires slot state BLANK or fully validated owned and the
+   explicit HOME+SELECT gesture; no forced overwrite of foreign
+   contents is supported. Transfer only when the device accepts
+   the guarded BEGIN. Finish physical readback, reboot, then
+   test original synth 001 Orch.Power, 002 SUMMER II and Bass 1–10.
+5. Keep FM811 rollback and original sound backups; *every future
+   firmware update may erase the NOR sound-bank regions*. Treat
+   restoring the saved sound pack as a separate verified post-update
+   phase, not evidence that the updater automatically preserves them.
+
+There has been NO new firmware change or reflash after Sample A
+restoration. PR remains draft until A/B/C and DX7+Bass are verified
+after reboot on physical FM812.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
