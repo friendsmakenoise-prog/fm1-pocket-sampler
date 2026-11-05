@@ -113,10 +113,9 @@ kit recovery even if a firmware update wipes the whole bank.
 \`\`\`bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 git fetch origin
-git switch feature/beta124-drum-swap
-# If the new branch is not present locally:
-# git switch --track origin/feature/beta124-drum-swap
+git switch --track origin/feature/beta124-drum-swap
 python3 -m unittest discover -s tests/beta124 -v
+python3 scripts/beta124_drums.py verify-fm812-rom
 python3 scripts/beta124_drum_storage_audit.py
 mkdir -p "$HOME/Documents/FM1 B-Boy/Drum Kits"
 python3 scripts/beta124_drums.py extract \
