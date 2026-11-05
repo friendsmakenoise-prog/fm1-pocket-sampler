@@ -62,6 +62,25 @@ pack; install a **separate** full FM812 Companion clone and verify it
 launches without affecting FM811. No device flash or NOR writes until
 those checks pass. Check the native linker warnings before the trial.
 
+## First full Companion launch and bank validation — 5 November 2026
+
+The owner provided a screenshot of the **separate full FM812 Companion**
+running with the existing full tab set and the new `FM812 BASS — 10
+REPLACEABLE FM VOICES` panel visible inside **Bank Transfer**.
+All ten Bass targets are offered (the screenshot shows preset 01 ROUND).
+The complete A/B/C + DX7 user interface remains present.
+
+The standalone combined bank file
+`~/Documents/FM1 B-Boy/Factory Sound Packs/FM812_Combined_Original_Bass.bin`
+is selected and the app reports **VALIDATED OFFLINE: 50 voices,
+8,192 bytes, SHA-256 beginning `094120696ccf1f4d92ba`**.
+
+**Evidence boundary:** This screenshot proves the new UI opens and the
+selected combined image passes local inspection. It does NOT confirm
+physical FM812 firmware installation, a NOR transfer, boot-time Bass
+playback or full factory-pack ZIP verification. The owner has not yet
+reported those events. Installed FM811 remains the known-good checkpoint.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
