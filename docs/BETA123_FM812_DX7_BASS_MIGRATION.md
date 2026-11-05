@@ -219,6 +219,60 @@ and double-read manifest. These commands perform **no device writes**.
 The user must explicitly authorise a later firmware rollback or NOR
 provisioning; a missing/invalid state is not permission to erase.
 
+## FM812 NOR field status — 5 Nov 2026, 14:46 UTC; controlled recovery test
+
+**Actual device reads now complete:** A, B, C (BBX2 0x03) and DX7
+(BK11 0x04) ALL returned `MISSING_OR_INVALID` under identity
+`FM-1_812`. This result is distinct from earlier mocked test output.
+Drum pads and metronome still sound normally. A firmware update
+may have erased the NOR banks, but the read protocols **validate the
+complete bank first**, so erasure is not proven by these results.
+
+The Mac-only recovery-input audit **PASSED**: original pinned FM811
+rollback FWSC SHA
+`76a5887add7338bda10ae44e6bc902cbc97fb832e4bbaaeb1e1114c53fc2d78c`
+and the complete doubly-read NOR archive (A/B/C 76,800 B each, DX7
+8,192 B) match their saved manifest and owner-recorded hashes.
+The 0x93000-byte firmware flash.bin is separate from the user sound
+region at 0xA0000..0xDAFFF; this does NOT guarantee OTA NOR retention.
+
+**Recovery experiment (opt-in, deliberately SINGLE SLOT A):**
+
+1. Keep known-good FM811 rollback image and saved NOR archive untouched.
+   Do not reflash again or upload DX7/Bass yet.
+2. Close other MIDI apps; stop transport, go HOME. In the already
+   installed, separate **FM812 full Companion**, choose **Bank Transfer
+   > Sample A/B/C**, select target **A**, and choose the existing backup
+   file `FM811_NOR_20261104T225040644528Z/A.ulaw` through
+   **Choose WAV/µ-law**. Its SHA-256 must be
+   `2696fb8933034962953a8fc309eea8c37f3a6888386c6aa3c1d064c34d4eb53e`.
+   Use **Validate prepared sample (offline)** before any transfer.
+3. Choose **Back Up & Replace**, NOT **Replace Anyway**.
+   Enter the exact confirmation text `BACK UP AND REPLACE A`.
+   Follow the existing physical HOME+SELECT confirmation at BEGIN.
+4. The FM812 sample client re-reads A: if missing, it sends the
+   **legacy empty-only BEGIN 0x21**, *not* an occupied-replace opcode.
+   The physical firmware independently scans all 19 sectors (77,824 B)
+   of slot A and allows this only when EVERY byte equals 0xFF.
+   Foreign/partially damaged/occupied data remains LOCKED. Do **not**
+   bypass that refusal.
+5. If BEGIN is ACCEPTED, the existing client writes only A, verifies the
+   audio CRC, commits its valid header last and performs a byte-exact
+   76,800-byte readback. Allow the client to finish fully; then power
+   cycle the FM-1 and check whether Sample A makes sound. **Do not**
+   transfer B/C or DX7/Bass until A has passed readback AND playback.
+6. If BEGIN is LOCKED, CRC/readback fails, the app hangs, or Sample A
+   remains silent after a verified transfer and power cycle: STOP. A
+   firmware/NOR-state diagnostic or carefully staged FM811 rollback
+   is required; don't retry erase/write or assume empty state.
+
+This is an owner-confirmed *hardware write* when deliberately started in
+Companion. It has NOT been carried out at the time of writing and is not
+a blanket release approval. It is preferable to reflashing immediately,
+as it tests NOR programmability and FM812 boot-time mount/playback using
+the already proven per-slot protection. The BBS1 combined-bank upload
+is still blocked pending successful Sample A evidence.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
