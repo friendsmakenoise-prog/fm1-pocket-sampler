@@ -1,9 +1,16 @@
 # Beta 1.2.3 / FM812 — Dual DX7 + Bass NOR bank
 
-**Development status:** SOURCE/TEST IMPLEMENTED, review-only. No FM812
-hardware flash, bass upload or real linked Bass build has yet passed on
-the owner's Mac. FM811 remains the only proven and installed firmware.
-No standalone app, redesign, new NOR sectors or 0x04 USB protocol changes.
+**Current owner hardware status (5 November 2026):** FM812 is installed,
+boots, and owner reports that all restored sounds are working. Sample
+A/B/C have been restored from **earlier original sound files** (NOT
+necessarily the exact A/B/C archive captured immediately before FM812).
+Custom DX7 voices at presets 001 and 002 both sound correctly on FM812.
+The owner reports the other functionality is working too; the report
+does not enumerate a ten-preset Bass playback sweep, individual bank
+SHA readbacks after this restore, or post-restore power-cycle persistence.
+Previous FM811 is retained as the known-good rollback, not installed.
+No standalone app, redesign, additional NOR sectors, or new 0x04 USB
+protocol changes.
 
 ## Owner Mac combined-build checkpoint (5 November 2026)
 
@@ -327,6 +334,47 @@ Next recommended sequence, one physical write at a time:
 There has been NO new firmware change or reflash after Sample A
 restoration. PR remains draft until A/B/C and DX7+Bass are verified
 after reboot on physical FM812.
+
+## OWNER-REPORTED FULL SOUND RECOVERY — 5 November 2026
+
+The owner reports **all audio restored and working** on the physical
+FM812 after a firmware flash initially left A/B/C and the DX7 bank
+missing/invalid. Restoring Sample A by Companion had already been
+independently reported as successful with audible playback. The owner
+has now restored B and C as well, selecting **older original saved
+sample sets** rather than necessarily the same bytes in the 4-Nov
+prelean NOR backup. The owner explicitly confirms **the two previously
+replaced DX7 presets 001 and 002 sound and operate correctly**.
+Other functionality is reported working, including the broader
+DX7/Bass implementation, although there is not a separate recorded
+preset-by-preset Bass sweep or precise physical bank SHA for all four
+regions yet. Do not invent these test results.
+
+This is a **physical FM812 sound recovery success**, following a
+**physical FM812 first-boot NOR retention failure**. We must retain
+both facts: the firmware now plays from NOR, but M-UPGRADE should be
+treated as potentially erasing custom NOR regions, even for a
+geometry-preserving firmware package.
+
+New read-only utility:
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta123-dx7-nor-only
+python3 scripts/beta123_backup_restored_fm812.py --port Felucca
+```
+It probes only FM-1_812, double-reads active A/B/C and the complete
+8KiB DX7 bank, accepts a valid old BK11 or new BK11+BBS1 trailer, and
+records the actual count of installed Bass voices. It creates a new
+SHA-stamped `~/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/`
+archive **without overwriting earlier FM811 backups or sending
+any device write**. This new archive is the current musical working
+set after choosing the older original samples, and is a better
+restoration reference for the next firmware flash.
+
+Before future firmware trials, capture current four-bank snapshots,
+preserve FM811 rollback, and plan a *separate guarded post-flash bank
+restore* phase. Do not claim automatic NOR retention or automatically
+reenable a BBS1 transfer to older FM811.
 
 ## Why Bass needs a slightly different migration
 
