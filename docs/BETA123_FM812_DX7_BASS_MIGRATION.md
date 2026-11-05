@@ -123,6 +123,51 @@ physical FM812 success. Keep PR #3 draft, preserve the original FM811
 firmware and sound backups, and do not send a BBS1 bank until FM812
 actually boots and reports firmware identity FM-1_812.
 
+## FM812 FIRST PHYSICAL TRIAL — FAIL: ALL NOR AUDIO SILENT (5 November 2026)
+
+**Owner-observed hardware result:** FM812 was installed successfully
+enough to reach the device interface, but **all A/B/C sample playback is
+silent, all DX7 synth voices are silent, and Bass is silent**. Unlike
+the intentionally silent Bass path before BBS1 provisioning, silence of
+A/B/C and the previously working DX7 bank is a **critical regression**.
+No physical combined-bank upload or successful FM812 NOR playback has
+been reported.
+
+**Release/flash status: BLOCKED.** Do not merge PR #3, issue further FM812
+flashes, or send DX7+Bass BBS1 bank writes pending root-cause isolation.
+This failure invalidates any claim of hardware-ready sound functionality
+despite linker/preflight checks. A linked .fwsc preserving manufacturer
+boot/CFG/VM sections does NOT establish that M-UPGRADE preserved writable
+NOR in the separate sound sectors.
+
+Leading hypotheses, not yet distinguished:
+- M-UPGRADE erased/rewrote NOR sound-bank sectors during firmware update.
+- FM812 now fails the shared boot-time flash_ok/raw-XIP/bank validation
+  pathway, so existing physical NOR bytes are present but unmounted.
+- Less likely but not excluded: a broader audio-pipeline regression.
+
+Next **read-only** action (with transport stopped and Companion closed):
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta123-dx7-nor-only
+python3 scripts/beta123_fm812_readonly_triage.py --port Felucca --slot A
+python3 scripts/beta123_fm812_readonly_triage.py --port Felucca --slot DX7
+```
+Each command checks firmware identity, executes the existing *read-only*
+verified NOR bank protocol and compares the physically returned bytes to
+the user's exact saved FM811 bank SHA. `MISSING_OR_INVALID` means the
+firmware no longer recognises a valid owned bank, NOT that the NOR is
+proved erased. `EXACT_BACKUP_MATCH` indicates that data survived and
+the fault lies downstream (boot mount/audio). `READ_FAILED` means the
+read path or USB communication is failing and should be checked before
+considering any restore.
+
+The owner has a double-read, byte-exact saved FM811 NOR archive from
+2026-11-04 and the FM811 rollback image. Neither should be overwritten.
+**Rollback firmware alone cannot restore erased bank content.** Any
+subsequent firmware rollback or bank restoration is a separate conscious
+hardware write and requires explicit owner approval after diagnostics.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
