@@ -113,6 +113,53 @@ kit recovery even if a firmware update wipes the whole bank.
   host tests plus original 16-pad extraction and complete BBD1 fixture
   verification. No device USB or flash access.
 
+## Owner Mac preflight checkpoint — 5 November 2026, 21:00 GMT
+
+The owner ran the preflight on the actual Mac checkout and supplied these
+results. **All 16 Beta124 host unit tests PASSED** (`Ran 16 tests in
+0.905s / OK`). The byte-exact source check returned:
+
+```
+PASS: actual generated FM812 source retains all 16 authentic ROM drums byte-exact
+FM812 generated source SHA-256: 56f62bacac9f8caf948a82f01250e4983c79d17d887fcef5940533748c85d18f
+Reference source SHA-256:       e2e4bff942fd271dfd9726159c74a8420baa502d9b2d578c5a599a57b8ff34c6
+NO USB / NO NOR WRITES / NO FIRMWARE CHANGES
+```
+
+The read-only 1 MiB flash map audit also PASSED its own safety assertions
+and returned **approved_writable_drum_allocation=false**,
+**approved_ranges=[]**, proposed BBD1 allocation **229,376 bytes = 56
+× 4,096-byte sectors** and **physical drum transfer BLOCKED**. The
+audit intentionally confirms that no 56-sector range is *presently
+certified* writable; it does **not** prove that app/JLFS repacking,
+external storage, or a smaller rigorously reviewed allocation could
+never work.
+
+**Status achieved:** source parity verified ON OWNER MAC and offline
+logic tests PASS. The owner has not yet supplied results for extracting
+the on-Mac `FM812_Original16.bbdk` archive, running the full Companion
+installer `--check`/`--install`, or opening the drum editor on macOS.
+Do not mark those as hardware or UI tested yet.
+
+**Next exact gate (Mac-only):**
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+mkdir -p "$HOME/Documents/FM1 B-Boy/Drum Kits"
+python3 scripts/beta124_drums.py extract --out "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Original16.bbdk"
+python3 scripts/beta124_drums.py inspect --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Original16.bbdk"
+python3 scripts/install_beta124_drum_companion.py --check
+python3 scripts/install_beta124_drum_companion.py --install
+open "$HOME/Applications/B-Boy Companion Beta 1.2.4 FM812 Drum Lab.app"
+```
+
+The `--install` operation clones the **complete** working FM812
+Companion to a new app, adds only the offline drum-kit tab and verifies
+macOS codesigning; it does not modify the existing app or FM-1 NOR.
+If the destination .app already exists, the installer safely refuses
+to overwrite it; in that case reopen the existing clone rather than
+re-running `--install`.
+
 ## macOS next steps (no device access)
 
 \`\`\`bash
