@@ -41,7 +41,7 @@ def changes_for_ui(current):
     need(current.count("        self.sections = sections")==1,
          "Bank Transfer tab section anchor not unique")
     need("bboy_beta123_bass_ui" in current and
-         "BBOY" in current and "FM-1_812" in current,
+         "B-BOY" in current and "FM-1_812" in current,
          "expected FULL FM812 with integrated Bass controls, not FM811 base")
     new=current.replace(
         "        sections.add(dx, text='  DX7 bank  ')",
