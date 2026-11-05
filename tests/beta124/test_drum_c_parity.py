@@ -28,9 +28,11 @@ class BBD1CParity(unittest.TestCase):
         if not cc:self.skipTest("host C compiler unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             src=ROOT/"hardware/ac791n/project/beta124_drum_image.c"
-            lib=Path(tmp)/"b124_native.so"
+            mac=sys.platform=="darwin"
+            lib=Path(tmp)/("b124_native.dylib" if mac else "b124_native.so")
+            flags=["-dynamiclib","-fPIC"] if mac else ["-shared","-fPIC"]
             subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra",
-                            "-Werror","-shared","-fPIC",str(src),
+                            "-Werror",*flags,str(src),
                             "-o",str(lib)],check=True,capture_output=True,text=True)
             native=ctypes.CDLL(str(lib))
             native.b124_drum_validate.argtypes=[
