@@ -14,6 +14,7 @@ sys.path.insert(0,str(ROOT/"companion"))
 import bboy_beta124_drum_bank as bank
 
 ROM=ROOT/"hardware/ac791n/reference/FM793_verified_source.c"
+FM812=ROOT/"hardware/ac791n/build/beta123_dx7_bass_nor/BBOY_Beta_1_2_3_FM812_DX7_BASS_NOR_ONLY_SOURCE_ONLY.c"
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
@@ -21,6 +22,9 @@ def main(argv=None):
     extract=sub.add_parser("extract",help="Extract authenticated 16 voice ROM kit to new .bbdk archive")
     extract.add_argument("--reference",type=Path,default=ROM)
     extract.add_argument("--out",type=Path,required=True)
+    parent=sub.add_parser("verify-fm812-rom",help="Compare the full 16 ROM sounds against actual generated FM812 source")
+    parent.add_argument("--reference",type=Path,default=ROM)
+    parent.add_argument("--fm812-source",type=Path,default=FM812)
     inspect=sub.add_parser("inspect",help="Validate all 16 drums and mapping in an existing .bbdk")
     inspect.add_argument("--kit",type=Path,required=True)
     replace=sub.add_parser("replace",help="Prepare one new WAV in an existing offline kit")
@@ -46,6 +50,17 @@ def main(argv=None):
             print("ROM source SHA-256:",kit.source_sha)
             print("Original drum audio bytes:",sum(map(len,kit.samples)))
             print("Archived kit:",a.out)
+        elif a.op=="verify-fm812-rom":
+            expected=bank.canonical_samples(a.reference)
+            actual=bank.canonical_samples(a.fm812_source)
+            bank.need(actual.samples==expected.samples,
+                      "FM812 embedded drum voice data changed versus the pinned ROM source")
+            bank.need(actual.names==expected.names and
+                      bank.ORIGINAL_LENGTHS==tuple(map(len,actual.samples)),
+                      "FM812 drum names/lengths changed")
+            print("PASS: actual generated FM812 source retains all 16 authentic ROM drums byte-exact")
+            print("FM812 generated source SHA-256:",actual.source_sha)
+            print("Reference source SHA-256:",expected.source_sha)
         elif a.op=="inspect":
             kit=bank.Kit.load(a.kit)
             print(json.dumps(kit.manifest(),indent=2))
