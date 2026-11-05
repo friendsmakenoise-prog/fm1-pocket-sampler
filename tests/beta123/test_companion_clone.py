@@ -1,12 +1,15 @@
 """Offline simulation of FM812 full-Companion clone. NEVER accesses a device."""
 from __future__ import annotations
 import importlib.util
+import hashlib
+import json
 from pathlib import Path
 import plistlib
 import tempfile
 import unittest
 from unittest.mock import patch
 
+inst_hash = '65266c4c7d6848cc74ddd466b459a75d687ebd9da593fda6f13985565df1d917'
 ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / 'scripts/install_beta123_fm812_companion.py'
 spec = importlib.util.spec_from_file_location('fm812_companion_installer', MOD)
@@ -56,6 +59,7 @@ class InstallerTests(unittest.TestCase):
         (runtime/'bboy_dx7_wire.py').write_text('# original FM811 wire module\n')
         self.seed=top/'bass_seed.bin'
         self.seed.write_bytes(bytes(1550))
+        self.seed.with_name('Bass10_Seed_Report.json').write_text(json.dumps({'firmware_source_sha256':inst_hash,'bass_seed_bytes':1550,'voices':10,'device_access':False,'flash_approved':False,'bass_seed_sha256':hashlib.sha256(self.seed.read_bytes()).hexdigest()}))
         for name, source in test_source().items():
             (runtime/name).write_text(source)
         return original, runtime
