@@ -1,6 +1,6 @@
 # Beta 1.2.4 — 16-pad drum swap: host implementation and NOR allocation gate
 
-**Status (5 November 2026): IMPLEMENTED SOURCE, HOST TESTS PROVIDED, PHYSICAL WRITE BLOCKED.**
+**Status (5 November 2026): SOURCE IMPLEMENTED; GITHUB LINUX HOST CI PASSED ON FIRST COMPLETE SUITE AFTER C-LITERAL PARSER FIX; PHYSICAL WRITE BLOCKED.**
 Branch: \`feature/beta124-drum-swap\`, based on the separate FM812 DX7+Bass development branch.
 Owner's working FM-1_812 image, restored A/B/C, 50 DX7 voices + 10 Bass
 voices, projects and original full Beta123 Companion are **untouched**.
@@ -106,7 +106,12 @@ kit recovery even if a firmware update wipes the whole bank.
   Companion tabs are retained.
 - \`tests/beta124/test_drum_bank.py\`: host-only checks for exact ROM
   sizes, key mapping, 16 isolated replacements, archive round-trip,
-  per-pad WAV constraints, and BBD1 corruption rejection.
+  per-pad WAV constraints, native C/Python BBD1 parity, full Companion
+  offline-tab patch safety, exhaustive storage collisions and image
+  corruption rejection.
+- `.github/workflows/beta124-drum-tests.yml`: automated offline Linux
+  host tests plus original 16-pad extraction and complete BBD1 fixture
+  verification. No device USB or flash access.
 
 ## macOS next steps (no device access)
 
@@ -157,5 +162,11 @@ overwrite FM812, and do not relabel these as physical device tests.**
 6. Test interrupted transfers and recovery before any 16-pad full-kit
    rollout. Build a safe restore workflow for future M-UPGRADE wipes.
 
-Status has not advanced beyond offline implementation until the owner
-runs the new host tests and Companion installer.
+CI checkpoint: the initial workflow found a bug in parsing historical
+C unsigned integer literals (e.g. `24000u`). That parser was fixed in
+commit `331a853f`; subsequent complete offline CI run **PASSED**, including
+12 host tests, 16-ROM extraction, storage audit, BBD1 image construction
+and validation. The full Companion integration test was added afterward
+and requires the next CI run. No Mac-specific app clone has yet been
+installed or checked on the owner's machine. Beta124 remains SOURCE/
+HOST-only until the owner runs the Mac tests and Companion installer.
