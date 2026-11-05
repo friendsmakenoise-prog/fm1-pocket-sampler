@@ -61,15 +61,35 @@ def source_parts(source):
     need(len(names)==10 and len(set(names))==10 and
          all(0<len(n)<=32 and n.isascii() for n in names),
          'unexpected Bass preset labels')
-    return arr[0],generator,names
+    # The hardware Bass generator unconditionally calls the existing
+    # operator-edit route. Those edits are all 0xFF (UNSET) for the factory
+    # starting bank. Compile the ORIGINAL helper functions rather than
+    # quietly deleting/stubbing the call.
+    need(source.count('#define BB691_FIELDS 26u')==1 and
+         source.count('#define BB691_UNSET 255u')==1,
+         'Bass operator edit fields/defaults unexpectedly changed')
+    edits=extract_function(source,
+                           'static void bb691_apply(uint8_t patch[155],const uint8_t edits[BB691_FIELDS])')
+    bass_edits=extract_function(source,
+                           'static void bb691_apply_bass(uint8_t patch[155],uint32_t preset)')
+    need(generator.count('bb691_apply_bass(patch,(uint32_t)bb65_preset);')==1,
+         'Bass factory generator edit hook unexpectedly changed')
+    need(edits.count('if(value!=BB691_UNSET)')==1 and
+         bass_edits.count('bb691_bass_edits[preset]')==1,
+         'Bass edit helper is no longer a no-op when edits are unset')
+    return arr[0],generator,names,edits,bass_edits
 
-def compile_voices(array,fn):
+def compile_voices(array,fn,edits,bass_edits):
     cc=shutil.which('clang') or shutil.which('cc') or shutil.which('gcc')
     need(cc is not None,'host C compiler unavailable')
     code=('#include <stdint.h>\n#include <stdio.h>\n'
           'static uint8_t bb65_preset;\n'
-          +array+'\n'+fn+'\n'
-          'int main(void){uint8_t patch[155];unsigned i;'
+          '#define BB691_FIELDS 26u\n#define BB691_UNSET 255u\n'
+          'static uint8_t bb691_bass_edits[10u][BB691_FIELDS];\n'
+          +array+'\n'+edits+'\n'+bass_edits+'\n'+fn+'\n'
+          'int main(void){uint8_t patch[155];unsigned i,j;'
+          'for(i=0;i<10u;i++)for(j=0;j<BB691_FIELDS;j++)'
+          'bb691_bass_edits[i][j]=BB691_UNSET;'
           'for(i=0;i<10u;i++){bb65_preset=(uint8_t)i;bb65_patch(patch);'
           'if(fwrite(patch,1u,155u,stdout)!=155u)return 2;}'
           'return fflush(stdout)==0?0:3;}\n')
@@ -97,8 +117,8 @@ def build(root=ROOT):
           'BBOY_Beta_1_0_1_FM811_SOURCE_ONLY.c')
     need(base.is_file() and not base.is_symlink(),'FM811 source missing')
     source=base.read_text(encoding='utf-8')
-    array,fn,names=source_parts(source)
-    original=compile_voices(array,fn)
+    array,fn,names,edit_fn,bass_edit_fn=source_parts(source)
+    original=compile_voices(array,fn,edit_fn,bass_edit_fn)
     voices=[]
     for i in range(10):
         raw=bytearray(original[i*155:(i+1)*155])
