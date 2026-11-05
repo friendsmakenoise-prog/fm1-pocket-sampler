@@ -81,6 +81,48 @@ physical FM812 firmware installation, a NOR transfer, boot-time Bass
 playback or full factory-pack ZIP verification. The owner has not yet
 reported those events. Installed FM811 remains the known-good checkpoint.
 
+## Final native warning triage and FM811 rollback-file check — 5 November 2026
+
+The owner ran `python3 scripts/beta123_fm812_with_bass.py --package-review-only`
+with stderr captured and `beta123_bass_preflight.py`, then checked the
+FM811 rollback file using `ls -lh`. The real linker completed
+successfully at **338,992 app bytes, 8,000 bytes reclaimed, 3,824 bytes
+RAM free**. The independent preflight again returned PASS and verified
+the FM812 SHA-256
+`e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa`.
+
+The **eight FM812 compiler warnings** were inspected:
+
+- 2 × `-Wmissing-braces`: inherited from
+  `hardware/ac791n/project/stagebf_onecopy.c`, zero-value struct
+  initialisers; also present in the FM811 baseline build.
+- 1 × `-Wunused-const-variable`: legacy `BB46_FACTORY_NAMES`;
+  also in FM811.
+- 1 × `-Wunused-variable`: `bb65_undo`; also in FM811.
+- 4 × `-Wunused-variable`: locals `op`, `p`, `u` and pointer `b`
+  remaining from the removed DX7 packed-voice decoder in FM812.
+
+**Review verdict:** All eight are nonfatal unused-variable/initializer
+style diagnostics; none shows a type mismatch, invalid memory operation,
+broken bank parser or flash-layout error. The original source leftovers
+can be tidied in a future build; altering this verified image merely to
+remove compiler warnings would change the candidate hash and require
+another native build/preflight.
+
+The FM811 recovery firmware
+`hardware/ac791n/build/beta110_fm811_review/BBOY_Beta_1_1_0_FM-1_811_ABC_DX7_REVIEW_ONLY_DO_NOT_FLASH.fwsc`
+was confirmed present as a regular 684K local file. File *existence*
+is not byte-exact verification; separately check its original release
+SHA-256 before a rollback if required. The previously double-read
+four NOR banks remain archived, and the separate FM812 Companion has
+visually launched with the combined 8KiB DX7+Bass bank locally validated.
+
+**Release decision:** compiler and independent binary checks are
+sufficient for an owner-directed *controlled trial*, not a claim of
+physical FM812 success. Keep PR #3 draft, preserve the original FM811
+firmware and sound backups, and do not send a BBS1 bank until FM812
+actually boots and reports firmware identity FM-1_812.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
