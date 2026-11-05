@@ -67,7 +67,7 @@ def canonical_samples(source):
                     r"\[[^\]]+\]\s*=\s*\{([^}]*)\};",text)
         need(m is not None and len(re.findall(r"\bstatic const (?:uint8_t|uint32_t) "+re.escape(name)+r"\[",text))==1,
              "unique source array absent: "+name)
-        return tuple(int(x) for x in re.findall(r"\b\d+\b",m.group(1)))
+        return tuple(int(x) for x in re.findall(r"\b(\d+)u?\b",m.group(1)))
     need(numbers("BB53_DRUM_RATE")==RATES,"ROM drum playback rates changed")
     need(numbers("BB_SAMPLE_LENGTH")==ORIGINAL_LENGTHS,"ROM drum lengths changed")
     mapped=re.search(r"static const uint8_t \*const BB_SAMPLE_DATA\[[^\]]+\]\s*=\s*\{([^}]+)\};",text)
