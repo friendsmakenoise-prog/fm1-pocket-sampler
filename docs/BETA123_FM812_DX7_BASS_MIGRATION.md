@@ -5,6 +5,31 @@ hardware flash, bass upload or real linked Bass build has yet passed on
 the owner's Mac. FM811 remains the only proven and installed firmware.
 No standalone app, redesign, new NOR sectors or 0x04 USB protocol changes.
 
+## Owner Mac combined-build checkpoint (5 November 2026)
+
+Owner reports a real JieLi linked and independently checked initial
+DX7+Bass FM812 candidate: **346,992 → 339,216 application bytes
+(7,776 bytes saved)**, 3,824 bytes RAM remaining, bootloader/CFG/VM
+unchanged, initial candidate SHA-256
+`2c29456d7b2d868bd78fdd7e0497678911c8db48453b88fa8bbae349288c168d`.
+The native linker emitted eight warnings; their text has not yet been
+independently reviewed.
+
+**Important: this SHA is NOW SUPERSEDED.** The host Bass extraction
+initially failed because the original `bb65_patch()` function calls
+`bb691_apply_bass()`, but the offline compiler harness had omitted
+the original operator-edit helper. We fixed the harness to compile
+the exact helper with factory UNSET edits and added a native fixture
+test. We also preserved the `bb691_apply_bass()` override in the
+actual FM812 NOR-backed Bass note path (required for Bass editing and
+project SAVE/LOAD). **Rebuild the combined candidate and rerun
+independent preflight after fetching these fixes.**
+
+The Companion `--check` refused because the native-generated
+1,550-byte Bass seed was absent. This is an intended safety stop.
+Do not bypass the seed integrity gate or upload a combined BBS1 bank
+to FM811; run the fixed `beta123_extract_bass.py` first.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
