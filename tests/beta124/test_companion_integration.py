@@ -15,10 +15,11 @@ class FullCompanionPatch(unittest.TestCase):
     def test_patches_single_existing_bank_transfer_not_new_app(self):
         mock_source=(
             "def build(self, sections, dx, ttk, bass_ui):\n"
-            "    BBOY = 'FM-1_812'  # bboy_beta123_bass_ui\n"
-            "    sections.add(dx, text='  DX7 bank  ')\n"
-            "    self.sections = sections\n"
-            "    bass_ui.attach(self, dx)\n"
+            "    if True:\n"
+            "        BBOY = 'FM-1_812'  # bboy_beta123_bass_ui\n"
+            "        sections.add(dx, text='  DX7 bank  ')\n"
+            "        self.sections = sections\n"
+            "        bass_ui.attach(self, dx)\n"
         )
         patched=installer.changes_for_ui(mock_source)
         ast.parse(patched)
@@ -30,10 +31,11 @@ class FullCompanionPatch(unittest.TestCase):
     def test_rejects_wrong_firmware_or_double_hook(self):
         src=(
             "def build(self, sections, dx, ttk, bass_ui):\n"
-            "    BBOY = 'FM-1_812'  # bboy_beta123_bass_ui\n"
-            "    sections.add(dx, text='  DX7 bank  ')\n"
-            "    self.sections = sections\n"
-            "    bass_ui.attach(self, dx)\n"
+            "    if True:\n"
+            "        BBOY = 'FM-1_812'  # bboy_beta123_bass_ui\n"
+            "        sections.add(dx, text='  DX7 bank  ')\n"
+            "        self.sections = sections\n"
+            "        bass_ui.attach(self, dx)\n"
         )
         with self.assertRaises(RuntimeError):
             installer.changes_for_ui(src.replace("FM-1_812","FM-1_811"))
