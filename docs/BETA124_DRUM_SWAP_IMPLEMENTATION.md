@@ -164,9 +164,20 @@ overwrite FM812, and do not relabel these as physical device tests.**
 
 CI checkpoint: the initial workflow found a bug in parsing historical
 C unsigned integer literals (e.g. `24000u`). That parser was fixed in
-commit `331a853f`; subsequent complete offline CI run **PASSED**, including
-12 host tests, 16-ROM extraction, storage audit, BBD1 image construction
-and validation. The full Companion integration test was added afterward
-and requires the next CI run. No Mac-specific app clone has yet been
-installed or checked on the owner's machine. Beta124 remains SOURCE/
-HOST-only until the owner runs the Mac tests and Companion installer.
+commit `331a853f`. A subsequently added full Companion synthetic
+integration test exposed a mock indentation mismatch, which was
+corrected, along with the clone installer's expected `B-BOY` title
+marker. The final GitHub workflow **PASSED all 16 host unit tests**
+on commit `b9f36395` (run `42094339848`), including the native
+C/Python parser parity test, 16-key map preservation, source ROM
+extraction, replacement isolation, full Companion patch guard and
+exhaustive protected-flash collision checks. The same workflow
+**PASSED 16-drum .bbdk extraction/inspection and .bbd1 image creation/
+inspection**. Historical ROM source SHA-256 in this run:
+`e2e4bff942fd271dfd9726159c74a8420baa502d9b2d578c5a599a57b8ff34c6`.
+
+The generated FM812 source-to-ROM **byte-parity check has not yet
+run on the owner's Mac**; that locally generated firmware source is
+not tracked in Git. The full macOS Companion clone has also not yet
+been installed or checked on the owner's Mac. Beta124 remains
+source/host-only, with no hardware transfer or firmware image.
