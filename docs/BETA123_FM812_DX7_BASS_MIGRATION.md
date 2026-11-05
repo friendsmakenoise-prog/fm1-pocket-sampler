@@ -30,6 +30,38 @@ The Companion `--check` refused because the native-generated
 Do not bypass the seed integrity gate or upload a combined BBS1 bank
 to FM811; run the fixed `beta123_extract_bass.py` first.
 
+## Owner's revised Mac validation — 5 November 2026
+
+A second native JieLi build was executed after restoring the Bass
+operator-edit overlay and fixing the authentic ten-voice seed extraction.
+The owner reports **FM812 DX7+Bass JieLi link PASS, independent FWSC
+preflight PASS, and full Beta 1.2.2 Companion-to-FM812 compatibility
+check PASS**. Measured results:
+
+| Check | Owner's observed result |
+| --- | --- |
+| Linked FM811 application | 346,992 bytes |
+| Linked corrected FM812 application | **338,992 bytes** |
+| Linked application savings | **8,000 bytes** |
+| Remaining RAM | **3,824 bytes** |
+| Generated FM812 FWSC SHA-256 | `e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa` |
+| Independent preflight | PASS |
+| Vendor boot/CFG/VM and nonflash members | Unchanged |
+| Full Companion `--check` | PASS (read-only) |
+
+The earlier 339,216-byte FM812 image and its digest are **superseded**.
+The 8,000 bytes are linked *application space*, not additional writable
+NOR audio sectors. Native tool output is reported by the owner; the
+compiled binary has not yet been uploaded here for independent examination,
+and FM812 is not hardware-tested.
+
+**Next gates:** prepare the first combined BK11+BBS1 NOR bank *offline*
+from the stored FM811 DX7 backup plus the verified 1,550-byte factory
+Bass seed; optionally build/verify the nonflashable A/B/C+DX7+Bass sound
+pack; install a **separate** full FM812 Companion clone and verify it
+launches without affecting FM811. No device flash or NOR writes until
+those checks pass. Check the native linker warnings before the trial.
+
 ## Why Bass needs a slightly different migration
 
 The existing ten Bass presets are **procedural VCED generators**:
