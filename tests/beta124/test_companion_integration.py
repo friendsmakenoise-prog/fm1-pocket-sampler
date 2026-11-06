@@ -50,12 +50,12 @@ class FullCompanionPatch(unittest.TestCase):
 
     def test_check_existing_full_clone_is_read_only_but_install_refuses(self):
         mock=(
-            "def build(self, sections, dx, ttk, bass_ui):\\n"
-            "    if True:\\n"
-            "        B_BOY = 'FM-1_812'  # B-BOY bboy_beta123_bass_ui\\n"
-            "        sections.add(dx, text='  DX7 bank  ')\\n"
-            "        self.sections = sections\\n"
-            "        bass_ui.attach(self, dx)\\n"
+            "def build(self, sections, dx, ttk, bass_ui):\n"
+            "    if True:\n"
+            "        B_BOY = 'FM-1_812'  # B-BOY bboy_beta123_bass_ui\n"
+            "        sections.add(dx, text='  DX7 bank  ')\n"
+            "        self.sections = sections\n"
+            "        bass_ui.attach(self, dx)\n"
         )
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
