@@ -107,6 +107,33 @@ def boundaries():
          "FM813 app-tail geometry is not exact")
     return be,drums
 
+def layout_app_image(linked,bank):
+    """Build one exact-length JLFS app.bin payload, WITHOUT any FWSC access.
+
+    Unit-test this separately before the owner Mac invokes the JieLi linker.
+    """
+    _,drums=boundaries()
+    need(len(linked)%4==0 and linked[:4]==bytes.fromhex("04818000"),
+         "native entry/word alignment failed")
+    need(len(linked)<=MAX_LINKED,
+         "linker output overlaps protected 8 KiB gap or BBD1 image")
+    need(linked.count(b"FM-1_994")==2 and linked.count(BRIDGE_MARK)==1,
+         "native read-only bridge/identity anchors not unique")
+    need(len(bank)==drums.TOTAL_BYTES,"BBD1 bytes mismatch")
+    drums.inspect_image(bank)
+    modified=linked.replace(b"FM-1_994",NEW_ID.encode())
+    pre=BBD1_BASE-APP_START
+    tail=APP_END-BBD1_END
+    app=(modified+b"\xff"*(pre-len(modified))+
+         bank+b"\xff"*tail)
+    need(len(app)==APP_END-APP_START and
+         app[pre:pre+len(bank)]==bank,
+         "app.bin bank not at exact fixed and CRC-covered offset")
+    need(all(byte==255 for byte in app[len(modified):pre]) and
+         app[pre+len(bank):]==b"\xff"*tail,
+         "bank app slack/trailing padding not FF")
+    return app
+
 def package_parent(root,linked,bank):
     """Strict pure in-memory package rebuild; never operate on connected FM-1."""
     be,drums=boundaries()
@@ -137,13 +164,8 @@ def package_parent(root,linked,bank):
     inspected=drums.inspect_image(bank)
     need(inspected["format"]=="BBD1-HOST-ONLY",
          "invalid host drum bank")
-    modified_link=linked.replace(b"FM-1_994",NEW_ID.encode())
     pre=BBD1_BASE-APP_START
-    tail=APP_END-BBD1_END
-    app=(modified_link+b"\xff"*(pre-len(modified_link))
-         +bank+b"\xff"*tail)
-    need(len(app)==be.APP_LEN and app[pre:pre+len(bank)]==bank,
-         "app-tail bank placement mismatch")
+    app=layout_app_image(linked,bank)
     new=bytearray(old)
     new[be.APP:be.APP+be.APP_LEN]=app
     fw.set_jlfs_crc(new,0x4020,app)
