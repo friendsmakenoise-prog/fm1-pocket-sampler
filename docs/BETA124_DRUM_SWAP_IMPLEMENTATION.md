@@ -192,6 +192,60 @@ drums remain byte-identical. Existing originals are never overwritten.
 **No physical transfer button is provided. Do not flash BBD1, do not
 overwrite FM812, and do not relabel these as physical device tests.**
 
+## Owner Mac offline kit PASS; Companion destination guard fix — 6 November 2026
+
+The owner reported **`PASS: all 16 drum sounds validated offline`**
+from the real macOS kit validator. The next `--check` reported:
+
+```
+STOP BETA124 Companion: STOP FM812 BETA124 Companion:
+destination must be a NEW separate .app under existing directory
+```
+
+The original installer demanded that the destination not exist
+even for its *read-only* `--check` command. This is a **host installer
+destination condition**, not a sample-kit, ROM, NOR or firmware failure.
+This status alone does not distinguish an already-existing destination
+from a missing/symlinked `~/Applications` directory.
+
+Fix committed on Beta124 branch:
+- `--check` with an *unused* destination now verifies that the parent
+  exists and is not a symlink, source is the complete FM812 Companion,
+  drum modules parse, and the full Bank Transfer patch preserves the
+  DX7/Bass interface.
+- `--check` with an *existing* destination verifies the app's correct
+  Beta124 bundle identifier, native launcher, original complete
+  Companion runtime, exact patched Bank Transfer module and exact
+  repository drum extension modules. It is read-only and neither
+  launches the app nor modifies it.
+- `--install` still **refuses any existing destination**; never
+  overwrites or deletes a working app. Users can reopen an existing
+  verified clone or supply a separate unique destination.
+- Clearer errors distinguish non-`.app` targets, missing parent,
+  symlink destination and existing mismatched/stale clone.
+- Regression tests ensure existing-clone `--check` can succeed while
+  destructive `--install` remains blocked.
+
+Next on the Mac:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+python3 scripts/install_beta124_drum_companion.py --check
+```
+
+If `--check` says the normal destination is **available**, run
+`python3 scripts/install_beta124_drum_companion.py --install`.
+If it reports an **existing verified clone**, open that existing
+`.app` directly; do **not** rerun `--install`.
+If the destination contains a foreign or stale app, keep it intact and
+pass a new unique `--destination-app` under `~/Applications`
+for both `--check` and `--install`.
+
+No device writes, firmware flashing or drum NOR allocation are enabled
+by the fix.
+
 ## Hardware acceptance (future, pending allocation and owner consent)
 
 1. Preserve current complete FM812 NOR archive, firmware rollback,
