@@ -1,0 +1,170 @@
+# Beta 1.2.4 / FM813 — CRC-aware app-tail DRUM bridge, review-only
+
+**6 November 2026 — host implementation complete, owner Mac native JieLi
+link NOT YET RUN, no physical test, no USB/NOR writes or approved image.**
+
+The owner has successfully edited an individual kick via the new drum
+panel in the **complete** Beta124 FM812 Companion. The working FM812 and
+its fully verified current A/B/C and DX7+Bass archive remain untouched.
+
+## The important new engineering finding
+
+Current FM812 retains all 16 ROM drums (188,498 bytes). Its true
+JieLi-linked application is **338,992 bytes** inside the *existing*
+fixed-size JLFS \`app.bin\` file:
+
+| Component | Absolute physical 1 MiB NOR offsets | Bytes |
+| --- | --- | ---: |
+| Boot and JLFS headers | 0x00000..0x0411F | original, untouched |
+| JLFS \`app.bin\` | **0x04120..0x920DB** | **581,564** |
+| Existing FM812 linked program | 0x04120..approx 0x56D2F | 338,992 |
+| Potential app program growth gap | after compiled program to 0x59FFF | 12,976 before new code |
+| **Proposed BBD1 static asset** | **0x5A000..0x91FFF** | **229,376 (56 × 4K)** |
+| Alignment tail | 0x92000..0x920DB | 220 |
+| Manufacturer \`cfg_tool.bin\` | starts 0x920DC | protected |
+| Manufacturer VM, projects and user NOR | 0x93000 and higher | preserve |
+
+**The 224 KiB BBD1 asset mathematically fits** inside the *current*
+fixed-geometry app file with no NOR partition move or changes to A/B/C,
+DX7+Bass, OEM VM, projects, bootloader or CFG. Keeping **8,192 bytes**
+between the native program and BBD1 restricts the new linked app to
+**343,776 bytes**. This permits only **4,784 additional linked bytes**
+over FM812, so a real JieLi link is essential before any claim of fit.
+Native RAM must remain at least **3,072 bytes** available.
+
+### Critical boot/checksum limitation
+
+The JLFS file's **CRC16 protects all 581,564 bytes of app.bin**,
+including our appended BBD1 bank, and the containing \`app_area\`
+has its own CRC16. Changing even one drum slot in place changes both
+checksums. Writing or erasing those 4K app/boot header sectors on a
+running XIP firmware is **NOT APPROVED**; it could brick the unit.
+The earlier FM795 boot regression following app/VM partition changes
+makes an unvalidated repack/partition change especially undesirable.
+
+**Therefore this is NOT a live drum-swap solution.** It is a *static
+build-time asset bank* within a review-only firmware package. After
+a reviewed, separately approved firmware flash, its boot-time player
+could prove that the user-prepared custom kick plays on hardware,
+while retaining all original ROM drums as fallback. Each subsequent
+asset change under this architecture would need another full firmware
+package and flash and may erase user NOR banks, so this is a bridge
+to hardware validation, **not the finished replacement workflow**.
+
+The actual live-swap design still requires an independently writable
+region outside the boot-validated JLFS app, hardware-verified
+repartition with rollback, external storage, or a carefully reviewed
+much-smaller dedicated override pool. No such allocation is approved
+by this milestone.
+
+## What was implemented, not just designed
+
+- \`hardware/ac791n/project/beta124_app_drum_bridge.c\`:
+  integrated source-only C module. At boot (after the working BK9
+  sample validation, before audio DMA) checks the exact
+  0x5A000–0x92000 XIP mapping against physical NOR reads, validates
+  the full BBD1 header/audio CRCs, and atomically changes the
+  *in-RAM* 16 pointer/length table to validated BBD1 data. There
+  are **no NOR erase/program functions**. If missing, corrupted,
+  erased, mismatched or flash unavailable, all 16 original ROM
+  pointers and lengths remain selected.
+- \`hardware/ac791n/project/beta124_drum_image.[ch]\`:
+  existing strict C BBD1 geometry/CRC/voice/rate validator.
+- \`scripts/beta124_fm813_readonly_drum_bridge.py\`:
+  SHA-pins the actual owner-generated FM812 C source
+  (\`56f62bacac9f8caf948a82f01250e4983c79d17d887fcef5940533748c85d18f\`).
+  Rewrites only the original drum pointers/lengths to be mountable
+  at boot, preserves the original voice arrays and source
+  sequencing/project/DX7/Bass paths, and includes the read-only
+  C mount. In \`--link-review\`, invokes the existing actual JieLi
+  native linker, checks linked app/ROM fallback marker and RAM
+  margin. In \`--package-review-only\`, constructs a NEW
+  **FM-1_813 review-only .fwsc** using authenticated FM812 FWSC
+  SHA \`e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa\`,
+  copies the exact prepared BBD1 56-sector asset into app.bin
+  at the fixed offset, recalculates the **two JLFS CRC16** and
+  outer UFW CRCs, and preserves all other UFW members and
+  boot/CFG/VM bytes exactly.
+- \`scripts/beta124_fm813_independent_preflight.py\`:
+  independently opens and decrypts the reviewed FM813 FWSC
+  and verifies bank placement, padded layout, exact BBD1 hash,
+  all 16 original *linked* ROM fallback arrays, source/linked
+  identity, original JLFS geometry/CRC and byte preservation
+  outside app.bin + two header CRCs.
+- \`tests/beta124/test_fm813_app_tail.py\`:
+  tests the exact 0x5A000–0x92000 aligned bank, file length,
+  new linked margin, CRC mutation, static source edits and
+  rejection of any bank/source/marker mismatch.
+- \`tests/beta124/fm813_app_bridge_host.c\` and
+  \`tests/beta124/test_fm813_boot_mount_native.py\`:
+  **real FM813 C bridge compiled on host** with a simulated
+  NOR/XIP/HAL. Tests changed kick playback pointer/length plus
+  fallback on invalid audio CRC, erased bank, flash unavailable
+  and raw-vs-XIP mismatch.
+
+**Observed CI (6 November 2026):** 26/26 offline host unit tests PASS
+on GitHub Actions run \`42315304942\`. This includes an actual native C
+compile of the new boot-mount module, but it is a **host compile**, NOT
+a native JieLi link or physical FM-1 playback.
+
+## Exactly what to try next on the owner Mac
+
+These commands are entirely **off-device**; they neither use M-UPGRADE
+nor send any NOR commands:
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+
+python3 -m unittest discover -s tests/beta124 -v
+
+# Source-only proof against the exact local FM812 C that was already
+# successfully linked and installed.
+python3 scripts/beta124_fm813_readonly_drum_bridge.py --source-only
+
+# ACTUAL Mac JieLi linker proof. STOP if missing 8KiB margin,
+# if BBD1 hook is not linked, or if free RAM falls below 3KiB.
+python3 scripts/beta124_fm813_readonly_drum_bridge.py --link-review
+\`\`\`
+
+**Only if the native link passes**, build a strictly review-only
+static-asset package using the existing edited kick kit:
+
+\`\`\`bash
+python3 scripts/beta124_fm813_readonly_drum_bridge.py \
+  --package-review-only \
+  --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad01_Edited.bbdk"
+
+python3 scripts/beta124_fm813_independent_preflight.py
+\`\`\`
+
+The candidate will be under
+\`hardware/ac791n/build/beta124_fm813_readonly_drum_bridge/\`
+with \`REVIEW_ONLY_DO_NOT_FLASH.fwsc\` in its name.
+
+**DO NOT flash it automatically**. Link and integrity success does
+not prove physical boot/playback. First agree an exact recovery plan
+including verified FM812 rollback, current complete 4-bank
+NOR backup, the likely M-UPGRADE NOR wipe and required A/B/C +
+DX7+Bass re-provisioning. A physical FM813 install requires
+specific, fresh owner approval after independent review.
+
+### What to test on hardware ONLY after separate approval
+
+1. Before flashing: reverify saved working FM812 FWSC and all 4
+   on-Mac NOR bank hashes, preserve the original BBD1 kit.
+2. Controlled FM813 installation through owner-operated M-UPGRADE,
+   with verified FM812 recovery ready.
+3. After initial boot, check the custom **pad 01 KICK** audible
+   and unchanged other 15 drums, plus timing/tempo/FX/seq.
+4. Confirm sampler A/B/C and 50 DX7 + 10 Bass bank behaviour;
+   if user NOR was wiped as during FM812, restore separately
+   through the authorised Companion, one guarded bank at a time,
+   with readback and power-cycle verification.
+5. Only then consider the separate live-swap storage protocol;
+   never add an app-tail in-place writer to this firmware.
+
+**Bottom line:** FM813 app-tail mounting is a concrete,
+natively-compilable-in-principle **read-only playback bridge**, not
+a live drum editing write service. Safety and independent audit
+remain the release gates.
