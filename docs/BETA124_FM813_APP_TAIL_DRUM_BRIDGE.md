@@ -1004,6 +1004,79 @@ and the original four files off-device.
 **The new FM814 candidate is NOT YET independently reviewed
 ON THE OWNER MAC. Do not flash until its Mac audit passes.**
 
+## OWNER MAC FM814 identity / independent firmware preflight PASS — 7 November 2026
+
+The owner's actual USB MIDI identity-only request returned:
+
+```
+PASS: PHYSICAL FM-1 FIRMWARE IDENTITY (READ ONLY): FM-1_813
+PASS: reviewed FM-1_814 uses a DISTINCT UFW/device identity.
+```
+
+**Important change to the hardware assumptions:** the unit currently
+reports **FM-1_813**. This does not identify *which* FM813 image is
+installed, whether it has the custom drum bank, or which user sounds
+survived the installation. Do **not** assume physical FM812 remains
+installed just because its four banks matched a previous Nov 7 backup.
+
+On the same owner Mac, `beta124_fm814_distinct_identity.py
+--package-review-only` and
+`beta124_fm814_independent_preflight.py` **both passed**:
+
+```
+PASS: FM814 VERSION-COLLISION REVIEW PACKAGE — NO FLASH
+PASS INDEPENDENT FM814 DISTINCT-IDENTITY REVIEW PREFLIGHT
+FM813 approved FWSC SHA256: 061d6afb64590ef31a2f05eccaed27f9e2cab9c56476da9e37377e52afc0c162
+FM814 verified FWSC SHA256: 33df635e4c71dd8a661a7522165d9541a8081edd08abe0fe042abbfc55c3fad7
+BBD1 SHA256: 93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db
+Two edited compiled app identity byte offsets: 0x4D3B3 and 0x4DE36
+Original 16 ROM fallback samples: byte-exact
+JLFS app geometry, OEM boot/CFG/VM/UFW members: preserved
+NO RECOMPILATION / NO FLASH APPROVED / NO DEVICE ACCESSED
+```
+
+The new manual staging script now requires **exact FM814 SHA-256
+`33df635e4c71dd8a661a7522165d9541a8081edd08abe0fe042abbfc55c3fad7`**
+from the owner's independent Mac check before creating
+`hardware/ac791n/build/beta124_fm814_manual_trial/`. This
+re-checks the package, the original one-Kick source archive, current
+four-bank backed-up hashes, and installed complete FM814 Companion,
+with no hardware flash or sound-bank writes.
+
+**Final CI** after pinning: GitHub Actions run `42369360965`
+**61/61 tests PASS**. The tests still cannot establish that physical
+FM814 audio works or that M-UPGRADE will accept any downgrade.
+
+### Next checks (Mac files only; no updater yet)
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 scripts/install_beta124_fm814_companion.py --check
+# ONLY if the previous check says the new destination is AVAILABLE:
+python3 scripts/install_beta124_fm814_companion.py --install
+python3 scripts/install_beta124_fm814_companion.py --check
+python3 scripts/beta124_fm814_prepare_manual_trial.py --prepare
+python3 scripts/beta124_fm814_prepare_manual_trial.py --verify
+```
+
+Both trial and rollback packages and the saved four-bank backup will
+then reside under the **Git-ignored build directory** while untouched
+source backups remain outside the checkout. Save projects/settings
+separately where possible. From the owner's previous experience,
+expect to restore **all four** sample/synth sound banks after a
+successful firmware update.
+
+**Rollback limitation:** M-UPGRADE's rejection of a same-version
+image demonstrates an identity restriction, but does NOT prove that
+the updater permits downgrading from FM814 to FM812. The exact
+FM812 FWSC and four-bank backups are available; a bootloader
+recovery/downgrade route is **not yet verified from FM814**. Do not
+regard those files alone as a guaranteed boot recovery path.
+
+**The FM814 candidate has been independently verified OFF-DEVICE;
+no user action in these steps installs firmware.**
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
