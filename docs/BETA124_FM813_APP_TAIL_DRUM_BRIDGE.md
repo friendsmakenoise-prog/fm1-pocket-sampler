@@ -121,6 +121,47 @@ on GitHub Actions run \`42315304942\`. This includes an actual native C
 compile of the new boot-mount module, but it is a **host compile**, NOT
 a native JieLi link or physical FM-1 playback.
 
+## Restore-capable full Companion for a possible FM813 field trial
+
+M-UPGRADE invalidated the user's complete A/B/C and DX7/Bass NOR banks
+when FM812 was first installed; the owner manually restored them.
+**FM812 Companion's identity gates will refuse FM813, by design.**
+Never attempt an FM813 physical firmware test without a complete,
+tested-compatible transfer UI ready to re-provision the four banks.
+
+`scripts/install_beta124_fm813_companion.py` performs a **separate
+complete Companion app clone** from
+`~/Applications/B-Boy Companion Beta 1.2.4 FM812 Drum Lab.app`
+into
+`~/Applications/B-Boy Companion Beta 1.2.4 FM813 Drum Bridge.app`.
+
+It changes only the **four already-proven FM812 USB identity gate
+modules** to FM-1_813 (A/B/C swap, sample recovery, DX7/Bass bank swap,
+and integrated Bank Transfer UI). The entire original 16 Drum Kit
+offline editor, main Companion, project tools, library, synth patch
+editing, BBS1 seed and existing firmware app remain intact.
+`--check` is read-only and can verify an existing correct clone;
+`--install` absolutely refuses an existing destination, and the Mac
+app is re-signed after cloning. Neither command touches the device.
+
+Before any *separately owner-approved* physical FM813 test:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+python3 scripts/install_beta124_fm813_companion.py --check
+# Run ONLY if --check says the new FM813 destination is available:
+python3 scripts/install_beta124_fm813_companion.py --install
+```
+
+The initial host CI test of this full-app clone exercises exact
+identity changes, no-overwrite, original app preservation and
+DX7/Bass/drum runtime retention. macOS installer/codesign and actual
+device transport tests are not yet complete until owner validation.
+
+**Do not treat an FM813 Companion clone as authorization to write to
+physical NOR.** Any restoration requires the same deliberate per-bank
+backup, physical HOME+SELECT and readback procedure as FM812.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
