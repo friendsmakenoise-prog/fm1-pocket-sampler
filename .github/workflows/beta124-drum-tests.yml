@@ -7,6 +7,7 @@ on:
     paths:
       - 'companion/bboy_beta124_drum_*.py'
       - 'scripts/beta124_*.py'
+      - 'scripts/beta125_*.py'
       - 'hardware/ac791n/project/beta124_drum_image.*'
       - 'tests/beta124/**'
       - '.github/workflows/beta124-drum-tests.yml'
