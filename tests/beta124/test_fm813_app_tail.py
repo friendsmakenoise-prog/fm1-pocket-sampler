@@ -142,7 +142,7 @@ class FM813AppBridge(unittest.TestCase):
             bridge.transform(ref.replace(guard,"    bk9_check_slots_before_audio();"))
         with self.assertRaisesRegex(bridge.Stop,"guarded pre-audio"):
             bridge.transform(ref.replace(guard,guard+"\n"+guard,1))
-        with self.assertRaisesRegex(bridge.Stop,"startup"):
+        with self.assertRaisesRegex(bridge.Stop,"mount not guarded"):
             bridge.transform(ref.replace(recovery+"\n\n"+guard,
                                          guard+"\n\n"+recovery,1))
 
