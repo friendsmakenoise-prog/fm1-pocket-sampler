@@ -98,22 +98,22 @@ def check(root=ROOT):
     # ROM drums, without trusting the package builder's "preserved" flag.
     reference=drums.canonical_samples(
         root/"hardware/ac791n/reference/FM793_verified_source.c")
-    embedded=drums.kit_from_image(newbank)
-    changed=[i for i in range(16) if embedded.samples[i]!=reference.samples[i]]
+    drums_meta=drums.inspect_image(newbank)
+    changed=[i for i,pad in enumerate(drums_meta["pads"])
+             if pad["sha256"]!=sha(reference.samples[i])]
     need(changed==[7],
          "candidate edited voices are not exactly physical Key 01 Kick")
     for i in range(16):
-        need(newflash.count(reference.samples[i])==1,
+        # Count only inside compiled native app. BBD1 itself ALSO
+        # contains the original sounds on the other 15 pads.
+        need(current.count(reference.samples[i])==1,
              "original fallback drum ROM audio missing/duplicated voice "+str(i))
     header_allowed={0x4000,0x4001,0x4002,0x4003,
                     0x4020,0x4021,0x4022,0x4023}
     text_allow={version.APP_START+i for i,(a,b) in
                 enumerate(zip(prior,current)) if a!=b}
-    need(len(text_allow)==2 and
-         all(b==a+1 for a,b in zip(
-             sorted(text_allow),
-             sorted(text_allow)[1:]) if False), # no assumption positions adjacent
-         "impossible consecutive identity locations")
+    need(len(text_allow)==2,
+         "FM814 app changed an unexpected number of identity bytes")
     observed={i for i,(a,b) in enumerate(zip(oldflash,newflash)) if a!=b}
     need(observed<=header_allowed|text_allow and
          text_allow<=observed,
