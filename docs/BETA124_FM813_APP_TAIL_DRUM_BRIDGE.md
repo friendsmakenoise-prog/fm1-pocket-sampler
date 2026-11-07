@@ -1280,6 +1280,120 @@ Backed-up sound files must never be overwritten.
 **Await exact user physical A/B/C and DX7+Bass readback receipts.
 PR #4 stays draft until hardware restoration is confirmed.**
 
+## FM814 FOUR BANKS RESTORED + one-folder ABC batch feature — owner-confirmed
+
+### Hardware milestone (7 November 2026)
+
+The owner reported: **“All samples and the bank have restored correctly.
+Might be nice to be able to select and restore ABC altogether in one
+transfer, like the DX7 banks for example but everything else seems
+to be working nicely, including the drums.. :)”**.
+
+This **owner-confirms** all A/B/C samples, the full 50 DX7 +
+10 Bass shared bank, and the custom Kick01/other drums are
+working on physical FM814 after M-UPGRADE and the guarded
+four-bank restoration in the complete Companion.
+The owner did **not** paste individual physical NOR SHA receipts
+or a fresh after-restore double-read archive in that turn:
+do not claim independently attested physical SHA parity.
+
+### Beta 1.2.5: one-folder A+B+C restore, INSIDE THE FULL COMPANION
+
+The user wants to avoid four separate UI preparations after each
+future firmware update. The existing FM-1 protocol is **one
+physical sound slot per transaction**; a safe UX can offer
+**one verified archive selection + one Restore A+B+C action**
+while retaining **THREE separate protected BEGIN/HOME+SELECT
+confirmations and complete per-slot physical NOR readbacks**.
+This is **not** a single atomic erase or a new firmware
+protocol and does not touch the DX7+Bass bank or the custom Kick.
+
+New implementation:
+
+- `companion/bboy_beta124_abc_batch_restore.py` validates a
+  complete **physical double-read four-bank snapshot folder**
+  in the existing `BBOY-FM812-POSTRESTORE-NOR-BACKUP-V1` schema,
+  bounded manifest, actual A/B/C 76,800-byte content and
+  DX7+Bass 8,192-byte content, all four recorded SHA-256
+  hashes, 50 DX7 + 10 Bass manifest claims and clean
+  read-only physical provenance **before any write**.
+  It reruns each file hash immediately before its slot.
+  The only live work is delegation to the existing
+  `beta100_sample_swap.send` protective client, using
+  `backup-replace` for each A/B/C in sequence. That code
+  retains read-before-write, physical HOME+SELECT, VERIFY,
+  COMMIT and byte-exact NOR readback. The batch requires one
+  explicit typed `RESTORE A B C` consent followed by
+  **three individually labelled physical confirmations**.
+  If a transfer fails, the next slot is NOT touched and
+  the error explicitly records which earlier banks passed.
+- `scripts/beta124_fm814_abc_ui_patch.py` inserts the
+  **Choose verified A/B/C backup folder…** and
+  **Restore A + B + C (3 guarded transfers)** controls in the
+  **existing full Companion → Bank Transfer → Sample A/B/C**
+  panel. Original single-slot A/B/C, DX7+Bass, 16 Drum Kit,
+  sampler editor and other Companion features remain present.
+- `scripts/install_beta124_fm814_abc_batch_companion.py`
+  creates a brand-new **FULL** Beta 1.2.5 FM814 Companion
+  from the owner-installed working Beta 1.2.4 FM814
+  Companion. It validates the existing full app and all four
+  FM814 identity gates, copies the entire native Mac .app,
+  applies only the guarded Bank Transfer tab integration
+  and adds its one verified helper module, gives the
+  new complete app a distinct bundle identity descended
+  from the **actual FM814** app and ad-hoc signs it on macOS.
+  The previous full FM812, FM813 and working FM814 apps
+  are **not overwritten**. No MIDI, NOR, firmware or user
+  sample files are touched by `--check` or `--install`.
+
+**Latest offline CI:** GitHub Actions `42419017981`,
+**79/79 tests PASS**, including tests of authentic
+double-read snapshot metadata, tampering before B,
+exactly three consent callbacks, physical readback
+receipt requirements, fail-stop B before C, Mac full
+Companion inheritance from FM812→FM813→FM814→1.2.5,
+and original app no-overwrite. CI is not a physical
+batch transfer test.
+
+The original backup to SELECT as a folder in the new
+complete Companion:
+
+```
+~/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/
+  FM812_NOR_20261107T101510247758Z
+```
+
+### Owner Mac install / verification (OPTIONAL; no device action)
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+
+# Read-only compatibility check against actual installed full FM814 app:
+python3 scripts/install_beta124_fm814_abc_batch_companion.py --check
+
+# If and ONLY if first check says destination AVAILABLE:
+python3 scripts/install_beta124_fm814_abc_batch_companion.py --install
+python3 scripts/install_beta124_fm814_abc_batch_companion.py --check
+```
+
+Installed complete app, without overwriting the existing full FM814:
+
+```
+~/Applications/B-Boy Companion Beta 1.2.5 FM814 ABC Batch Restore.app
+```
+
+**There is NO need to repeat physical A/B/C transfers right now**:
+owner confirms the four banks and drum playback are already restored
+and working. The new GUI can be opened and the original four-bank
+folder selected for **offline validation only**. Leave its destructive
+Restore A+B+C button alone until a subsequent firmware update
+actually leaves the sample slots missing. If/when used, require
+`FM-1_814` identity, three independent HOME+SELECT prompts
+and three byte-exact SHA receipts, with stop-at-first-failure.
+Never apply the Beta 1.2.5 FM814 client to a future new firmware
+identity without reviewing the protocol and updating identity gates.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
