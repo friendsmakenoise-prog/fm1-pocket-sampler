@@ -33,6 +33,7 @@ class FM813BootMountTests(unittest.TestCase):
             native.b124_host_reset.argtypes=[ctypes.c_void_p,ctypes.c_size_t]
             native.b124_host_reset.restype=None
             for fn in ("b124_host_set_flash_ok","b124_host_set_bad_raw",
+                       "b124_host_set_encoded_raw",
                        "b124_host_length","b124_host_first_byte","b124_host_is_rom"):
                 getattr(native,fn).argtypes=[ctypes.c_uint]
                 getattr(native,fn).restype=ctypes.c_uint if fn.startswith("b124_host_") else None
@@ -54,6 +55,19 @@ class FM813BootMountTests(unittest.TestCase):
                 self.assertEqual(native.b124_host_first_byte(i),edited.samples[i][0])
             self.assertEqual(native.b124_host_length(7),125)
             self.assertEqual(native.b124_host_first_byte(7),0x99)
+            # Actual app.bin raw SPI below 0x93000 is encrypted, while
+            # CPU-mapped XIP is decrypted. The original BBD1 still mounts.
+            reset()
+            native.b124_host_set_encoded_raw(1)
+            self.assertEqual(native.b124_host_mount(),1)
+            self.assertEqual(native.b124_host_length(7),125)
+            self.assertEqual(native.b124_host_first_byte(7),0x99)
+            # Corrupt encrypted physical SPI bytes must be refused.
+            reset()
+            native.b124_host_set_encoded_raw(1)
+            native.b124_host_set_bad_raw(1)
+            self.assertEqual(native.b124_host_mount(),0)
+            self.assertTrue(all(native.b124_host_is_rom(i)==1 for i in range(16)))
             # Bad header/bank checksum -> ALL original pointers/lengths stay.
             bad=bytearray(raw);bad[8192]^=1
             reset(bytes(bad))
