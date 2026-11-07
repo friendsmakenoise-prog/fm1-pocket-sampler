@@ -33,10 +33,13 @@ class FM814RestoreCompatibility(unittest.TestCase):
         synthetic=b"BBS1"+b"\x01"*(8192-4)
         (backup/"dx7_bass_bank.bin").write_bytes(synthetic)
         h=hashlib.sha256(synthetic).hexdigest()
+        inspection_stmt=(
+            "    pass\n" if compatible else
+            "    raise ValueError('padding must be erased FF')\n")
         runtime.joinpath("bboy_dx7_wire.py").write_text(
             "import hashlib\nfrom pathlib import Path\n"
             "def inspect_bank(blob):\n"
-            f"    {'raise ValueError(\"padding must be erased FF\")' if not compatible else 'pass'}\n"
+            +inspection_stmt+
             "    return dict(image_sha256=hashlib.sha256(blob).hexdigest(),"
             " voice_slots=50,bass_voices=10)\n"
             "def read_bank(path):\n"
