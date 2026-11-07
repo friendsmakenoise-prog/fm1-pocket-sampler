@@ -289,6 +289,62 @@ Neither operation writes to FM-1 or runs M-UPGRADE. Do not flash any
 FM813 candidate. The actual native link, linked-code size and RAM
 remain the next required checkpoint.
 
+## Owner Mac native JieLi link PASS — 7 November 2026
+
+The owner ran `git pull --ff-only origin feature/beta124-drum-swap`
+and both `--source-only` and `--link-review` on the actual Mac
+checkout, after authenticating and staging the FM812 BBS1 validator.
+**Both PASSED.** The actual JieLi compiler and linker completed:
+
+```
+PASS: SOURCE ONLY — NO PHYSICAL DRUM WRITES
+PASS: NATIVE JIELI LINKED SOURCE REVIEW ONLY
+App-tail BBD1: 0x5A000..0x91FFF | 229,376 B
+Linked app: 340128 | RAM remaining: 3696 | bridge-to-bank gap: 11840
+NO MIDI / NO APP-RUNTIME NOR WRITES / NO M-UPGRADE
+```
+
+| Gate | Actual | Threshold | Verdict |
+| --- | ---: | ---: | --- |
+| Native linked code | **340,128 B** | ≤ 343,776 B | PASS |
+| ROM/app-tail gap | **11,840 B** | ≥ 8,192 B | PASS |
+| Free RAM | **3,696 B** | ≥ 3,072 B | PASS |
+| Program growth vs FM812 (338,992 B) | **1,136 B** | ≤ 4,784 B | PASS |
+| Dedicated static BBD1 app-tail | **229,376 B** | exactly 56 × 4,096 B | PASS geometry |
+
+The compiler emitted **eight non-fatal warnings**: four unused
+variables in the previous DX7 section, one unused factory-name table,
+one unused Bass undo variable and two missing-brace initializer
+warnings in the existing `stagebf_onecopy.c` project subsystem.
+They did not block compilation or linking. These warnings have not
+yet been independently compared byte-for-byte with the parent FM812
+compiler log; do not assert that no warnings changed.
+
+**This is native MAC LINK success, not UFW packaging success and
+not physical FM-1 playback.** The actual signed FWSC file and
+independent reviewer report have not yet been generated or passed.
+Current working physical FM812 and all four restored NOR sound banks
+remain untouched.
+
+Next **off-device** review-only steps, using the new custom Kick
+`FM812_Drums_Pad01_Edited.bbdk`:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+python3 scripts/beta124_fm813_readonly_drum_bridge.py \
+  --package-review-only \
+  --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad01_Edited.bbdk"
+
+python3 scripts/beta124_fm813_independent_preflight.py
+python3 scripts/install_beta124_fm813_companion.py --check
+```
+
+The app-tail drum image is deliberately static and JLFS
+checksum-protected; **this is still not live per-pad replacement**.
+Even if all three checks succeed, **DO NOT FLASH** without fresh
+hardware trial approval, validated FM812 rollback, verified current
+four-bank NOR backup and a functioning full FM813 recovery Companion.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
