@@ -1077,6 +1077,44 @@ regard those files alone as a guaranteed boot recovery path.
 **The FM814 candidate has been independently verified OFF-DEVICE;
 no user action in these steps installs firmware.**
 
+## 7 Nov 2026 FM814 read-only restore-preflight local Python import fix
+
+The owner ran `scripts/beta124_fm814_restore_transport_preflight.py`
+after successful FM814 custom Kick01 playback and received:
+`STOP FM814 restore preflight: No module named 'bboy_dx7_wire_legacy'`.
+
+This is an **OFF-DEVICE checker import-path error**. The installed
+full Companion contains `bboy_dx7_wire_legacy.py` adjacent to
+`bboy_dx7_wire.py`, but `runpy.run_path` does not add that
+runtime directory to Python's import search path automatically.
+The missing module error **does not establish whether the
+installed DX7/Bass codec accepts the BBS1 bank**.
+
+A narrow source fix to
+`scripts/beta124_fm814_restore_transport_preflight.py`
+requires the installed helper file, temporarily includes the
+installed CompanionRuntime folder **only while loading and running
+its read-only bank validator**, restores the original import path,
+and clears a newly imported legacy helper. No installed app,
+backup, NOR, MIDI or firmware data are modified.
+
+**GitHub Actions 42384497209 PASS 66/66**, including synthetic
+tests exercising a real sibling-module import, BBS1 pass,
+legacy-only BBS1 rejection, missing helper and mismatched A/B/C
+identity.
+
+Owner Mac next step (read-only, no device connection needed):
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 scripts/beta124_fm814_restore_transport_preflight.py
+```
+
+If a NEW STOP appears, report the complete output before any
+DX7/Bass physical transfer. Do **not** replace the combined
+50 DX7+10 Bass bank with the legacy DX7-only image.
+
 ## FIRST PHYSICAL CUSTOM KICK CONFIRMED — FM-1_814
 
 **7 November 2026: owner reports definitive custom Kick01 playback on
