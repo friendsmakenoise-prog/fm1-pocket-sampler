@@ -702,6 +702,133 @@ flash the exact reviewed FM813 candidate. No GitHub code or
 ChatGPT action in this checkpoint flashes, erases, sends USB/MIDI
 writes or changes the installed FM812. PR #4 remains draft.
 
+## OWNER APPROVED first controlled FM813 physical trial — 7 Nov 2026
+
+After the 7 Nov 10:15 physical FM812 double-read A/B/C+DX7/Bass
+backup returned four SHA-256 matches against the 5 Nov snapshot,
+the owner explicitly said **"Happy to move on :)"** in response to
+the request for permission to start the controlled FM813
+hardware-flash stage.
+
+This is authorisation to **prepare and attempt the exact already
+reviewed static FM813 firmware** via the owner's previously
+successful manufacturer's M-UPGRADE workflow. It is NOT a request
+to change other NOR partitions, create a new firmware build, erase
+settings as a separate operation or enable an automatic MIDI
+drum-bank writer. No device-side operation is performed by the
+repository or ChatGPT.
+
+### Pinned contents — ONLY these are authorised
+
+- \`FM-1_813\` static Kick manual-trial FWSC:
+  SHA-256 \`061d6afb64590ef31a2f05eccaed27f9e2cab9c56476da9e37377e52afc0c162\`;
+  app linked 340,128 B, 3,696 B RAM free; full firmware
+  native link and independent JLFS/UFW/16-ROM/BBD1 audit PASS.
+- Known-good \`FM-1_812\` rollback FWSC:
+  SHA-256 \`e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa\`.
+- Fresh 7 Nov 10:15 physical FM812 double-read restore set:
+  \`FM812_NOR_20261107T101510247758Z\`, exactly A/B/C
+  (76,800 B each) and combined DX7+Bass 8,192 B
+  (50 DX7 + 10 Bass), with exact individually pinned SHA-256
+  values earlier in this report.
+- Original edited \`FM812_Drums_Pad01_Edited.bbdk\`:
+  **one custom physical key 01 Kick only**, 15 unchanged
+  original ROM drums, embedded BBD1 SHA-256
+  \`93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db\`.
+
+### NEW exact-copy staging utility — no hardware changes
+
+\`scripts/beta124_fm813_prepare_manual_trial.py\` does **NOT**
+run M-UPGRADE. The utility revalidates the original FM812
+rollback, FM813 candidate and its BBD1 content through the
+independent review; the original custom kick and all four freshly
+verified physical sound backup hashes; and the installed complete
+FM813 recovery Companion. Then it creates a **new, no-overwrite
+Mac-only directory** with exact byte-identical, SHA-checked
+trial and rollback \`.fwsc\` copies, edited \`.bbdk\`, the entire
+4-bank restore set and \`TRIAL_FILES_SHA256.json\`.
+The original files, original FM812 Companion, source repository
+build products and device are untouched.
+
+**GitHub CI:** \`42364935246\` **50/50 host tests PASS**,
+including five new exact SHA/no-overwrite/tampering tests for
+this *manual staging* tool. No host test can prove the real
+hardware will boot or that M-UPGRADE will preserve NOR banks.
+
+On owner's Mac:
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+
+# This is LOCAL FILE STAGING, not a firmware flash.
+python3 scripts/beta124_fm813_prepare_manual_trial.py --prepare
+
+# Read-only re-verification of the new trial folder:
+python3 scripts/beta124_fm813_prepare_manual_trial.py --verify
+\`\`\`
+
+If both report PASS, the new bundle contains:
+
+\`\`\`
+~/Documents/FM1 B-Boy/FM813_First_Hardware_Trial/
+  FM813_Custom_Kick_MANUAL_TRIAL.fwsc
+  FM812_Known_Good_ROLLBACK.fwsc
+  FM812_Drums_Pad01_Edited.bbdk
+  FM812_PreTrial_Four_Bank_Backup/
+      manifest.json, A.ulaw, B.ulaw, C.ulaw, dx7_bass_bank.bin
+  TRIAL_FILES_SHA256.json
+  TRIAL_AND_ROLLBACK_README.txt
+\`\`\`
+
+**Do not regenerate FM813 with a new compiler or repacker now**:
+doing so could change its trusted firmware SHA and invalidate
+previous tests. The staging script **only copies exact bytes**.
+
+### Manual owner-operated M-UPGRADE and observation protocol
+
+1. Verify the trial folder and copy it, including rollback
+   and sound backups, to a separate drive before proceeding.
+2. Disconnect any Companion/DAW that holds the FM-1 MIDI port.
+   Keep stable device power and USB during the whole update.
+3. Open the SAME manufacturer's M-UPGRADE procedure previously
+   used successfully for FM812; select **only**
+   \`FM813_Custom_Kick_MANUAL_TRIAL.fwsc\` from the prepared
+   folder. Do not select \`.bbdk\`, \`.bbd1\`, \`FW812\` or any
+   older/superseded candidate. Manufacturer UI steps can vary;
+   follow the proven device upgrade process, rather than
+   inventing new key combinations or flash utilities.
+4. Do not interrupt installation. When the updater reports
+   completion, let the hardware reboot normally. If updater
+   indicates failure, STOP and preserve its exact message,
+   without trying unreviewed flash tools or NOR writers.
+5. **First checkpoint: physical boot/display and FM-1_813
+   identity.** Check the output with comfortable monitor volume,
+   tap physical **pad 01 Kick**, and compare pads 02–16. This
+   prototype should sound the single custom kick plus 15
+   original drums. Report if Kick is original, silent, clipped,
+   changed, or correct.
+6. Next test sequencer playback, tempo/transport, project
+   SAVE/LOAD and effects. Check all three A/B/C sample tracks,
+   DX7 and Bass. If banks are missing after M-UPGRADE, do
+   **not** assume the static BBD1 bridge is responsible:
+   the earlier FM812 update also invalidated user NOR banks.
+   Restore only with the **complete FM813 Companion**, explicit
+   one-bank-at-a-time action, the verified snapshot and readback.
+7. If FM813 fails to boot / functions regress, avoid further
+   changes; use the known previous M-UPGRADE recovery procedure
+   (only if accessible) to restore the exact **FM812 rollback
+   FWSC**, then restore all four NOR banks and verify twice as
+   needed. No firmware is guaranteed recoverable solely from
+   successful host checks.
+
+**Record result before any other code change:** M-UPGRADE
+status, FM-1_813 identity, custom pad 01 sound, untouched
+drums, sample A/B/C, 50 DX7 and 10 Bass bank availability,
+and any boot/error details. Do not perform an in-place BBD1
+app-tail write: it would invalidate the app and app-area
+JLFS CRCs. **This trial cannot establish live sample swapping.**
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
