@@ -137,3 +137,56 @@ If any source SHA, identity, signature, metadata or size fails: STOP.
 concrete solution backed by executable tests. Boot recovery and safe
 in-place XIP writes are still genuine blockers. Do not use this
 as permission to flash or physically rewrite FM814.
+
+## FM815 read-only bridge preparation is now implemented (no flash)
+
+\`scripts/beta125_fm815_readonly_neutral_bridge.py\` generates
+a SEPARATE native source and MAC JieLi build location under
+\`hardware/ac791n/build/beta125_fm815_bn25_readonly/\`.
+It inherits the exact SHA-pinned FM812 source, all existing A/B/C,
+DX7+Bass, project and 16 drum functionality, and includes the new
+BN25-aware read-only C parser in the original boot-time bridge.
+
+- \`--source-only\`: verifies immutable parent source, native source
+  transform and exact staged Bass/DX7 validator, without compiling.
+- \`--link-review\`: builds with the **actual JieLi Mac linker**, requires
+  the retained ROM fallback and identity markers, an app of at most
+  343,776 bytes and >=3,072 bytes remaining RAM.
+- \`--package-review-only --kit ...\`: takes the **same original custom
+  Kick01 BBD1** SHA as proven on FM814, independently packages against
+  the original reviewed FM812 FWSC and changes only two linked 8-byte
+  identity strings from FM-1_813 to distinct FM-1_815 (two changed
+  bytes), plus JLFS and UFW CRCs. Checks untouched boot/CFG/VM, fixed
+  app layout, static bank, preserved original ROMs, encryption
+  roundtrip, and all unchanged non-flash UFW members.
+
+**These modes never open MIDI or write NOR. The FM815 output is a
+separate, review-only build artifact, not approved for flashing.**
+
+Exact next Mac commands (STOP and report output on any failure):
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+
+python3 scripts/beta125_fm815_readonly_neutral_bridge.py --source-only
+python3 scripts/beta125_fm815_readonly_neutral_bridge.py --link-review
+\`\`\`
+
+If native linking passes, the *optional* static same-kick
+firmware review package can then be generated without device access:
+
+\`\`\`bash
+python3 scripts/beta125_fm815_readonly_neutral_bridge.py \
+  --package-review-only \
+  --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad01_Edited.bbdk"
+\`\`\`
+
+At this stage physical FM814 remains the working reference and does not
+receive an app update. A separate FM815 manual trial would later require
+the same fully reviewed four-bank restoration, explicit user approval
+and bootloader recovery verification. Neither a successful Mac link nor
+a successful CRC-neutral candidate proves physical power-cut safety.
+
