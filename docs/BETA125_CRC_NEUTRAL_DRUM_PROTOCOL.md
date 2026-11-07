@@ -255,3 +255,68 @@ A passing preflight would establish **off-device firmware package
 integrity**, NOT live drum uploads, NOR writer safety, power-loss
 atomicity, bootloader recovery, or physical FM815 functionality.
 Do not use M-UPGRADE on this review-only candidate.
+
+
+## Owner independent FM815 FWSC preflight PASS — 7 November 2026
+
+The owner completed exact native re-link, review-only UFW/JLFS packaging
+and the SEPARATE independent preflight. Both passed.
+
+- Original physical FM814 SHA256:
+  \`33df635e4c71dd8a661a7522165d9541a8081edd08abe0fe042abbfc55c3fad7\`
+- Actual FM815 review-only FWSC SHA256:
+  \`cfcb7d220af85241955b3ff475ecadbe1848c2e7b40c6075dc6275e2f2f968bd\`
+- Unchanged custom-Kick BBD1 SHA256:
+  \`93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db\`
+- Actual AC791N linked app: 340,288 bytes; 3,696 bytes free RAM;
+  11,680 bytes application-to-bank gap.
+- All 16 native ROM fallbacks, vendor boot/CFG/VM, A/B/C, DX7/Bass,
+  UFW auxiliary members and geometry independently preserved.
+
+### Next implemented step: actual-FWSC in-memory one-pad trial
+
+The new
+\`scripts/beta125_fm815_real_fwsc_pad_rehearsal.py\`
+requires the exact SHA-pinned FM815 and FM814 FWSC files, reruns the
+independent package auditor and then *only in Python memory*:
+
+1. Reconstructs all 16 real drums from the FM815 BBD1 bytes.
+2. Changes exactly ONE u-law byte of a selected voice (not a useful
+   replacement sample, not saved to disk).
+3. Solves the BN25 32-bit nonce to retain BOTH original JLFS CRC16s.
+4. Validates 16 drums, audio CRC32s, 15 unchanged voices and two
+   independent BN25 metadata CRC32s.
+5. Encrypts full source/target flash with the pinned JieLi algorithm,
+   checks raw physical 4KiB sectors and zero-to-one flash transitions
+   which would require erasure.
+6. Models all orderings of completely changed 4KiB sector writes and
+   counts intermediate states with invalid boot CRC.
+
+The final CRC-neutral app may be valid while intermediate update states
+remain **invalid**. This is evidence of a power-loss risk, NOT evidence
+of bootloader recovery. Page-program interruption, RAM-resident SPI
+flash code, watchdog, interrupts, block encryption while writing, exact
+XIP rules and M-UPGRADE bootloader recovery remain unproven.
+
+Host CI now **95/95 passed**, run \`42423814137\` (commit
+\`da67ca47\`), including three sequential BN25 substitutions from a
+validated prior BN25 image. A previous limitation that only accepted
+the first legacy-BBD1-to-BN25 transition is fixed in the offline
+transformer, with a malformed-prior-metadata rejection test.
+
+**Owner's next read-only Mac command:**
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+python3 scripts/beta125_fm815_real_fwsc_pad_rehearsal.py --key 2
+\`\`\`
+
+Expect \`PASS FM815 REAL FWSC OFFLINE CRC-NEUTRAL PAD REHEARSAL\`
+and a JSON report containing the list of physically affected NOR
+4KiB sectors and count of invalid intermediate CRC states.
+**Do not flash the FM815 review-only image or write any BBD1 sector.**
+Successful offline results are engineering input, not a greenlight
+for live USB hot swapping.
