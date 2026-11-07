@@ -73,6 +73,36 @@ class FM813AppBridge(unittest.TestCase):
         with self.assertRaisesRegex(bridge.Stop,"read-only bridge"):
             bridge.layout_app_image(self.linked().replace(bridge.BRIDGE_MARK,b"X"*len(bridge.BRIDGE_MARK)),self.bank)
 
+    def test_review_package_metrics_have_exact_tail_and_full_build_margins(self):
+        # This exercises the report-construction path that previously raised
+        # NameError: free_after_bbd1 must NOT refer to a local of
+        # layout_app_image(), only the documented fixed JLFS addresses.
+        linked=self.linked(340128)
+        app=bridge.layout_app_image(linked,self.bank)
+        expected_tail=bridge.APP_END-bridge.BBD1_END
+        self.assertEqual(app[-expected_tail:],b"\xff"*expected_tail)
+        report=bridge.package_review_metrics(
+            b"FM812 parent bytes",b"FM813 review bytes",linked,self.bank)
+        self.assertEqual(report["linked_bytes"],340128)
+        self.assertEqual(report["free_before_bbd1"],11840)
+        self.assertEqual(report["free_after_bbd1"],220)
+        self.assertEqual(report["reserved_link_margin"],8192)
+        self.assertEqual(report["drum_bank_bytes"],229376)
+        self.assertEqual(report["drum_bank_base"],"0x5a000")
+        self.assertEqual(report["drum_bank_end_exclusive"],"0x92000")
+        self.assertFalse(report["flash_approved"])
+        self.assertFalse(report["runtime_drum_write_enabled"])
+        self.assertFalse(report["device_access"])
+        self.assertTrue(report["fallback_rom_drums_retained"])
+        self.assertEqual(report["drum_bank_sha256"],bridge.sha(self.bank))
+        with self.assertRaisesRegex(bridge.Stop,"invalid linked"):
+            bridge.package_review_metrics(b"parent",b"fw",
+                                         self.linked(bridge.MAX_LINKED+4),
+                                         self.bank)
+        with self.assertRaisesRegex(bridge.Stop,"drum image length"):
+            bridge.package_review_metrics(b"parent",b"fw",linked,
+                                         self.bank[:-1])
+
     def test_any_one_pad_change_requires_a_new_app_jlfs_crc(self):
         app=bridge.layout_app_image(self.linked(),self.bank)
         altered=bytearray(app)
