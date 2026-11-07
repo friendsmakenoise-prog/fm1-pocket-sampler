@@ -638,6 +638,70 @@ the four banks. FM813 bridge has **no live per-pad write path**.
 A positive read-only snapshot and separate owner approval are still
 required before a hardware trial.
 
+## Fresh owner FM812 double-read hardware backup VERIFIED — 7 November 2026, 10:15 GMT
+
+The owner ran the actual physical `Felucca` read-only snapshot command,
+`python3 scripts/beta123_backup_restored_fm812.py --port Felucca`,
+against the **working FM-1_812 unit**. It independently read each
+A/B/C sound bank and the shared DX7+Bass bank **twice**; all four
+double-reads matched and a fresh timestamped archive was created:
+
+```
+~/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/
+  FM812_NOR_20261107T101510247758Z
+```
+
+| Bank | Size | 7 Nov 2026 snapshot SHA-256 | 5 Nov backup comparison |
+| --- | ---: | --- | --- |
+| A.ulaw | 76,800 B | `46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc` | **EXACT MATCH** |
+| B.ulaw | 76,800 B | `ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a` | **EXACT MATCH** |
+| C.ulaw | 76,800 B | `eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14` | **EXACT MATCH** |
+| dx7_bass_bank.bin | 8,192 B | `094120696ccf1f4d92ba7e6c1dc21ffa84bfdab00153d0dde2a56051030465f0` | **EXACT MATCH** |
+
+Physical bank metadata: **50 DX7 + 10 Bass voices**, format
+**BK11+BBS1**. The owner output explicitly says **NO DEVICE WRITE,
+NO FIRMWARE FLASH**. These matching physical hashes close the
+previously outstanding question about whether physical FM812
+sound banks had changed since the 5 November backup.
+
+All earlier Mac firmware gates remain passed: native JieLi FM813
+link (340,128 app bytes; 3,696 RAM free), independent `FM813`
+FWSC validation and static BBD1 embedded-image hash,
+single-key-01 Kick preservation, and full installed recovery
+Companion with four firmware identity gates. The FM812 parent
+FWSC is pinned at SHA-256
+`e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa`
+and the experimental, still REVIEW-ONLY FM813 FWSC at
+`061d6afb64590ef31a2f05eccaed27f9e2cab9c56476da9e37377e52afc0c162`.
+
+### Controlled hardware-trial GO/NO-GO (not automatic)
+
+**Physical NOR backup / recovery readiness: PASS, but physical
+firmware installation is NOT YET APPROVED.**
+
+Before the owner explicitly approves a firmware trial, preserve a
+second off-Mac copy of the fresh backup folder and original FM812
+rollback package and verify the copy. In the proposed first
+experimental trial, the separate FM813 firmware app would only
+mount/read the **static** BBD1 kit embedded in CRC-protected
+`app.bin`. It **does not** perform a live one-pad transfer.
+
+Known risks: first physical boot may fail; manufacturer's
+M-UPGRADE may again erase/replace the four user NOR banks,
+requiring A/B/C and 50+10 DX7/Bass bank restoration with the
+separately installed complete FM813 recovery Companion.
+The first sound check should confirm Kick on physical key 01
+and all other 15 original drums; subsequent checks cover sample
+slots, sequencing, FX, saved projects and DX7/Bass. If anything
+fails, preserve the symptoms, use the authenticated FM812
+rollback image and re-provision all four banks from the fresh
+double-read snapshot before further experiments.
+
+**Trial decision:** Await fresh, explicit owner approval to
+flash the exact reviewed FM813 candidate. No GitHub code or
+ChatGPT action in this checkpoint flashes, erases, sends USB/MIDI
+writes or changes the installed FM812. PR #4 remains draft.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
