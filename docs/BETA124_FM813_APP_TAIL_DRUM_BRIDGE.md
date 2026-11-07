@@ -829,6 +829,181 @@ and any boot/error details. Do not perform an in-place BBD1
 app-tail write: it would invalidate the app and app-area
 JLFS CRCs. **This trial cannot establish live sample swapping.**
 
+## M-UPGRADE same-identity refusal: FM814 corrected version — 7 November 2026
+
+### Owner's hardware/updater feedback
+
+After approval of the manual FM813 trial and creation of its
+local trial bundle, the user reported **M-UPGRADE refuses the
+firmware because it regards version 813 as the same version as the
+previous upgrade**. The updater did **not** install the new
+image in this attempt. The user also confirmed from previous
+firmware installations that **ALL sound banks and patches were
+lost and had to be restored** (not just a single bank).
+
+This is a known M-UPGRADE behaviour: it can refuse a package
+whose **UFW firmware identity** is identical to the currently
+installed/pending identity. Renaming the file cannot fix this.
+The AC791N FWSC stores an 8-character identity in the 20
+interleaved wrapper name bytes as well as two software identity
+strings in the linked program. Both must be consistent.
+
+**Do not assume the device still identifies as FM812.** The
+earlier physical 7 Nov 10:15 snapshot established FM812 at that
+instant, but the user has subsequently reported an updater
+same-version collision with 813. The new read-only device probe
+identifies the *current* installed firmware before another
+attempt; do not assume or overwrite.
+
+### FM-1_814 identity-only repack (NO new audio code)
+
+`scripts/beta124_fm814_distinct_identity.py` takes ONLY
+the previously independently audited **EXACT FM813** firmware
+SHA-256
+`061d6afb64590ef31a2f05eccaed27f9e2cab9c56476da9e37377e52afc0c162`,
+reruns its independent UFW/JLFS/ROM/BBD1 review, then constructs
+an FM-1_814 review candidate by changing **only two native
+program identity bytes** (`FM-1_813` → `FM-1_814`)
+and the 8-character UFW product identity. It recomputes the
+two required JLFS CRC16 records and UFW checksums; no firmware
+instruction, RAM allocation, 16 drum sounds, original ROM
+fallback, OEM/CFG/VM region, or other UFW members change.
+Original firmware images are never overwritten or recompiled.
+
+**No trusted FM814 SHA-256 exists yet** until the owner
+generates and independently verifies the new package on their
+Mac. The new image must not be treated as the previously
+audited FM813 FWSC just because the code is otherwise identical.
+
+`scripts/beta124_fm814_independent_preflight.py`
+independently decrypts/compares both FWSC files, validates
+the exact two app identity byte differences, checks unchanged
+BBD1 audio SHA
+`93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db`,
+all 16 original linked ROM samples and **only physical pad
+01 Kick** changed in the image, regenerated JLFS CRCs and
+original manufacturer/VM, plus the distinct complete UFW
+wrapper identity. It prints the new SHA-256 for owner review.
+
+### Full Companion compatibility + files stay inside repo
+
+`scripts/install_beta124_fm814_companion.py` clones the
+**installed full FM813 Companion** into its own FM814 native
+Mac app, changing ONLY the existing four A/B/C, recovery,
+DX7+Bass and integrated Bank Transfer identity gates. It
+preserves the original complete Companion, source FM812
+and FM813 apps, 16-drum editor and all other tabs. Its
+`--check` is read-only and `--install` refuses to
+overwrite an existing application.
+
+`scripts/beta124_fm814_prepare_manual_trial.py`
+(after both independent FWSC and installed-app gates pass)
+prepares the manual trial under **this Git checkout**:
+
+```
+hardware/ac791n/build/beta124_fm814_distinct_identity/
+  BBOY_Beta_1_2_4_FM-1_814_DRUM_APP_READONLY_REVIEW_ONLY_DO_NOT_FLASH.fwsc
+hardware/ac791n/build/beta124_fm814_manual_trial/
+  FM814_Custom_Kick_MANUAL_TRIAL.fwsc
+  FM812_Known_Good_ROLLBACK.fwsc
+  FM812_Drums_Pad01_Edited.bbdk
+  FM812_PreTrial_Four_Bank_Backup/
+    manifest.json, A.ulaw, B.ulaw, C.ulaw, dx7_bass_bank.bin
+  FM814_Trial_SHA256_Manifest.json
+  MANUAL_TRIAL_README.txt
+```
+
+The repository's **.gitignore already ignores every
+`build/` directory**, including the above, to prevent
+large firmware and personal sample-bank files entering Git
+history. The previous trial folder under
+`~/Documents/FM1 B-Boy` was intentionally separated from
+version control and remains untouched, but the owner prefers
+working files inside their repository. All new FM814 trial
+outputs therefore live in the git-ignored repo build folder.
+**Keep the independent original physical NOR backups outside
+the repo too**; `git clean -fdx`, checkout deletion or
+disk cleanup could erase the ignored build copies.
+
+**Automated CI on 7 Nov 2026: GitHub Actions run
+`42367180112`, PASS 60/60 host tests**, including complete
+synthetic AC791N UFW/JLFS FM813→814 rewrap, separate
+independent diff/ROM/BBD1 verification, no-clobber
+full Companion cloning and in-repo manual bundle staging.
+These tests cannot prove that the manufacturer's Mac
+M-UPGRADE accepts the actual FM814 package or that physical
+audio works. NO device firmware flash was performed by
+these scripts.
+
+### Exact new off-device Mac verification order
+
+Close M-UPGRADE and all Companions holding the MIDI port.
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+
+# Single safe read-only ID request: confirms whether physical
+# FM-1 currently reports FM-1_812, FM-1_813 or something else.
+python3 scripts/beta124_fm814_readonly_identity_probe.py --port Felucca
+
+# Rewrap audited FM813 as distinct FM814 without compiling audio code.
+python3 scripts/beta124_fm814_distinct_identity.py --package-review-only
+
+# Completely independent FM814 firmware review and printed new SHA-256.
+python3 scripts/beta124_fm814_independent_preflight.py
+
+# Verify separate FULL FM814 recovery app can be cloned.
+python3 scripts/install_beta124_fm814_companion.py --check
+
+# Only if above PASS and app does NOT already exist:
+python3 scripts/install_beta124_fm814_companion.py --install
+python3 scripts/install_beta124_fm814_companion.py --check
+
+# Only after every earlier gate passes:
+python3 scripts/beta124_fm814_prepare_manual_trial.py --prepare
+python3 scripts/beta124_fm814_prepare_manual_trial.py --verify
+```
+
+**STOP and share the FM814 independent-preflight output
+(and USB identity result) before selecting anything in
+M-UPGRADE.** Do not flash any existing `FM813` file
+again. Once identity, review, full Companion and staged
+trials all pass, proceed with the separately owner-approved
+single manual M-UPGRADE of the **distinct**
+`FM814_Custom_Kick_MANUAL_TRIAL.fwsc`, preserving
+the independent sound/project backups.
+
+### Restore ALL four sound banks and any separate projects
+
+For this first physical FM814 test, assume successful M-UPGRADE
+will clear/disable **all A/B/C sample banks and the entire
+shared DX7+Bass patch bank**, based on the user's previous
+hardware experience. The pinned 7 Nov double-read archive
+has all four: A, B, C (76,800 bytes each) and
+DX7+Bass (8,192 bytes, 50+10 voices).
+Their hashes matched the 5 Nov backup byte-for-byte.
+
+That four-file snapshot **does not necessarily include
+saved project/song structures, non-DX7 device settings or
+other external patches**. Before changing firmware, export
+those separately through the existing Companion
+project/backup controls where supported, or preserve
+existing project files. Do not assume a sound-bank restore
+also restores projects or settings.
+
+After an owner-performed FM814 upgrade, FIRST check
+boot and identity `FM-1_814`, physical Kick pad 01 and
+the other 15 ROM drums. If A/B/C or DX7+Bass are missing,
+restore deliberately one bank at a time with the
+**full FM814 Companion**, check receipts/readback,
+power-cycle and re-verify. Preserve FM812 rollback
+FWSC (SHA `e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa`)
+and the original four files off-device.
+
+**The new FM814 candidate is NOT YET independently reviewed
+ON THE OWNER MAC. Do not flash until its Mac audit passes.**
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
