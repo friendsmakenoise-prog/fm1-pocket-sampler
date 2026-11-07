@@ -67,10 +67,33 @@ def transform(source):
     source=(source[:at]+
         '\n/* Only build-time FM813 uses the read-only app-tail BBD1 bridge. */\n'
         '#include "beta124_app_drum_bridge.c"\n'+source[at:])
-    call="    bk9_check_slots_before_audio();"
-    source=replace_one(source,call,call+
-        '\n    b124_drum_boot_mount(); /* valid BBD1 or unmodified ROM drums */',
-        "FM812 early pre-audio NOR boot service")
+    # The exact inherited FM807 -> FM812 startup sequence is a one-line
+    # *guarded* statement. Never assume bk9_check_slots is a separate line:
+    # keeping this guard preserves fl_plain_window_init() ordering and ROM
+    # fallback on failed flash detection, all before DMA audio initialization.
+    boot_guard="    if (flash_ok) { fl_plain_window_init(); bk9_check_slots_before_audio(); }"
+    new_boot=(
+        "    if (flash_ok) {\n"
+        "        fl_plain_window_init();\n"
+        "        bk9_check_slots_before_audio();\n"
+        "        b124_drum_boot_mount(); /* valid BBD1 or original ROM drums */\n"
+        "    }")
+    source=replace_one(source,boot_guard,new_boot,
+        "FM812 guarded pre-audio NOR boot service")
+    # Make source-only generation fail closed if the mount escapes startup,
+    # reaches recovery mode, or occurs after actual DMA audio initialization.
+    entry="void fm1_cstart(void)"
+    need(source.count(entry)==1,"FM812 startup entry not unique")
+    startup=source.split(entry,1)[1]
+    import re as _re
+    audio_calls=list(_re.finditer(r"(?m)^[ \t]*bb_audio_init\(\);[ \t]*$",startup))
+    need(len(audio_calls)==1,"original actual startup audio init not unique")
+    guard_at=startup.find("    if (flash_ok) {\n")
+    recovery_at=startup.find("if (boot_recovery_requested())")
+    validate_at=startup.find("        bk9_check_slots_before_audio();")
+    mount_at=startup.find("        b124_drum_boot_mount();")
+    need(0<=recovery_at<guard_at<validate_at<mount_at<audio_calls[0].start(),
+         "drum BBD1 mount not guarded after recovery and BK9 or before audio")
     need(source.count('#include "beta124_app_drum_bridge.c"')==1,
          "drum read-only module not included exactly once")
     need(source.count("b124_drum_boot_mount();")==1,
