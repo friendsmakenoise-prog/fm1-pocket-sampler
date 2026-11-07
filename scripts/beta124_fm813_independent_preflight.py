@@ -32,6 +32,35 @@ def need(cond,msg):
     if not cond:raise RuntimeError("STOP independent FM813 preflight: "+msg)
 def sha(b):return hashlib.sha256(b).hexdigest()
 
+def verify_original_drum_declarations(source, symbols):
+    """Independently verify the 16 original ROM declarations still exist.
+
+    Never count substring appearances like BB_DRUM_KICK[, which also
+    legitimately appears in _Static_assert(sizeof(...[0])) statements.
+    Count unique declarations and their exact original array lengths.
+    The separate linked-ROM audio verification below checks each sample's
+    actual bytes, not just its symbol.
+    """
+    import re
+    for symbol,length in symbols:
+        declaration=(rb"(?m)^static const uint8_t "+re.escape(symbol.encode("ascii"))+
+                     rb"\[([0-9]+)\]\s*=\s*\{")
+        found=list(re.finditer(declaration,source))
+        need(len(found)==1,
+             "original ROM drum declaration absent/duplicated: "+symbol+
+             " (found "+str(len(found))+")")
+        need(int(found[0].group(1))==length,
+             "original ROM drum declared length changed: "+symbol)
+    need(source.count(b'#include "beta124_app_drum_bridge.c"')==1,
+         "BBD1 boot bridge include missing/duplicated")
+    need(source.count(b"b124_drum_boot_mount();")==1,
+         "BBD1 boot mount call missing/duplicated")
+    need(source.count(b"static const uint8_t *BB_SAMPLE_DATA[")==1 and
+         source.count(b"static uint32_t BB_SAMPLE_LENGTH[")==1,
+         "mutable drum playback pointer/length tables missing")
+    return True
+
+
 def check(root=ROOT):
     root=Path(root).resolve()
     sys.path.insert(0,str(root/"scripts"))
@@ -97,10 +126,8 @@ def check(root=ROOT):
          linked.count(MARKER)==1 and linked.count(b"FM-1_994")==2,
          "actual linked firmware or safety marker invalid")
     source=src.read_bytes()
-    need(source.count(b'#include "beta124_app_drum_bridge.c"')==1 and
-         source.count(b"b124_drum_boot_mount();")==1 and
-         source.count(b"BB_DRUM_KICK[")==1,
-         "source lost original drum arrays or mount")
+    verify_original_drum_declarations(
+        source,zip(drums.SOURCE_SYMBOLS,drums.ORIGINAL_LENGTHS))
     need(new[APP:APP+len(linked)]==
          linked.replace(b"FM-1_994",b"FM-1_813"),
          "firmware app does not match actual native linked program")
