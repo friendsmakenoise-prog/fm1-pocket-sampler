@@ -162,6 +162,73 @@ device transport tests are not yet complete until owner validation.
 physical NOR.** Any restoration requires the same deliberate per-bank
 backup, physical HOME+SELECT and readback procedure as FM812.
 
+## Mac source-only gate STOP and exact startup hook repair — 7 November 2026
+
+On the first owner Mac run, both `--source-only` and `--link-review`
+correctly **STOPPED before compiling or touching hardware**:
+
+```
+STOP FM813: STOP FM813 app-tail bridge:
+FM812 early pre-audio NOR boot service: expected unique anchor, found 0
+```
+
+**Root cause (confirmed from pinned FM807→FM812 source transform):**
+the inherited BK9 validation is embedded in a one-line startup guard:
+
+```c
+if (flash_ok) { fl_plain_window_init(); bk9_check_slots_before_audio(); }
+```
+
+The FM813 patch incorrectly expected a standalone, four-space-indented
+`bk9_check_slots_before_audio();` statement. The actual FM812
+source-generation code from `scripts/stagebk8_abc_first_audio.py`
+constructs the one-line `if (flash_ok)` wrapper, and
+`scripts/stagebk9_factory_free.py` renames `bk8_` to `bk9_`.
+Therefore this was a reproducible **source anchor mismatch**, not
+a firmware linker or flash/boot failure.
+
+The fix replaces that exact one-line startup guard with the equivalent
+multi-line code, keeping the new mount **inside the same flash guard**:
+
+```c
+if (flash_ok) {
+    fl_plain_window_init();
+    bk9_check_slots_before_audio();
+    b124_drum_boot_mount(); /* valid BBD1 or original ROM drums */
+}
+```
+
+The transform now enforces the correct order inside the real
+`fm1_cstart(void)`: recovery selection, guarded flash/window setup,
+BK9 A/B/C validation, BBD1 drum mount, and finally the actual DMA
+`bb_audio_init();`. Missing, duplicate, wrongly ordered, unguarded
+or displaced startup hooks produce an immediate **STOP**.
+
+The previously synthetic unit test had inserted an orphaned
+`bk9_check_slots_before_audio();` in a separate mock boot function,
+so it failed to catch this exact mismatch. The fixture now inserts
+the **real one-line guard in the canonical FM793 fm1_cstart()** before
+applying the pinned FM812-specific module markers. Negative regression
+cases reject standalone, duplicated and pre-recovery mount hooks.
+
+**Post-fix GitHub CI:** run `42316534742` **PASS 31/31 host tests**
+(7 November 2026, commit `066451ac`). This proves source transform
+against the authentic startup *structure*, not an actual full generated
+FM812 source/link (the latter remains available only on owner Mac).
+
+**Rerun on Mac — exact same read-only/local build gates:**
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 scripts/beta124_fm813_readonly_drum_bridge.py --source-only
+python3 scripts/beta124_fm813_readonly_drum_bridge.py --link-review
+```
+
+Do **not** run `--package-review-only` or any updater until the
+source and native link gates succeed and the new build is independently
+reviewed. No physical FM813 flash or NOR write has occurred.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
