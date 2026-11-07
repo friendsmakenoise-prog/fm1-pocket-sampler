@@ -33,15 +33,22 @@ class FM814RestoreCompatibility(unittest.TestCase):
         synthetic=b"BBS1"+b"\x01"*(8192-4)
         (backup/"dx7_bass_bank.bin").write_bytes(synthetic)
         h=hashlib.sha256(synthetic).hexdigest()
+        # The REAL installed FM814 wire module imports its companion-local
+        # bboy_dx7_wire_legacy.py. Reproduce that import dependency here.
         inspection_stmt=(
             "    pass\n" if compatible else
             "    raise ValueError('padding must be erased FF')\n")
-        runtime.joinpath("bboy_dx7_wire.py").write_text(
-            "import hashlib\nfrom pathlib import Path\n"
+        runtime.joinpath("bboy_dx7_wire_legacy.py").write_text(
+            "import hashlib\n"
             "def inspect_bank(blob):\n"
             +inspection_stmt+
             "    return dict(image_sha256=hashlib.sha256(blob).hexdigest(),"
-            " voice_slots=50,bass_voices=10)\n"
+            " voice_slots=50,bass_voices=10)\n")
+        runtime.joinpath("bboy_dx7_wire.py").write_text(
+            "from pathlib import Path\n"
+            "import bboy_dx7_wire_legacy as legacy\n"
+            "def inspect_bank(blob):\n"
+            "    return legacy.inspect_bank(blob)\n"
             "def read_bank(path):\n"
             "    blob=Path(path).read_bytes()\n"
             "    inspect_bank(blob)\n"
@@ -93,6 +100,18 @@ class FM814RestoreCompatibility(unittest.TestCase):
                  patch.object(checker.installer,"verify",return_value=True),\
                  patch.object(checker.installer.fm813,"runtime",return_value=rt):
                 with self.assertRaisesRegex(checker.Stop,"A/B/C upload client"):
+                    checker.audit(backup,app)
+
+    def test_no_embedded_legacy_helper_fails_closed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            backup,app,rt,bank,digest,content=self.make_fixture(folder)
+            (rt/"bboy_dx7_wire_legacy.py").unlink()
+            with patch.object(checker.recovery,"verify_backup",return_value=content),\
+                 patch.object(checker,"PINS",{"dx7_bass_bank.bin":digest}),\
+                 patch.object(checker.installer,"identify",return_value=(app,app,{},{})),\
+                 patch.object(checker.installer,"verify",return_value=True),\
+                 patch.object(checker.installer.fm813,"runtime",return_value=rt):
+                with self.assertRaisesRegex(checker.Stop,"missing its own legacy"):
                     checker.audit(backup,app)
 
     def test_no_transfers_in_restore_preflight(self):
