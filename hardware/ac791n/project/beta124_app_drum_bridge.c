@@ -15,7 +15,9 @@
 #if B124_READONLY_APP_DRUM_BRIDGE != 1
 #error "B124 app-tail bank must remain read-only"
 #endif
+#define B124_DRUM_FEED_WDT() fm1_wdt_feed()
 #include "beta124_drum_image.c"
+#undef B124_DRUM_FEED_WDT
 
 #define B124_DRUM_NOR_START 0x0005A000u
 #define B124_DRUM_NOR_END 0x00092000u
