@@ -57,9 +57,19 @@ def inspect(source=SOURCE,destination=DEST):
          not dst.is_symlink() and src.resolve()!=dst.resolve(),
          "destination must be a different .app in an existing safe directory")
     # The source must be the COMPLETE, previously verified FM814 identity clone.
-    full_prior,_,metadata,changes=prior.identify(prior.SOURCE,src)
-    need(prior.verify(src,metadata,changes),
+    full_prior,_,prior_metadata,changes=prior.identify(prior.SOURCE,src)
+    need(prior.verify(src,prior_metadata,changes),
          "installed FM814 transfer identity clone verification failed")
+    # Use the ACTUAL installed FM814 Info.plist as the parent for our new
+    # complete app, not the FM813 parent's plist returned by identify().
+    # Otherwise the new bundle ID loses the verified FM814 suffix.
+    own_plist=src/"Contents/Info.plist"
+    need(own_plist.is_file() and not own_plist.is_symlink(),
+         "FM814 source application Info.plist missing")
+    metadata=plistlib.loads(own_plist.read_bytes())
+    need(metadata.get("CFBundleIdentifier")==
+         prior_metadata["CFBundleIdentifier"]+prior.SUFFIX,
+         "actual FM814 app Info.plist drifted from verified identity clone")
     rt=base.runtime(src)
     need(not rt.is_symlink(),"source full runtime cannot be a symlink")
     for name in FULL_MODULES:
