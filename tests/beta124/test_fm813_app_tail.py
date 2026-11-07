@@ -85,11 +85,17 @@ class FM813AppBridge(unittest.TestCase):
 
     def test_patch_preserves_rom_fallback_and_all_original_16_arrays(self):
         ref=(ROOT/"hardware/ac791n/reference/FM793_verified_source.c").read_text()
-        # Reuse canonical ROM metadata and arrays; insert the 5 mandatory
-        # FM812 USB/services at a purely synthetic unlinked end.
+        # FM807-FM812 use one *guarded, one-line* startup service,
+        # not an isolated bk9_check_slots_before_audio() line. Make the
+        # test fixture reproduce the actual inherited boot hook.
+        recovery="    if (boot_recovery_requested())\n        recovery_loop();"
+        guard="    if (flash_ok) { fl_plain_window_init(); bk9_check_slots_before_audio(); }"
+        self.assertEqual(ref.count(recovery),1)
+        ref=ref.replace(recovery,recovery+"\n\n"+guard,1)
+        # Add the real FM812 feature markers without faking a second boot
+        # path: the only pre-audio call is in fm1_cstart().
         ref+=(
-            '\nvoid test_boot(void){\n'
-            '    bk9_check_slots_before_audio();\n'
+            '\nvoid test_services(void){\n'
             '    bk11k_boot_mount();\n'
             '    b123_sync_bass_labels();\n'
             '    bk11j_usb_service();\n'
@@ -97,6 +103,16 @@ class FM813AppBridge(unittest.TestCase):
             '#include "beta101_abc_swap_service.c"\n'
             '#include "stagebe_bbu_flash_adapter.c"\n')
         edited=bridge.transform(ref)
+        self.assertNotIn(guard,edited)
+        start=edited.split("void fm1_cstart(void)",1)[1]
+        self.assertLess(start.index("if (boot_recovery_requested())"),
+                        start.index("if (flash_ok) {"))
+        self.assertLess(start.index("fl_plain_window_init();"),
+                        start.index("bk9_check_slots_before_audio();"))
+        self.assertLess(start.index("bk9_check_slots_before_audio();"),
+                        start.index("b124_drum_boot_mount();"))
+        self.assertLess(start.index("b124_drum_boot_mount();"),
+                        start.index("bb_audio_init();"))
         self.assertEqual(edited.count('#include "beta124_app_drum_bridge.c"'),1)
         self.assertEqual(edited.count("b124_drum_boot_mount();"),1)
         for name in drums.SOURCE_SYMBOLS:
@@ -109,6 +125,26 @@ class FM813AppBridge(unittest.TestCase):
         self.assertIn("static const uint32_t BB53_DRUM_RATE",edited)
         self.assertEqual(edited.count("bb_sample_mix_one("),ref.count("bb_sample_mix_one("))
         self.assertIn("bb52_init(void)",edited)
+
+    def test_guarded_boot_hook_fails_closed_on_drift_or_duplication(self):
+        ref=(ROOT/"hardware/ac791n/reference/FM793_verified_source.c").read_text()
+        recovery="    if (boot_recovery_requested())\n        recovery_loop();"
+        guard="    if (flash_ok) { fl_plain_window_init(); bk9_check_slots_before_audio(); }"
+        self.assertEqual(ref.count(recovery),1)
+        # Unlike the original broken fixture, we must test both a
+        # valid FM812 one-line guard and bad variants of that exact call.
+        ref=ref.replace(recovery,recovery+"\n\n"+guard,1)
+        ref+='\n/* bk11k_boot_mount(); b123_sync_bass_labels(); '
+        ref+='bk11j_usb_service() beta101_abc_swap_service.c '
+        ref+='stagebe_bbu_flash_adapter.c */\n'
+        self.assertEqual(bridge.transform(ref).count("b124_drum_boot_mount();"),1)
+        with self.assertRaisesRegex(bridge.Stop,"guarded pre-audio"):
+            bridge.transform(ref.replace(guard,"    bk9_check_slots_before_audio();"))
+        with self.assertRaisesRegex(bridge.Stop,"guarded pre-audio"):
+            bridge.transform(ref.replace(guard,guard+"\n"+guard,1))
+        with self.assertRaisesRegex(bridge.Stop,"startup"):
+            bridge.transform(ref.replace(recovery+"\n\n"+guard,
+                                         guard+"\n\n"+recovery,1))
 
     def test_c_bridge_contains_no_nor_write(self):
         c=(ROOT/"hardware/ac791n/project/beta124_app_drum_bridge.c").read_text()
