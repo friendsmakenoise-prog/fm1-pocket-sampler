@@ -52,6 +52,7 @@ class TrialInIgnoredBuild(unittest.TestCase):
             with patch.object(stage,"ROOT",root),\
                  patch.object(stage,"FW",fwfile),\
                  patch.object(stage,"ROLLBACK",recovery),\
+                 patch.object(stage,"VERIFIED_FM814_SHA",sha(image)),\
                  patch.object(version,"FM812_SHA",sha(rollback)),\
                  patch.object(previous,"PRE_TRIAL_HASHES",hashes),\
                  patch.object(stage,"audit",return_value=sha(image)):
@@ -74,6 +75,10 @@ class TrialInIgnoredBuild(unittest.TestCase):
                 # staging module, and raises its own RuntimeError subclass.
                 with self.assertRaisesRegex(RuntimeError,"SHA-256 mismatch"):
                     stage.verify(dest)
+
+    def test_pin_matches_owner_actual_independent_mac_review(self):
+        self.assertEqual(stage.VERIFIED_FM814_SHA,
+            "33df635e4c71dd8a661a7522165d9541a8081edd08abe0fe042abbfc55c3fad7")
 
     def test_never_stages_outside_ignored_repo_build(self):
         with tempfile.TemporaryDirectory() as tmp:
