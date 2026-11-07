@@ -113,6 +113,57 @@ def verified_parent(root):
          "FM812 C source SHA mismatch; no approximate patching")
     return raw.decode("utf-8")
 
+# FM812 was linked from TWO generated C files in the same build
+# directory. FM813 inherits the generated BK11+BBS1 validator include,
+# so native linking must stage its authenticated exact bytes locally.
+FM812_VALIDATOR="Beta123_BK11B_DX7_BASS_VALIDATOR.c"
+
+
+def stage_fm812_validator(root, out, source):
+    """Copy the exact validated FM812 Bass/DX7 C dependency to FM813.
+
+    Independently regenerate it from the SHA-pinned BK11B core and
+    compare with the successful FM812 build artifact. Never modify the
+    FM812 parent, any working app, any FWSC, or the attached FM-1.
+    """
+    root,out=Path(root),Path(out)
+    include='#include "'+FM812_VALIDATOR+'"'
+    need(source.count(include)==1,
+         "expected exactly one FM812 generated DX7/Bass validator include")
+    sys.path.insert(0,str(root/"scripts"))
+    import beta123_fm812_with_bass as b123
+    need(FM812_VALIDATOR==b123.INCLUDE,
+         "parent-generated Bass validator name changed")
+    core=root/"hardware/ac791n/project/bk11b_bank.c"
+    need(core.is_file() and not core.is_symlink(),
+         "SHA-pinned BK11B validator core missing")
+    expected=b123.validator(core.read_text(encoding="utf-8")).encode("utf-8")
+    parent=root/b123.OUT/b123.INCLUDE
+    need(parent.is_file() and not parent.is_symlink(),
+         "original FM812 generated validator missing: "+str(parent))
+    actual=parent.read_bytes()
+    need(actual==expected,
+         "FM812 validator differs from SHA-pinned BK11B+BBS1 source")
+    report=root/b123.OUT/"Beta123_Bass_Review_Report.json"
+    need(report.is_file() and not report.is_symlink(),
+         "original FM812 Bass review report missing")
+    stored=json.loads(report.read_text(encoding="utf-8"))
+    need(stored.get("generated_bk11_validator_sha256")==sha(actual),
+         "original FM812 report does not authenticate the validator")
+    destination=out/FM812_VALIDATOR
+    need(not destination.is_symlink(),
+         "unsafe symlink at FM813 generated validator destination")
+    if destination.exists():
+        need(destination.is_file() and destination.read_bytes()==actual,
+             "stale/modified FM813 validator destination; refusing overwrite")
+    else:
+        with destination.open("xb") as handle:
+            handle.write(actual)
+    need(destination.read_bytes()==actual,
+         "FM813 staged DX7/Bass validator byte-check failed")
+    return sha(actual)
+
+
 def boundaries():
     sys.path.insert(0,str(ROOT/"scripts"))
     import stagebe_package as be
@@ -244,10 +295,15 @@ def build(root=ROOT,*,link=False,package=False,kit_path=None):
     src=out/SRC
     need(not src.is_symlink(),"unsafe source output symlink")
     src.write_text(changed,encoding="utf-8")
+    # The original FM812 compiler found this generated include beside
+    # its C file; FM813 compiles in a new folder and MUST stage it.
+    validator_sha=stage_fm812_validator(root,out,changed)
     report={"stage":"Beta 1.2.4","firmware_identity":NEW_ID,
         "status":"SOURCE ONLY — NO PHYSICAL DRUM WRITES",
         "parent_source_sha256":PARENT_SOURCE_SHA,
         "generated_source_sha256":sha(changed.encode()),
+        "staged_fm812_bass_validator_sha256":validator_sha,
+        "staged_fm812_bass_validator":str(out/FM812_VALIDATOR),
         "read_only_boot_mount":True,"fallback_rom":True,
         "device_access":False,"flash_approved":False}
     if link:
