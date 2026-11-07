@@ -568,26 +568,26 @@ approval, physical backup verification and documented rollback.
 ## OWNER MAC FM813 final off-device recovery readiness PASS — 7 November 2026
 
 The owner executed the complete real-Mac
-\`scripts/beta124_fm813_recovery_readiness.py\` using their edited
-\`FM812_Drums_Pad01_Edited.bbdk\` and existing **physical double-read**
+`scripts/beta124_fm813_recovery_readiness.py` using their edited
+`FM812_Drums_Pad01_Edited.bbdk` and existing **physical double-read**
 FM812 backup at
-\`~/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/FM812_NOR_20261105T152525455016Z\`.
+`~/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/FM812_NOR_20261105T152525455016Z`.
 
-**Result: \`PASS OFF-DEVICE FM813 RECOVERY READINESS\`**, preceded by a
-fresh **\`PASS INDEPENDENT FM813 APP-TAIL REVIEW PREFLIGHT\`**
+**Result: `PASS OFF-DEVICE FM813 RECOVERY READINESS`**, preceded by a
+fresh **`PASS INDEPENDENT FM813 APP-TAIL REVIEW PREFLIGHT`**
 inside the same invocation. These are owner-Mac checks of the
 ACTUAL files, not mock CI assertions.
 
 | Item | Owner-confirmed bytes / SHA-256 |
 | --- | --- |
-| A.ulaw | 76,800 B · \`46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc\` |
-| B.ulaw | 76,800 B · \`ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a\` |
-| C.ulaw | 76,800 B · \`eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14\` |
-| DX7+Bass BK11+BBS1 | 8,192 B · \`094120696ccf1f4d92ba7e6c1dc21ffa84bfdab00153d0dde2a56051030465f0\` |
-| Owner's custom key 01 Kick (voice 7) | \`4e9f93d408120f12e72948386029b2cba1881bde9a82329b3a5c956fb246b00b\` |
-| 16-voice BBD1 image | \`93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db\` |
-| Working FM812 parent FWSC | \`e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa\` |
-| FM813 review-only candidate FWSC | \`061d6afb64590ef31a2f05eccaed27f9e2cab9c56476da9e37377e52afc0c162\` |
+| A.ulaw | 76,800 B · `46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc` |
+| B.ulaw | 76,800 B · `ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a` |
+| C.ulaw | 76,800 B · `eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14` |
+| DX7+Bass BK11+BBS1 | 8,192 B · `094120696ccf1f4d92ba7e6c1dc21ffa84bfdab00153d0dde2a56051030465f0` |
+| Owner's custom key 01 Kick (voice 7) | `4e9f93d408120f12e72948386029b2cba1881bde9a82329b3a5c956fb246b00b` |
+| 16-voice BBD1 image | `93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db` |
+| Working FM812 parent FWSC | `e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa` |
+| FM813 review-only candidate FWSC | `061d6afb64590ef31a2f05eccaed27f9e2cab9c56476da9e37377e52afc0c162` |
 
 Checks passed: the stored four-bank **double-read manifest and SHA-256**,
 all 50 DX7 + 10 Bass voices in the backup, 15 unaltered original drum
@@ -595,11 +595,11 @@ sounds and ONLY the edited physical Kick on key 01, exact BBD1 image
 agreement with the reviewed encrypted FM813 FWSC, original JLFS/UFW
 geometry and OEM regions, and **separately installed and verified full
 FM813 recovery Companion** at
-\`~/Applications/B-Boy Companion Beta 1.2.4 FM813 Drum Bridge.app\`.
+`~/Applications/B-Boy Companion Beta 1.2.4 FM813 Drum Bridge.app`.
 The original FM812 Companion has not been overwritten.
 
 The output explicitly says:
-\`NOT FLASH APPROVED / NO USB / NO NOR WRITE / NO M-UPGRADE\`.
+`NOT FLASH APPROVED / NO USB / NO NOR WRITE / NO M-UPGRADE`.
 
 ### Final physical device preflight before a separately approved trial
 
@@ -609,10 +609,10 @@ installation, close any application currently using the MIDI port,
 attach working FM812 as **Felucca** and take a fresh **READ-ONLY
 double-read physical snapshot** (NO BEGIN/DATA/COMMIT/ERASE):
 
-\`\`\`bash
+```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 python3 scripts/beta123_backup_restored_fm812.py --port Felucca
-\`\`\`
+```
 
 It creates a **new** timestamped four-bank snapshot and prints each
 SHA-256. Compare the newly read banks with those in the previous
@@ -620,11 +620,11 @@ Nov 5 manifest; if changed, preserve **both** sets and treat the new
 snapshot as the restore source. Copy the backup folder to a separate
 disk before a firmware trial. Do NOT skip or overwrite this step.
 The firmware recovery package remains the known working FM812
-\`FM-1_812\`, authenticated by the SHA-256 above.
+`FM-1_812`, authenticated by the SHA-256 above.
 
 The controlled experiment, after **specific fresh owner approval**,
 would be (1) preserve verified backups and FWSC hashes, (2) physically
-install only the already reviewed static \`FM-1_813\` candidate through
+install only the already reviewed static `FM-1_813` candidate through
 the separate owner-operated recovery method, (3) check boot and
 custom Kick key 01 / original other 15, (4) check sequencer, effects,
 project persistence, A/B/C and 50+10 DX7/Bass, (5) restore affected
