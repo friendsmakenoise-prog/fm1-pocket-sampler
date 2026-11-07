@@ -82,6 +82,12 @@ class ABCBatchCompleteCompanionTests(unittest.TestCase):
                 src,out,meta,newtab,newhelper=batch.inspect(fm814,dest)
             self.assertEqual(batch.install(src,out,meta,newtab,newhelper),dest)
             self.assertTrue(batch.verify(dest,meta,newtab,newhelper))
+            # New complete app descends from the actual verified FM814
+            # macOS bundle identity, not from the FM813 parent.
+            import plistlib
+            source_id=plistlib.loads((fm814/"Contents/Info.plist").read_bytes())["CFBundleIdentifier"]
+            new_id=plistlib.loads((dest/"Contents/Info.plist").read_bytes())["CFBundleIdentifier"]
+            self.assertEqual(new_id,source_id+batch.SUFFIX)
             self.assertEqual(before,{p.name:p.read_bytes()
                               for p in rt.iterdir() if p.is_file()})
             self.assertTrue(original.exists())
