@@ -47,8 +47,28 @@ static uint8_t b124_drum_raw_xip_match(uint32_t off)
     irq_restore(irq);
     if(rc!=0)return 0u;
     xip=(const volatile uint8_t *)(uintptr_t)FM1_XIP(off);
-    for(i=0u;i<32u;i++)if(raw[i]!=xip[i])return 0u;
-    return 1u;
+    /* The FM812 UFW/JLFS application is encrypted below 0x93000.
+     * Direct SPI flash (fl_read_ram) can return CIPHERTEXT, while the
+     * memory-mapped CPU XIP returns DECRYPTED instructions/data.
+     * The separately allocated A/B/C sample banks are above 0x93000
+     * and have no such difference.
+     *
+     * Match either an already-decoded HAL read or the exact AC791N
+     * app-image XOR/LFSR decrypt, resetting the 0x980F-keyed state
+     * at each 32-byte physical sector slice (see stageaz_fwsc.py).
+     * Do not compare raw ciphertext directly to XIP and reject a
+     * good image. Still independently CRC-check ALL 16 BBD1 voices. */
+    {
+        uint32_t seed=(0x980fu^((off-0x4000u)>>2u))&0xffffu;
+        uint8_t raw_match=1u,decoded_match=1u;
+        for(i=0u;i<32u;i++){
+            uint8_t plain=(uint8_t)(raw[i]^(seed&255u));
+            if(raw[i]!=xip[i])raw_match=0u;
+            if(plain!=xip[i])decoded_match=0u;
+            seed=((seed<<1u)^((seed&0x8000u)?0x1021u:0u))&0xffffu;
+        }
+        return (uint8_t)(raw_match||decoded_match);
+    }
 }
 
 /* Called on startup after flash_ok and BK9 validation, BEFORE DMA audio.
