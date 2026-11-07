@@ -39,8 +39,12 @@ class FM814IdentityOnlyTests(unittest.TestCase):
 
     def fake_fm813_plain(self):
         plain=bytearray(self.flash)
+        # Include the real 16 original ROM sample byte-arrays once
+        # inside the SYNTHETIC linked-program fixture, matching FM813.
+        # Independent BBD1 additionally carries 15 of those unchanged.
         program=(bytes.fromhex("04818000")+b"FM-1_813"+
-                 b"x"*64+b"FM-1_813").ljust(v.LINKED_BYTES,b"\x01")
+                 b"x"*64+b"FM-1_813"+b"".join(self.rom.samples)
+                 ).ljust(v.LINKED_BYTES,b"\x01")
         start=v.BANK_START-v.APP_START
         pad=v.APP_END-v.BANK_END
         app=program+b"\xff"*(start-len(program))+self.bank+b"\xff"*pad
