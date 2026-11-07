@@ -410,6 +410,77 @@ Nothing above sends MIDI, flashes or modifies physical user NOR.
 package still needs independent review, verified sound-bank
 restore capacity and fresh owner authorization before physical trial.
 
+## Owner Mac independent package preflight STOP — 7 November 2026
+
+The user ran `scripts/beta124_fm813_independent_preflight.py` after
+the earlier FM813 review-only packaging attempt, and also ran the
+separate full Companion `--check`. The outcomes were:
+
+```
+STOP FM813 PRE-FLIGHT: STOP independent FM813 preflight:
+source lost original drum arrays or mount
+
+PASS: full FM812 Companion with A/B/C, DX7/Bass and 16-drum editor
+PASS: FOUR verified transfer clients prepared for FM-1_813 (offline)
+PASS: new full FM813 Companion destination available:
+  ~/Applications/B-Boy Companion Beta 1.2.4 FM813 Drum Bridge.app
+NO USB / NO NOR DEVICE WRITES / NO M-UPGRADE
+```
+
+**Confirmed root cause of the firmware-review STOP:** the source
+check used `source.count(b"BB_DRUM_KICK[")==1`. Authentic
+historical C source legitimately contains **two** occurrences:
+the `static const uint8_t BB_DRUM_KICK[5122] = { ... }`
+declaration **and** the `_Static_assert(sizeof(BB_DRUM_KICK) /
+sizeof(BB_DRUM_KICK[0]) == 5122u, ...)` compile-time length
+assertion. The bank mount and kick original ROM were not proven
+missing; this was a false rejection from overly broad substring
+matching.
+
+The independent preflight now has a dedicated
+`verify_original_drum_declarations()` gate that confirms:
+every one of the **16 exact original static C array declarations**
+appears exactly once with its expected original length; the
+read-only BBD1 bridge include appears once; the boot mount call
+appears once; the writable-in-RAM 16-voice pointer and length
+tables are present. Subsequent independent stages still verify
+all original **linked ROM audio bytes**, bank CRCs, app.bin/JLFS
+CRCs and protected manufacturer/UFW regions. No guard has
+been disabled; the false-positive test was replaced by stricter,
+more precise checks.
+
+Five new host regression tests validate authentic C declarations
+with their legitimate `sizeof([0])` references and reject
+missing, duplicated, length-modified or corrupted guard anchors.
+**GitHub Actions run `42318758668` PASS, 40/40 host tests**
+(7 November 2026, commit `ed960689`).
+
+The user's existing FM813 review-only candidate got as far as
+the source validation stage, after successful checks on its FWSC
+identity, protected members, JLFS CRCs and BBD1 bank. This does
+**not** yet establish complete independent preflight success:
+the linked ROM fallback and final region-diff checks still need
+to run.
+
+The separate full FM813 recovery Companion preflight PASSED
+as a *new destination check*; the clone has not yet been installed
+or physically tested.
+
+**Only rerun the independent preflight now** — no reason to
+recompile or recreate a review candidate which already passed
+earlier package-stage checks:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 scripts/beta124_fm813_independent_preflight.py
+```
+
+Still **DO NOT FLASH** FM813. The owner-proven FM812 firmware,
+original 16 sounds and all saved 4-bank NOR backups remain
+the working rollback. Any physical trial requires separate
+explicit approval, backup validation and recovery readiness.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
