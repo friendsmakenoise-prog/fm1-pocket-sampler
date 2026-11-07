@@ -4,6 +4,9 @@
  * Future firmware adaptation requires independently approved storage.
  */
 #include "beta124_drum_image.h"
+#ifndef B124_DRUM_FEED_WDT
+#define B124_DRUM_FEED_WDT() ((void)0)
+#endif
 
 static const uint32_t b124_cap[B124_PADS]={
     8192u,12288u,8192u,16384u,4096u,12288u,8192u,8192u,
@@ -76,6 +79,7 @@ int b124_drum_validate(const uint8_t *src,size_t count,b124_drum_image *out){
         out->slot[i].length=length;
         out->slot[i].capacity=capacity;
         pos+=capacity;
+        B124_DRUM_FEED_WDT(); /* Optional boot-time hardware watchdog */
     }
     if(pos!=B124_BYTES)return -8;
     out->valid=1u;
