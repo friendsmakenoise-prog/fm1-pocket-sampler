@@ -1077,6 +1077,78 @@ regard those files alone as a guaranteed boot recovery path.
 **The FM814 candidate has been independently verified OFF-DEVICE;
 no user action in these steps installs firmware.**
 
+## FIRST PHYSICAL CUSTOM KICK CONFIRMED — FM-1_814
+
+**7 November 2026: owner reports definitive custom Kick01 playback on
+physical FM-1 after manufacturer M-UPGRADE installed FM814.** The
+new Kick is noticeably punchier than the original. This confirms the
+first static BBD1 app-tail sample change is audible on real hardware,
+and physical FM814 firmware boot/audio works. It does NOT establish
+live per-pad sample transfers: the 56-sector 224 KiB BBD1 bank remains
+embedded in checksum-protected app.bin.
+
+Owner also confirms **sample A/B/C and shared DX7+Bass banks are no
+longer available after M-UPGRADE**, consistent with the prior firmware
+upgrade behaviour. Do not confuse these independent user NOR banks
+with the custom Kick stored inside app.bin. The 7 Nov original
+double-read four-bank backup has all files and matching SHA-256:
+`A.ulaw` 46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc;
+`B.ulaw` ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a;
+`C.ulaw` eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14;
+`dx7_bass_bank.bin` 094120696ccf1f4d92ba7e6c1dc21ffa84bfdab00153d0dde2a56051030465f0.
+The combined shared bank has **50 DX7 + 10 Bass**, BK11+BBS1.
+
+### Important restore-transport compatibility gate
+
+The older checked-in `companion/bboy_dx7_wire.py` treats an entire
+post-DX7 region as `FF` padding and **rejects BK11+BBS1**. The
+installed FM814 full Companion is a clone of the existing working
+FM812 → FM813 app, and may contain its own newer local validator;
+the earlier clone checks did not prove its actual installed wire
+module would accept a combined 50-DX7 +10-Bass bank.
+
+**New** `scripts/beta124_fm814_restore_transport_preflight.py`
+checks the saved exact 7 Nov physical four-bank manifest and all
+SHA-256 digests, the installed complete FM814 Companion and
+FM-1_814 identity client, then executes **only** the installed
+`bboy_dx7_wire.py` file/byte validator on the original
+`dx7_bass_bank.bin`. It confirms the existing Bank Transfer DX7
+UI routes to the validated wire. It performs NO USB/MIDI traffic,
+no flash, no NOR writes, no automatic changes to the Mac app.
+
+GitHub Actions run `42371296993` **65/65 offline host tests PASS**,
+including a combined-bank compatible-wire fixture and a fixture
+that deliberately rejects legacy non-FF BBS1 padding.
+
+**Run this OFF-DEVICE before any bank restore:**
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 scripts/beta124_fm814_restore_transport_preflight.py
+```
+
+If it returns **`PASS FM814 READ-ONLY FULL FOUR-BANK RESTORE PREFLIGHT`**,
+the installed full FM814 Companion's transport is compatible with
+the exact saved BK11+BBS1 bank; user may then perform deliberate
+per-bank A/B/C + shared DX7/Bass restore from
+`hardware/ac791n/build/beta124_fm814_manual_trial/FM812_PreTrial_Four_Bank_Backup/`
+with *physical* HOME+SELECT confirmation and a complete readback for
+each bank. The original 7 Nov off-repo four-bank backup remains
+untouched. Reboot and check playback after each bank as appropriate.
+
+If it returns **STOP**, **do not send the DX7/Bass bank yet**:
+inspect the exact reason and repair the full Companion's BBS1
+validator and transfer path before any NOR write. A BBS1 bank must
+not be replaced with a DX7-only 50-voice image, which would lose
+all ten Bass voices. No blind NOR erase, alternate protocol or
+bulk automated upload is approved by this gate.
+
+**After recovery:** verify all A/B/C track sounds, DX7 50 voices,
+Bass 10 voices and that the new Kick01 remains audible. Log user
+results in PR #4. FM814 physical BBD1 playback is confirmed, but
+restore status is not yet confirmed.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
