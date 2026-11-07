@@ -190,3 +190,68 @@ the same fully reviewed four-bank restoration, explicit user approval
 and bootloader recovery verification. Neither a successful Mac link nor
 a successful CRC-neutral candidate proves physical power-cut safety.
 
+
+
+## Owner Mac native FM815 link PASS — 7 November 2026
+
+The owner pulled commit \`9609a4d\` and ran the actual Mac JieLi
+\`--source-only\` and \`--link-review\` gates. All **86/86**
+Beta124/Beta125 tests passed on the Mac. The FM815 native link then
+returned:
+
+- **PASS: NATIVE JIELI LINK PASS; NOT FLASH APPROVED**
+- Native application **340,288 bytes** (FM813 was 340,128)
+- **3,696 bytes free RAM** (minimum 3,072)
+- **11,680 bytes code-to-bank gap** (minimum 8,192)
+- Eight non-fatal compiler warnings, involving inherited unused
+  declarations and C initializer braces
+
+No FM815 firmware was packaged or flashed in this test, and the
+working FM814 and restored four banks are untouched.
+
+### Newly committed independent FM815 review (90/90 CI tests)
+
+\`scripts/beta125_fm815_independent_preflight.py\` is a separately
+implemented, **read-only** full package audit. It authenticates the
+same original owner-installed FM814 trial FWSC; independently decodes
+FM814/FM815 UFW + encrypted NOR flash and JLFS, verifies both app
+CRCs, the exact actual JieLi linked program plus FM815 identities,
+all 16 original ROM fallback samples, unchanged hardware-tested
+static custom Kick01 BBD1 checksum, code/RAM margins and the absence
+of changes to boot, CFG, VM, A/B/C, DX7/Bass or other protected members.
+It also verifies \`BN25\` C source and generated-source SHA. Its
+companion tests exercise a **full synthetic FWSC**, including original
+drum sample arrays, and refusal of tampered firmware, link, bank,
+permission/manifest or memory limits.
+
+**GitHub Actions PASS 90/90**, run \`42423110128\`,
+commit \`7f6d285d\`. This is CI only; the actual FM815
+review-only package still needs to be generated on the Mac.
+
+Now the **next Mac-only step** is:
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+
+python3 scripts/beta125_fm815_readonly_neutral_bridge.py \
+  --package-review-only \
+  --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad01_Edited.bbdk"
+
+python3 scripts/beta125_fm815_independent_preflight.py
+\`\`\`
+
+**STOP on any error.** The kit must be the original existing
+single custom Kick01 kit used for the FM814 build, byte-exact. The
+packager re-links using the JieLi Mac toolchain, pins the exact existing
+bank SHA and emits a new \`REVIEW_ONLY_DO_NOT_FLASH.fwsc\` within
+\`hardware/ac791n/build/beta125_fm815_bn25_readonly/\`. The independent
+preflight is a separate check and may only PASS if the new FWSC,
+live native output, source and original FM814 trial package agree.
+
+A passing preflight would establish **off-device firmware package
+integrity**, NOT live drum uploads, NOR writer safety, power-loss
+atomicity, bootloader recovery, or physical FM815 functionality.
+Do not use M-UPGRADE on this review-only candidate.
