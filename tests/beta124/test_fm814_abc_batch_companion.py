@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"tests/beta124"),str(ROOT/"companion")]
@@ -77,7 +78,8 @@ class ABCBatchCompleteCompanionTests(unittest.TestCase):
             before={p.name:p.read_bytes()
                     for p in rt.iterdir() if p.is_file()}
             dest=Path(tmp)/"Full FM814 ABC Restore.app"
-            src,out,meta,newtab,newhelper=batch.inspect(fm814,dest)
+            with patch.object(c814,"SOURCE",fm813):
+                src,out,meta,newtab,newhelper=batch.inspect(fm814,dest)
             self.assertEqual(batch.install(src,out,meta,newtab,newhelper),dest)
             self.assertTrue(batch.verify(dest,meta,newtab,newhelper))
             self.assertEqual(before,{p.name:p.read_bytes()
@@ -102,8 +104,9 @@ class ABCBatchCompleteCompanionTests(unittest.TestCase):
             f=rt/"bboy_beta120_banks.py"
             source=f.read_text()
             f.write_text(source.replace("drum_ui.attach(self, drums)","pass"))
-            with self.assertRaises((RuntimeError,patcher.Stop)):
-                batch.inspect(fm814,Path(tmp)/"New ABC.app")
+            with patch.object(c814,"SOURCE",fm813):
+                with self.assertRaises((RuntimeError,patcher.Stop)):
+                    batch.inspect(fm814,Path(tmp)/"New ABC.app")
 
     def test_no_firmware_flash_or_usb_in_installer(self):
         content=(ROOT/"scripts/install_beta124_fm814_abc_batch_companion.py").read_text()
