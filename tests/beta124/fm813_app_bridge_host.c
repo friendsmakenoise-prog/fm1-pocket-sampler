@@ -14,6 +14,8 @@ static uint8_t flash_ok=1u;
 static uint8_t fake_bad_raw_read=0u;
 static uint8_t fake_encoded_raw=0u;
 
+static unsigned wdt_feed_count;
+static void fm1_wdt_feed(void){wdt_feed_count++;}
 static uint32_t irq_save(void){return 0u;}
 static void irq_restore(uint32_t x){(void)x;}
 static int fl_read_ram(uint32_t off,uint8_t *dst,uint32_t n){
@@ -46,11 +48,13 @@ void b124_host_reset(const uint8_t *bank,size_t n){
     flash_ok=1u;
     fake_bad_raw_read=0u;
     fake_encoded_raw=0u;
+    wdt_feed_count=0u;
     b124_drum_bank_active=0u;
 }
 void b124_host_set_flash_ok(unsigned ok){flash_ok=ok?1u:0u;}
 void b124_host_set_bad_raw(unsigned bad){fake_bad_raw_read=bad?1u:0u;}
 void b124_host_set_encoded_raw(unsigned encoded){fake_encoded_raw=encoded?1u:0u;}
+unsigned b124_host_wdt_feeds(void){return wdt_feed_count;}
 int b124_host_mount(void){
     b124_drum_boot_mount();
     return (int)b124_drum_bank_active;
