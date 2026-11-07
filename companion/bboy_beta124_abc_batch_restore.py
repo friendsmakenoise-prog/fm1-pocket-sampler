@@ -112,12 +112,14 @@ def restore_three(folder,port,typed,*,sender=None,confirm=None,
     for slot in SLOT_NAMES:
         row=validated["slots"][slot]
         source=Path(row["source"])
-        # Validate a second time just before opening the slot's USB
-        # transaction: an archive file may change during a long batch.
-        verified_file(source,SAMPLE_BYTES,row["sha256"])
         if progress:
             progress("ABC batch: checking Sample "+slot,len(completed),3)
         try:
+            # Validate immediately before opening this slot's USB session:
+            # a source could change after the preceding bank succeeds.
+            # Keep this INSIDE the failure handler so a stopped batch
+            # always reports which earlier slots were verified.
+            verified_file(source,SAMPLE_BYTES,row["sha256"])
             def begin(slot=slot):
                 return confirm(slot)
             result=sender(slot,source,port,"backup-replace",
