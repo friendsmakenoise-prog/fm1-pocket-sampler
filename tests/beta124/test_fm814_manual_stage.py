@@ -70,7 +70,9 @@ class TrialInIgnoredBuild(unittest.TestCase):
                 broken=bytearray(image)
                 broken[3]^=1
                 (dest/stage.FW_FILE).write_bytes(broken)
-                with self.assertRaisesRegex(stage.Stop,"SHA-256 mismatch"):
+                # The immutable-file checker comes from the FM813
+                # staging module, and raises its own RuntimeError subclass.
+                with self.assertRaisesRegex(RuntimeError,"SHA-256 mismatch"):
                     stage.verify(dest)
 
     def test_never_stages_outside_ignored_repo_build(self):
