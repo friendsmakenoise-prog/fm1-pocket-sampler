@@ -90,6 +90,19 @@ def inspect_neutral(image):
          "16 valid pad records required")
     return details
 
+def inspect_compatible(image):
+    """Accept strictly validated legacy BBD1 or validated BN25 bank.
+
+    This is essential for a SECOND hot-swap: only the first transaction
+    starts with duplicated legacy metadata. A damaged/mixed BN25 pair
+    may never be interpreted as an ordinary legacy bank.
+    """
+    need(len(image)==drums.TOTAL_BYTES, "incorrect original BBD1 length")
+    if (image[MARKER_OFFSET:MARKER_OFFSET+4]==MARKER or
+        image[SECTOR+MARKER_OFFSET:SECTOR+MARKER_OFFSET+4]==MARKER):
+        return inspect_neutral(image)
+    return drums.inspect_image(image)
+
 def _solve(effects,target):
     """GF(2) elimination for a 32-bit free nonce and 16-bit JLFS CRC target."""
     pivots={}
@@ -115,11 +128,11 @@ def _solve(effects,target):
     return answer
 
 def make_crc_neutral(app,kit,key):
-    """First-update experiment against the intact dual-identical FM814 bank.
+    """One-pad experiment against validated legacy BBD1 or prior BN25 bank.
 
     Returns candidate APP bytes + report; DOES NOT send or save a firmware.
-    The current FM814 reader rejects the new two-header encoding. Only a
-    separately linked and validated future firmware may mount it.
+    The current FM814 reader rejects BN25. Only a separately linked and
+    validated future firmware may mount it.
     """
     need(isinstance(app,bytes) and len(app)==APP_END-APP,
          "full decrypted FM814 app.bin required")
@@ -129,7 +142,7 @@ def make_crc_neutral(app,kit,key):
          (BASE-APP)%SECTOR==0xEE0, "pinned BBD1 geometry changed")
     start=BASE-APP
     old=app[start:start+drums.TOTAL_BYTES]
-    old_info=drums.inspect_image(old)
+    old_info=inspect_compatible(old)
     need(len(old_info["pads"])==16,"original 16 pad image invalid")
     replacement=drums.image_from_kit(kit)
     selected=drums.KEY_TO_VOICE[key-1]
