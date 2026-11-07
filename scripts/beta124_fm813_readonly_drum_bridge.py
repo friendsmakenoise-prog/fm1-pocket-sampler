@@ -208,6 +208,34 @@ def layout_app_image(linked,bank):
          "bank app slack/trailing padding not FF")
     return app
 
+def package_review_metrics(parent,firmware,linked,bank):
+    """Build a testable report from exact JLFS geometry, never a stale local.
+
+    In particular, the 220-byte space after BBD1 is a separate
+    APP_END - BBD1_END constant, NOT the local `tail` defined in
+    layout_app_image(). Keep report construction covered by host tests.
+    """
+    need(0<len(linked)<=MAX_LINKED,
+         "invalid linked application size for package metrics")
+    need(len(bank)==BBD1_END-BBD1_BASE,
+         "drum image length drift in package metrics")
+    gap=BBD1_BASE-APP_START-len(linked)
+    tail=APP_END-BBD1_END
+    need(gap>=LINK_RESERVE and tail==220,
+         "app-tail package report geometry changed")
+    return {"parent_fm812_sha256":sha(parent),
+        "fwsc_sha256":sha(firmware),"linked_sha256":sha(linked),
+        "linked_bytes":len(linked),"max_linked_bytes":MAX_LINKED,
+        "free_before_bbd1":gap,
+        "free_after_bbd1":tail,"reserved_link_margin":LINK_RESERVE,
+        "drum_bank_base":hex(BBD1_BASE),"drum_bank_end_exclusive":hex(BBD1_END),
+        "drum_bank_bytes":len(bank),"drum_bank_sha256":sha(bank),
+        "app_crc_covers_drum_bank":True,"runtime_drum_write_enabled":False,
+        "fallback_rom_drums_retained":True,
+        "oem_nonflash_members_preserved":True,
+        "flash_approved":False,"device_access":False}
+
+
 def package_parent(root,linked,bank):
     """Strict pure in-memory package rebuild; never operate on connected FM-1."""
     be,drums=boundaries()
@@ -272,17 +300,7 @@ def package_parent(root,linked,bank):
     need(fw.crc(plain[be.APP:be.APP+be.APP_LEN])==
          be.section_rows(plain)["app"]["data_crc"],
          "final decoded app.bin CRC failed")
-    return firmware,{"parent_fm812_sha256":sha(parent),
-        "fwsc_sha256":sha(firmware),"linked_sha256":sha(linked),
-        "linked_bytes":len(linked),"max_linked_bytes":MAX_LINKED,
-        "free_before_bbd1":pre-len(linked),
-        "free_after_bbd1":tail,"reserved_link_margin":LINK_RESERVE,
-        "drum_bank_base":hex(BBD1_BASE),"drum_bank_end_exclusive":hex(BBD1_END),
-        "drum_bank_bytes":len(bank),"drum_bank_sha256":sha(bank),
-        "app_crc_covers_drum_bank":True,"runtime_drum_write_enabled":False,
-        "fallback_rom_drums_retained":True,
-        "oem_nonflash_members_preserved":True,
-        "flash_approved":False,"device_access":False}
+    return firmware,package_review_metrics(parent,firmware,linked,bank)
 
 def build(root=ROOT,*,link=False,package=False,kit_path=None):
     root=Path(root).resolve()
