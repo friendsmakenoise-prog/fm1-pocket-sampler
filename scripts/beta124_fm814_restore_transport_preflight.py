@@ -94,6 +94,10 @@ def audit(backup=BACKUP,app=APP):
             ) from exc
     finally:
         sys.path[:]=before
+        # The gate is a one-shot inspection, not a running Companion.
+        # Avoid leaving an imported app-local codec in this process.
+        if existing is None:
+            sys.modules.pop("bboy_dx7_wire_legacy",None)
     need(loaded==old,
          "FM814 wire transport reloaded a non-byte-exact DX7+Bass backup")
     need(isinstance(info,dict) and info.get("image_sha256")==sha(old),
