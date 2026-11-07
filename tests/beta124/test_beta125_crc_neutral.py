@@ -86,6 +86,33 @@ class CRCNeutralHost(unittest.TestCase):
             with self.assertRaises((trial.Stop,drums.DrumError),msg=str(offset)):
                 trial.inspect_neutral(bytes(changed))
 
+    def test_second_and_third_updates_preserve_same_app_crc(self):
+        kit,baseline=app_fixture()
+        first=kit.replace_key(1,b"\x73"*1000,"FIRST")
+        app1,proof1=trial.make_crc_neutral(baseline,first,1)
+        second=first.replace_key(2,b"\x44"*800,"SECOND")
+        app2,proof2=trial.make_crc_neutral(app1,second,2)
+        third=second.replace_key(8,b"\x55"*900,"THIRD")
+        app3,proof3=trial.make_crc_neutral(app2,third,8)
+        self.assertEqual(trial.crc16(baseline),trial.crc16(app1))
+        self.assertEqual(trial.crc16(app1),trial.crc16(app2))
+        self.assertEqual(trial.crc16(app2),trial.crc16(app3))
+        self.assertEqual(proof2["old_bank_sha256"],proof1["new_bank_sha256"])
+        self.assertEqual(proof3["old_bank_sha256"],proof2["new_bank_sha256"])
+        self.assertEqual(len(trial.inspect_compatible(
+            app3[trial.BASE-trial.APP:trial.END-trial.APP])["pads"]),16)
+        self.assertFalse(proof3["power_loss_atomic"])
+
+    def test_damaged_bn25_prior_header_is_not_accepted_as_legacy(self):
+        kit,app=app_fixture()
+        changed,_=trial.make_crc_neutral(app,kit.replace_key(1,b"\x90"*1000),1)
+        offset=trial.BASE-trial.APP
+        corrupted=bytearray(changed)
+        corrupted[offset+trial.SECTOR+trial.MARKER_OFFSET]^=1
+        with self.assertRaises((drums.DrumError,trial.Stop)):
+            trial.make_crc_neutral(bytes(corrupted),
+                kit.replace_key(1,b"\x90"*1000).replace_key(2,b"\x80"*800),2)
+
     def test_native_c_accepts_neutral_header_and_rejects_corruption(self):
         cc=shutil.which("cc")
         if not cc:self.skipTest("host compiler unavailable")
