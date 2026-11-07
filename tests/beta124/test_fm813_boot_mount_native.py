@@ -39,6 +39,8 @@ class FM813BootMountTests(unittest.TestCase):
                 getattr(native,fn).restype=ctypes.c_uint if fn.startswith("b124_host_") else None
             native.b124_host_mount.argtypes=[]
             native.b124_host_mount.restype=ctypes.c_int
+            native.b124_host_wdt_feeds.argtypes=[]
+            native.b124_host_wdt_feeds.restype=ctypes.c_uint
             kit=bank.Kit([bytes([i+2])*n for i,n in enumerate(bank.ORIGINAL_LENGTHS)])
             # First drum physically mapped from pad 1 to internal voice 7.
             edited=kit.replace_key(1,b"\x99"*125,"TEST KICK")
@@ -49,6 +51,7 @@ class FM813BootMountTests(unittest.TestCase):
                 native.b124_host_reset(ctypes.addressof(copy),len(data))
             reset()
             self.assertEqual(native.b124_host_mount(),1)
+            self.assertGreaterEqual(native.b124_host_wdt_feeds(),16)
             for i in range(16):
                 self.assertEqual(native.b124_host_is_rom(i),0)
                 self.assertEqual(native.b124_host_length(i),len(edited.samples[i]))
