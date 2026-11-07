@@ -30,36 +30,54 @@ static uint32_t b124_crc(const uint8_t *p,size_t n){
     }
     return ~crc;
 }
+/* BN25 is an OFFLINE-PROVEN future extension. Its two metadata sectors
+ * describe the same 16 pads but the SECOND header has a reserved 4-byte
+ * CRC16 compensating nonce at bytes 32..35 and its own CRC32 at 28..31.
+ * No physical NOR writer, runtime permission or USB command is added.
+ * Old BBD1 dual-identical metadata is still accepted unchanged. */
+static uint32_t b124_meta_crc(const uint8_t *m){
+    uint32_t c=0xffffffffu;size_t off;unsigned bit;
+    for(off=0u;off<B124_SECTOR;off++){
+        if(off>=28u&&off<32u)continue;
+        c^=m[off];
+        for(bit=0u;bit<8u;bit++)
+            c=(c>>1u)^(0xedb88320u&(0u-(c&1u)));
+    }
+    return ~c;
+}
 unsigned b124_physical_key_to_voice(unsigned key){
     return key>=1u&&key<=B124_PADS?b124_keys[key-1u]:0xffffffffu;
 }
 int b124_drum_validate(const uint8_t *src,size_t count,b124_drum_image *out){
     uint32_t pos=B124_META_SECTORS*B124_SECTOR;
-    uint32_t i,j,calc=0xffffffffu;
+    uint32_t i,j,calc;
     const uint8_t *m=src;
+    uint8_t ext;
     if(out){out->valid=0u;for(i=0u;i<B124_PADS;i++){
         out->slot[i].data=0;out->slot[i].length=0u;
         out->slot[i].capacity=0u;out->slot[i].rate_hz=0u;}}
     if(!src||!out||count!=B124_BYTES)return -1;
-    for(i=0u;i<B124_SECTOR;i++)
-        if(src[i]!=src[i+B124_SECTOR])return -2;
+    ext=(uint8_t)(src[36u]=='B'&&src[37u]=='N'&&
+                  src[38u]=='2'&&src[39u]=='5'&&
+                  src[B124_SECTOR+36u]=='B'&&
+                  src[B124_SECTOR+37u]=='N'&&
+                  src[B124_SECTOR+38u]=='2'&&
+                  src[B124_SECTOR+39u]=='5');
+    for(i=0u;i<B124_SECTOR;i++){
+        if(src[i]!=src[i+B124_SECTOR] &&
+           !(ext && i>=28u && i<36u))return -2;
+    }
     if(m[0]!='B'||m[1]!='B'||m[2]!='D'||m[3]!='1'||
        b124_u32(m+4u)!=1u||b124_u32(m+8u)!=B124_PADS||
        b124_u32(m+12u)!=B124_META_SECTORS||
        b124_u32(m+16u)!=54u||b124_u32(m+20u)!=B124_BYTES)
        return -3;
-    /* CRC32 covers bytes 0..27 and 32..4095, excluding checksum at 28..31. */
-    {
-        uint32_t crc=0xffffffffu;size_t off;unsigned bit;
-        for(off=0u;off<B124_SECTOR;off++){
-            if(off>=28u&&off<32u)continue;
-            crc^=m[off];
-            for(bit=0u;bit<8u;bit++)
-                crc=(crc>>1u)^(0xedb88320u&(0u-(crc&1u)));
-        }
-        calc=~crc;
-    }
+    /* Each BN25 metadata copy has independently validated CRC32.
+     * Extension never relaxes per-pad rate, length, CRC32 or FF padding. */
+    calc=b124_meta_crc(m);
     if(calc!=b124_u32(m+28u))return -4;
+    if(ext&&b124_meta_crc(src+B124_SECTOR)!=
+            b124_u32(src+B124_SECTOR+28u))return -9;
     for(i=0u;i<B124_PADS;i++){
         const uint8_t *row=m+64u+40u*i;
         uint32_t id=b124_u32(row);
