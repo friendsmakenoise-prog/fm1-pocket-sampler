@@ -345,6 +345,71 @@ Even if all three checks succeed, **DO NOT FLASH** without fresh
 hardware trial approval, validated FM812 rollback, verified current
 four-bank NOR backup and a functioning full FM813 recovery Companion.
 
+## Owner Mac FM813 review packager report NameError — 7 November 2026
+
+The owner passed the real native JieLi link (340,128 B app,
+3,696 B RAM free, 11,840 B gap) and then ran the
+`--package-review-only --kit "...FM812_Drums_Pad01_Edited.bbdk"`
+command. The compiler returned the same eight non-fatal warnings,
+but the host Python packaging function crashed at its **report
+dictionary**:
+
+```
+NameError: name 'tail' is not defined
+scripts/beta124_fm813_readonly_drum_bridge.py:
+  package_parent() -> "free_after_bbd1":tail
+```
+
+**Confirmed cause:** previous refactoring moved the `tail`
+local to `layout_app_image()` while `package_parent()` still
+referenced that unbound name after its UFW/JLFS construction and
+internal roundtrip checks. The actual post-BBD1 tail is
+`APP_END - BBD1_END = 0x920DC - 0x92000 = 220 bytes`.
+This was a **host report-generation bug**, not a JieLi build
+failure or evidence of firmware boot success. The
+`REVIEW_ONLY_DO_NOT_FLASH.fwsc` output and its complete
+independent preflight **have not yet been confirmed**.
+
+The fix introduces pure, unit-testable
+`package_review_metrics(parent,firmware,linked,bank)`
+with all report fields, explicit 220-byte JLFS tail, 8KiB
+pre-bank reserve, full BBD1 length, SHA-256 digests and the
+mandatory `flash_approved=False` and
+`runtime_drum_write_enabled=False` status. The actual
+`package_parent()` invokes this helper after finishing its
+existing firmware package checks, avoiding inaccessible locals.
+New regression test uses the **owner's exact 340,128-byte linked
+size**, asserts 11,840-byte pre-bank gap, 220-byte post-bank tail,
+and fails closed on link-size or image-size drift.
+
+**GitHub host CI run `42318327312`: 35/35 tests PASS.**
+The regression test includes the report-construction step that
+previously threw NameError. The native JieLi Mac compiler
+and exact owner FM812 FWSC packaging must still be rerun by
+the owner; host CI does not recreate those artifacts.
+
+**Next Mac command (off-device only; source/link already proved):**
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+
+python3 scripts/beta124_fm813_readonly_drum_bridge.py \
+  --package-review-only \
+  --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad01_Edited.bbdk"
+
+# Run only if packaging returns PASS:
+python3 scripts/beta124_fm813_independent_preflight.py
+
+# Also verify a separate, COMPLETE recovery Companion clone can be prepared:
+python3 scripts/install_beta124_fm813_companion.py --check
+```
+
+Nothing above sends MIDI, flashes or modifies physical user NOR.
+**Do not use M-UPGRADE for any FM813 review image.** A completed
+package still needs independent review, verified sound-bank
+restore capacity and fresh owner authorization before physical trial.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
