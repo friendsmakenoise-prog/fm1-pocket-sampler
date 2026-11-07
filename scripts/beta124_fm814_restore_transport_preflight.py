@@ -59,21 +59,41 @@ def audit(backup=BACKUP,app=APP):
          "mido.open_input" not in source and
          "subprocess." not in source,
          "wire module has unexpected import-time/hardware code")
-    symbols=runpy.run_path(str(wire_file))
-    inspect=symbols.get("inspect_bank")
-    read=symbols.get("read_bank")
-    need(callable(inspect) and callable(read),
-         "installed DX7 0x04 file validator/read function absent")
+    # The installed FM814 wire may delegate its BK11 codec to
+    # bboy_dx7_wire_legacy.py, which belongs to the app's own runtime.
+    # runpy does NOT automatically add a script's directory to sys.path.
+    # The earlier preflight erroneously produced ModuleNotFoundError here
+    # despite the verified full app containing that legacy module.
+    legacy=runtime/"bboy_dx7_wire_legacy.py"
+    need(legacy.is_file() and not legacy.is_symlink(),
+         "FULL FM814 app is missing its own legacy DX7 codec helper")
+    existing=sys.modules.get("bboy_dx7_wire_legacy")
+    if existing is not None:
+        origin=getattr(existing,"__file__",None)
+        need(origin is not None and Path(origin).resolve()==legacy.resolve(),
+             "foreign legacy DX7 helper already loaded; refusing ambiguous validation")
+    before=list(sys.path)
     try:
-        info=inspect(old)
-        loaded=read(backup/"dx7_bass_bank.bin")
-    except (ValueError,RuntimeError,KeyError) as exc:
-        raise Stop(
-            "installed FM814 Companion's DX7 wire module REJECTS the combined "
-            "50 DX7 + 10 Bass BK11+BBS1 backup: "+str(exc)+". "
-            "DO NOT ATTEMPT DX7/BASS RESTORE YET. "
-            "A separate, audited full-app BBS1-compatible client is required."
-        ) from exc
+        # Keep this scope during BOTH import and function calls in case a
+        # validator lazily imports the installed legacy helper.
+        sys.path.insert(0,str(runtime))
+        try:
+            symbols=runpy.run_path(str(wire_file))
+            inspect=symbols.get("inspect_bank")
+            read=symbols.get("read_bank")
+            need(callable(inspect) and callable(read),
+                 "installed DX7 0x04 file validator/read function absent")
+            info=inspect(old)
+            loaded=read(backup/"dx7_bass_bank.bin")
+        except (ValueError,RuntimeError,KeyError) as exc:
+            raise Stop(
+                "installed FM814 Companion's DX7 wire module REJECTS the combined "
+                "50 DX7 + 10 Bass BK11+BBS1 backup: "+str(exc)+". "
+                "DO NOT ATTEMPT DX7/BASS RESTORE YET. "
+                "A separate, audited full-app BBS1-compatible client is required."
+            ) from exc
+    finally:
+        sys.path[:]=before
     need(loaded==old,
          "FM814 wire transport reloaded a non-byte-exact DX7+Bass backup")
     need(isinstance(info,dict) and info.get("image_sha256")==sha(old),
