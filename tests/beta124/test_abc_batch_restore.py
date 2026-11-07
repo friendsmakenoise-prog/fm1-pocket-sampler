@@ -155,7 +155,8 @@ class ABCBatchOfflineTests(unittest.TestCase):
                 return {"slot":slot,
                         "sha256":abc.sha(Path(path).read_bytes()),
                         "readback_verified":True}
-            with self.assertRaisesRegex(abc.Stop,"SHA-256 changed"):
+            with self.assertRaisesRegex(abc.Stop,
+                    "HALTED AT SAMPLE B; verified completed slots: A.*SHA-256 changed"):
                 abc.restore_three(folder,"Felucca",abc.PHRASE,
                                   sender=sender,confirm=lambda slot:None)
             self.assertEqual(called,["A"])
