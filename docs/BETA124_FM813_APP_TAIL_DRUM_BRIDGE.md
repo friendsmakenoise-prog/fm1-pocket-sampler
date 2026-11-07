@@ -229,6 +229,66 @@ Do **not** run `--package-review-only` or any updater until the
 source and native link gates succeed and the new build is independently
 reviewed. No physical FM813 flash or NOR write has occurred.
 
+## FM813 native JieLi build STOP: generated Bass validator include — 7 November 2026
+
+After the guarded boot-hook fix, the owner reran the original Mac
+commands. The **source-only transform PASSED**:
+
+```
+PASS: SOURCE ONLY — NO PHYSICAL DRUM WRITES
+App-tail BBD1: 0x5A000..0x91FFF | 229,376 B
+NO MIDI / NO APP-RUNTIME NOR WRITES / NO M-UPGRADE
+```
+
+The first actual native JieLi C compiler invocation then STOPPED:
+
+```
+fatal error: 'Beta123_BK11B_DX7_BASS_VALIDATOR.c' file not found
+#include "Beta123_BK11B_DX7_BASS_VALIDATOR.c"
+```
+
+**Confirmed cause:** FM812 was built in
+`hardware/ac791n/build/beta123_dx7_bass_nor/`, where
+`scripts/beta123_fm812_with_bass.py` generates both the parent
+`FM812 ... SOURCE_ONLY.c` and a separate, included
+`Beta123_BK11B_DX7_BASS_VALIDATOR.c`. FM813 inherited the latter
+`#include` but compiled from its own new build folder. The actual
+JieLi linker includes that *new folder*, not FM812's private build
+folder. The shared `bk11b_bank.c` core is present; the generated
+BBS1-aware validator must be staged locally too.
+
+**Fix in `scripts/beta124_fm813_readonly_drum_bridge.py`:**
+`stage_fm812_validator(root,out,source)` now runs in both
+`--source-only` and `--link-review`, *before* invoking the native
+compiler. It requires the exact single inherited `#include`, reads
+the SHA-pinned original `hardware/ac791n/project/bk11b_bank.c`,
+regenerates its BBS1 validator using the previously audited FM812
+`beta123_fm812_with_bass.validator` logic, and compares byte-for-byte
+with the **existing successful FM812 generated validator**. It also
+requires the FM812 `Beta123_Bass_Review_Report.json` to authenticate
+the file's SHA-256. Only then is an identical copy staged in the
+FM813 build folder. It never alters the FM812 parent and refuses
+stale/different staged files or symlinks.
+
+**GitHub host CI**: run `42316968337` **PASS 34/34 tests**, including
+three new generated-dependency integrity, repeat-staging and
+tampering/refusal checks. This proves the missing include is
+staged correctly in a simulated build folder. It is *not* evidence
+that the FM813 Mac native linker now passes.
+
+**Exact safe Mac rerun:**
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 scripts/beta124_fm813_readonly_drum_bridge.py --source-only
+python3 scripts/beta124_fm813_readonly_drum_bridge.py --link-review
+```
+
+Neither operation writes to FM-1 or runs M-UPGRADE. Do not flash any
+FM813 candidate. The actual native link, linked-code size and RAM
+remain the next required checkpoint.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
