@@ -481,6 +481,90 @@ original 16 sounds and all saved 4-bank NOR backups remain
 the working rollback. Any physical trial requires separate
 explicit approval, backup validation and recovery readiness.
 
+## Owner Mac complete independent FM813 preflight PASS — 7 November 2026
+
+**The owner independently decrypted and verified the actual FM813 review-only
+FWSC successfully ON THE MAC.** This is separate from the Linux CI host tests
+and the earlier native JieLi link:
+
+```
+PASS INDEPENDENT FM813 APP-TAIL REVIEW PREFLIGHT
+FM812 parent: e62d47cb1456b1bee5dddda90947da79722d046e2bbff423e8d5b971655038aa
+FM813 review: 061d6afb64590ef31a2f05eccaed27f9e2cab9c56476da9e37377e52afc0c162
+Native app bytes: 340128 max: 343776
+BBD1 bank: physical 0x5A000..0x91FFF, 56 sectors
+15+1 original ROM fallback sounds preserved: 16
+Static BBD1 image SHA256: 93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db
+Original JLFS geometry + boot/CFG/VM/UFW members preserved
+NOT FLASH APPROVED, NO USB/NOR DEVICE ACCESS
+```
+
+The independent review validated all original ROM sample bytes in the
+linked program, BBD1 sample/header CRCs, UFW identity, app.bin and app-area
+JLFS CRCs, and byte protection outside the permitted app and two headers.
+It **does not establish physical playback or NOR preservation across
+M-UPGRADE**. This bank remains a static asset inside the CRC-covered app
+partition; no live drum-writing service is authorised.
+
+### Final recoverability checkpoint — new read-only guard
+
+`scripts/beta124_fm813_recovery_readiness.py` combines ALL of:
+
+1. Exact `FM812` double-read, four-bank backup manifest, matching SHA-256
+   digests of `A.ulaw`, `B.ulaw`, `C.ulaw` and
+   `dx7_bass_bank.bin`, with fully valid **50 DX7 + 10 Bass** bank.
+2. Exact one-sound edited kit: **only internal voice 7 / physical key 01
+   Kick changed**, the other 15 remain byte-identical to original ROM.
+3. The verified one-Kick BBD1 image SHA is **identical to the static
+   BBD1 embedded in the independently reviewed FM813 FWSC**.
+4. A separately installed **complete FM813 recovery Companion** verified
+   against the source full FM812 Companion, including four approved
+   identity gates and unchanged drum edit panel.
+5. It reruns the complete FM813 independent JLFS/UFW/ROM preflight and
+   checks review-only/no-write status again.
+
+GitHub CI `42320595161` **45/45 host tests PASS**, including five new
+off-device recoverability tests. These tests use *synthetic* backup data
+for malformed/double-read/hash negative cases and never claim physical
+device transfer validation.
+
+The user previously completed
+`scripts/install_beta124_fm813_companion.py --check`
+and got **PASS for a new destination available**. This is not equivalent
+to installing and running that app. The next stage is **off-device only**:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+
+# Create the SEPARATE full FM813 restoration Companion app (not FM812
+# and not a replacement for the working full Companion).
+python3 scripts/install_beta124_fm813_companion.py --install
+python3 scripts/install_beta124_fm813_companion.py --check
+
+# Verify the same original one-Kick image is actually in the review
+# firmware, and all four old physical NOR banks can be restored.
+python3 scripts/beta124_fm813_recovery_readiness.py \
+  --backup-dir "$HOME/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/FM812_NOR_20261105T152525455016Z" \
+  --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad01_Edited.bbdk"
+```
+
+The named backup directory is the previously confirmed owner physical
+FM812 double-read snapshot; if it has been moved or later NOR content
+has changed, use the current validated double-read snapshot directory
+instead. A historical valid backup does not prove the current physical
+banks still match. All three steps are Mac file operations only;
+the final check explicitly prints **NOT FLASH APPROVED**.
+If the clone already exists, **do not rerun --install**: `--check`
+verifies it without overwriting.
+
+The separate FM813 Companion is intended for **recovery readiness**,
+not automatic NOR restoration. If a future owner-authorised firmware
+trial triggers the earlier M-UPGRADE NOR bank erasure, use separately
+approved guarded per-bank restore/readback. **NO FM813 FLASH has
+occurred**. A physical trial still requires specific fresh owner
+approval, physical backup verification and documented rollback.
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
