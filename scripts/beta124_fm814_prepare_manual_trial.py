@@ -33,6 +33,9 @@ DEST=ROOT/"hardware/ac791n/build/beta124_fm814_manual_trial"
 FRESH=previous.FRESH
 KIT=previous.KIT
 FW=version.OUT/version.FILENAME
+# Pinned to actual independent Mac preflight, 7 Nov 2026.  A
+# differently packaged candidate MUST NOT enter the manual trial.
+VERIFIED_FM814_SHA="33df635e4c71dd8a661a7522165d9541a8081edd08abe0fe042abbfc55c3fad7"
 ROLLBACK=previous.PARENT
 FW_FILE="FM814_Custom_Kick_MANUAL_TRIAL.fwsc"
 RECOVERY_FILE="FM812_Known_Good_ROLLBACK.fwsc"
@@ -72,6 +75,8 @@ def audit(fresh=FRESH,kit=KIT):
          "separate FULL FM814 recovery Companion is not installed")
     result=independent.check(ROOT)
     fwsha=result["fm814_sha256"]
+    need(fwsha==VERIFIED_FM814_SHA,
+         "FM814 differs from owner's independently verified Mac FWSC SHA")
     need(result["app_tail_unchanged"] is True and
          result["original_roms_preserved"] is True and
          result["flash_approved"] is False and
@@ -124,8 +129,9 @@ def build(target=DEST,fresh=FRESH,kit=KIT):
            "FULL separate FM814 Companion and readback/reboot validation.\n\n"
            "If FM814 fails, STOP and capture the error before trying an\n"
            "unreviewed recovery method. The exact known-good FM812 firmware\n"
-           "and 4-bank physical backup are in this folder. Recover using\n"
-           "the established manufacturer procedure only if accessible.\n")
+           "and 4-bank physical backup are in this folder. M-UPGRADE may\n"
+           "refuse old identities/downgrades; FM812 rollback is NOT proven\n"
+           "from FM814. Confirm a supported recovery route first.\n")
         p=temp/README
         p.write_text(notes,encoding="utf-8")
         files[README]={"bytes":p.stat().st_size,"sha256":sha(p.read_bytes())}
@@ -188,6 +194,8 @@ def verify(target=DEST):
              "staged file manifest invalid "+name)
         data=previous.exact_file(folder/name,meta["sha256"],name)
         need(len(data)==meta["bytes"],"staged file size drift: "+name)
+    need(report["fm814_sha256"]==VERIFIED_FM814_SHA,
+         "manual bundle FM814 SHA differs from verified Mac preflight")
     need(files[FW_FILE]["sha256"]==report["fm814_sha256"] and
          files[RECOVERY_FILE]["sha256"]==version.FM812_SHA and
          all(files[SOUNDS+"/"+name]["sha256"]==digest
