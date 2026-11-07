@@ -65,7 +65,8 @@ class FM813IndependentSourceContract(unittest.TestCase):
     def test_reject_duplicate_and_wrong_declared_lengths(self):
         needle=b"static const uint8_t BB_DRUM_KICK[5122]"
         self.assertEqual(self.source.count(needle),1)
-        altered=self.source.replace(needle,needle+b"\n"+needle,1)
+        duplicate=b"static const uint8_t BB_DRUM_KICK[5122] = {\n    0,\n};\n"
+        altered=self.source.replace(needle,duplicate+needle,1)
         with self.assertRaisesRegex(RuntimeError,"declaration absent/duplicated"):
             review.verify_original_drum_declarations(altered,EXPECTED)
         altered=self.source.replace(needle,b"static const uint8_t BB_DRUM_KICK[5123]",1)
