@@ -12,12 +12,21 @@ static const uint8_t *BB_SAMPLE_DATA[16];
 static uint32_t BB_SAMPLE_LENGTH[16];
 static uint8_t flash_ok=1u;
 static uint8_t fake_bad_raw_read=0u;
+static uint8_t fake_encoded_raw=0u;
 
 static uint32_t irq_save(void){return 0u;}
 static void irq_restore(uint32_t x){(void)x;}
 static int fl_read_ram(uint32_t off,uint8_t *dst,uint32_t n){
     if(off<0x5a000u||off+n>0x92000u||!dst)return -1;
     memcpy(dst,simulated_flash+(off-0x5a000u),n);
+    if(fake_encoded_raw){
+        uint32_t seed=(0x980fu^((off-0x4000u)>>2u))&0xffffu;
+        uint32_t i;
+        for(i=0u;i<n;i++){
+            dst[i]^=(uint8_t)(seed&255u);
+            seed=((seed<<1u)^((seed&0x8000u)?0x1021u:0u))&0xffffu;
+        }
+    }
     if(fake_bad_raw_read && n)dst[0]^=0x11u;
     return 0;
 }
@@ -36,10 +45,12 @@ void b124_host_reset(const uint8_t *bank,size_t n){
     }
     flash_ok=1u;
     fake_bad_raw_read=0u;
+    fake_encoded_raw=0u;
     b124_drum_bank_active=0u;
 }
 void b124_host_set_flash_ok(unsigned ok){flash_ok=ok?1u:0u;}
 void b124_host_set_bad_raw(unsigned bad){fake_bad_raw_read=bad?1u:0u;}
+void b124_host_set_encoded_raw(unsigned encoded){fake_encoded_raw=encoded?1u:0u;}
 int b124_host_mount(void){
     b124_drum_boot_mount();
     return (int)b124_drum_bank_active;
