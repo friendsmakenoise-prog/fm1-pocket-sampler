@@ -1187,6 +1187,99 @@ Bass 10 voices and that the new Kick01 remains audible. Log user
 results in PR #4. FM814 physical BBD1 playback is confirmed, but
 restore status is not yet confirmed.
 
+## FM814 full restored-bank compatibility PASS on actual owner Mac — 7 Nov 2026
+
+After the previous OFF-DEVICE `bboy_dx7_wire_legacy` import-path
+fix, the owner pulled `feature/beta124-drum-swap` through
+`9f46380` and executed
+`python3 scripts/beta124_fm814_restore_transport_preflight.py`.
+
+**Actual Mac result: `PASS FM814 READ-ONLY FULL FOUR-BANK RESTORE PREFLIGHT`.**
+
+All four previously physically double-read backups passed exact
+SHA-256 validation. The separately installed complete FM814 Companion
+also successfully accepted and byte-reloaded the *actual* combined
+8,192-byte `BK11+BBS1` bank with **50 DX7 + 10 Bass** voices.
+The supported Bank Transfer UI calls the validated read/write client
+and A/B/C firmware identity is pinned to FM-1_814.
+
+**No MIDI/NOR or firmware writes were made.** This proves only
+off-device compatibility; **physical restoration is still pending.**
+The custom Kick01 BBD1 firmware playback is already confirmed.
+
+### Carefully guarded one-bank-at-a-time manual restoration
+
+Use ONLY the **full FM814 Companion** in
+`~/Applications/B-Boy Companion Beta 1.2.4 FM814 Drum Bridge.app`.
+The firmware-identification and write modules are verified for
+`FM-1_814`; some older descriptive UI text may still mention
+`FM811` because the existing full Companion was deliberately
+preserved pending a later UI refresh. Trust the actual read-only
+firmware probe, not the stale caption.
+
+Original primary backup location (preserve unchanged):
+
+```
+~/Documents/FM1 B-Boy/FM812_PostRestore_NOR_Backups/
+  FM812_NOR_20261107T101510247758Z/
+    manifest.json
+    A.ulaw                  76800B, SHA-256 46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc
+    B.ulaw                  76800B, SHA-256 ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a
+    C.ulaw                  76800B, SHA-256 eca988e50b53abbcd1864a0ac254fe6f7413c0a4aa855f25e8802296ffa67e14
+    dx7_bass_bank.bin       8192B,  SHA-256 094120696ccf1f4d92ba7e6c1dc21ffa84bfdab00153d0dde2a56051030465f0
+```
+
+1. Connect the FM-1 to the Mac, close M-UPGRADE and other programs
+   using its MIDI port, open the **complete FM814 Companion →
+   Bank Transfer** tab. Select the matching `Felucca` port.
+   Click **Read firmware ID**, requiring `FM-1_814` before writes.
+2. **FIRST restore only Sample A**, confirming the whole path:
+   choose inner tab **Sample A/B/C**, radio target **A**,
+   **Choose WAV / µ-law…**, select the **unchanged original**
+   `A.ulaw`, click **Validate prepared sample (offline)**,
+   and keep the default **Back Up & Replace**, NOT
+   **Replace Anyway** or **Recover interrupted sample**.
+   Click **Replace selected A/B/C sample on FM-1** and follow
+   the GUI prompts, typing **`BACK UP AND REPLACE A`**.
+   Stop sequencer/audio; on device show HOME and hold
+   **HOME + SELECT** while clicking the on-Mac confirmation.
+   Release after device acknowledges BEGIN. Keep power and USB
+   stable throughout upload, VERIFY, COMMIT and readback.
+3. Require a **PASS** receipt including slot **A**, its exact
+   expected SHA-256 and `readback_verified: true`. Only after
+   PASS, power-cycle and audition Sample A; check the custom
+   Kick01 still plays. If the device refuses BEGIN due to an
+   erased/nonblank/invalid bank, STOP; **do not override ownership
+   gates, retry in a loop or write raw NOR**.
+4. If and only if A succeeds, repeat the same process for
+   target **B** with original `B.ulaw`, confirmation
+   `BACK UP AND REPLACE B`, and then **C** with original
+   `C.ulaw`, confirmation `BACK UP AND REPLACE C`.
+   Power-cycle/audition and preserve every receipt.
+5. **DX7+Bass is a single 8,192-byte file**, not 50 DX7 alone
+   and not 10 Bass alone. Choose the **DX7 bank** subtab →
+   **Choose 8 KiB DX7 bank…** → original
+   `dx7_bass_bank.bin`. It must pass offline validation.
+   Click **Back up existing DX7 bank & send new bank**,
+   type exactly `REPLACE DX7 BANK`, and perform physical
+   HOME+SELECT during BEGIN. Require a complete byte-exact
+   8,192-byte physical readback with SHA-256 matching
+   `094120696ccf1f4d92ba7e6c1dc21ffa84bfdab00153d0dde2a56051030465f0`.
+   Power-cycle and audition 50 DX7 voices + 10 Bass presets.
+6. Final regressions: custom Kick01 remains punchy, all 15
+   original drums sound normal, A/B/C audio works,
+   sequence transport/FX and project SAVE/LOAD function.
+   Separately restore project/settings data if necessary; it
+   is **not necessarily contained in the four sound banks**.
+
+All physical writes here are **explicitly owner-confirmed** in
+the existing Companion and require a guarded device BEGIN.
+No automatic bulk restore or firmware installation is provided.
+Backed-up sound files must never be overwritten.
+
+**Await exact user physical A/B/C and DX7+Bass readback receipts.
+PR #4 stays draft until hardware restoration is confirmed.**
+
 ## Exactly what to try next on the owner Mac
 
 These commands are entirely **off-device**; they neither use M-UPGRADE
