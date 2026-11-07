@@ -62,7 +62,9 @@ by this milestone.
 - \`hardware/ac791n/project/beta124_app_drum_bridge.c\`:
   integrated source-only C module. At boot (after the working BK9
   sample validation, before audio DMA) checks the exact
-  0x5A000–0x92000 XIP mapping against physical NOR reads, validates
+  0x5A000–0x92000 XIP mapping against physical NOR reads
+  (accepting the exact AC791N-encrypted raw flash representation
+  below 0x93000 as well as an already-decoded HAL read), validates
   the full BBD1 header/audio CRCs, and atomically changes the
   *in-RAM* 16 pointer/length table to validated BBD1 data. There
   are **no NOR erase/program functions**. If missing, corrupted,
@@ -98,9 +100,21 @@ by this milestone.
 - \`tests/beta124/fm813_app_bridge_host.c\` and
   \`tests/beta124/test_fm813_boot_mount_native.py\`:
   **real FM813 C bridge compiled on host** with a simulated
-  NOR/XIP/HAL. Tests changed kick playback pointer/length plus
-  fallback on invalid audio CRC, erased bank, flash unavailable
-  and raw-vs-XIP mismatch.
+  NOR/XIP/HAL. Tests changed kick playback pointer/length, including
+  an AC791N-encrypted raw SPI read against a decrypted CPU XIP view.
+  It also confirms fallback on invalid audio CRC, erased bank, flash
+  unavailable and raw-vs-XIP disagreement.
+
+**Encryption gate:** The manufacturer JLFS app bytes within 0x4000–0x92FFF
+are encrypted as 32-byte LFSR/XOR blocks with seed 0x980F, whereas
+the FM812 A/B/C and DX7 user NOR region above 0x93000 is stored
+plainly. A naive raw SPI-vs-XIP byte comparison would *reject*
+a valid FM813 app-tail bank. The read-only bridge now checks whether
+raw SPI already matches XIP OR decrypts each exact 32-byte block with
+the pinned Stage AZ UFW algorithm and compares that to plaintext XIP
+before performing the full per-drum CRC verification. The host native
+C test exercises this mismatch, preventing a false-positive green
+result based only on plain simulated NOR.
 
 **Observed CI (6 November 2026):** 26/26 offline host unit tests PASS
 on GitHub Actions run \`42315304942\`. This includes an actual native C
