@@ -72,7 +72,7 @@ class FM813CompleteClone(unittest.TestCase):
             cloned_rt=target/"Contents/Resources/CompanionRuntime"
             self.assertEqual((cloned_rt/"BBOY_Bass10_seed.bin").read_bytes(),
                              b"unchanged full app module")
-            with self.assertRaisesRegex(RuntimeError,"destination already exists"):
+            with self.assertRaisesRegex(RuntimeError,"destination app already exists"):
                 ins.install(src,dest,actual,patched)
 
     def test_existing_bad_clone_must_not_be_overwritten(self):
@@ -84,7 +84,7 @@ class FM813CompleteClone(unittest.TestCase):
             src,dest,actual,patch=ins.inspect(original,dst)
             with self.assertRaises(RuntimeError):
                 ins.verify_existing(dst,actual,patch)
-            with self.assertRaisesRegex(RuntimeError,"destination already exists"):
+            with self.assertRaisesRegex(RuntimeError,"destination app already exists"):
                 ins.install(src,dest,actual,patch)
             self.assertTrue(dst.exists())
 
