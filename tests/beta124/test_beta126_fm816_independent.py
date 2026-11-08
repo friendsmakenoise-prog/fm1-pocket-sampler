@@ -37,6 +37,14 @@ class FM816IndependentPackageAudit(unittest.TestCase):
             self.old.rom,
             auditor.sha(self.new.bank) if bank_sha is None else bank_sha)
 
+    def test_exact_physical_app_area_crc_window_matches_JLFS(self):
+        from stagebe_package import CFG,CFG_LEN
+        adapter=(ROOT/"hardware/ac791n/project/beta126_drum_firmware.c").read_text()
+        self.assertEqual(CFG+CFG_LEN-0x4020,582203)
+        self.assertEqual(adapter.count(
+            "b126_app_crc_window(0x4020u,582203u)"),2)
+        self.assertNotIn("b126_app_crc_window(0x4020u,582235u)",adapter)
+
     def test_full_valid_ufw_and_rom_fallbacks_preserved(self):
         old_sha=auditor.fm814.BBD1_SHA
         try:
