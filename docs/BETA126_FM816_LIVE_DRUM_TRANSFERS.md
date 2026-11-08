@@ -118,3 +118,79 @@ package build alone is not a hardware trial approval.
   will be wired into the existing 16-Drum Kit tab after native
   link/package verification; there will be no detached application
   or cosmetic redesign.
+
+
+## 8 November 2026 — actual owner Mac native FM816 link SUCCESS
+
+Owner pulled \`ebeff8d\`, ran 108/108 tests (PASS), then:
+- \`--source-only\`: PASS, no hardware.
+- \`--link-review\`: **PASS: MAC JIELI LINK PASS; WRITER REVIEW ONLY**.
+- Actual JieLi native app: **345,424 bytes**, **3,504 bytes free RAM**,
+  **6,544 bytes before BBD1**.
+- Eight inherited non-fatal clang warnings: unused symbols and
+  initializer braces. No flash, USB or NOR operation was performed.
+
+### Subsequent integrity fix: app_area CRC bounds
+
+Independent source review identified a 32-byte area-CRC span error
+in the first linked prototype. The area CRC covers
+\`[0x4020, 0x920DC + 383)\` = **582,203 bytes**, not 582,235.
+FM816 C firmware source now checks the exact span; the independent
+preflight pins this contract and host regression tests exercise it.
+**The owner's initial 345,424-byte native result predates this change**;
+do not assume it is still bit-identical after rebuilding.
+
+### Independently authenticated whole-FWSC package check
+
+New \`scripts/beta126_fm816_independent_preflight.py\` audits the
+ACTUAL firmware package against the SHA-pinned, owner-installed FM814
+firmware (not merely against the FM816 packager's own report).
+It checks:
+- native Mac linked bytes/markers, static original 16-ROM fallback
+  sample arrays, derived source SHA + both firmware-side source SHA pins;
+- full encrypted UFW flash member, all eight UFW entries, nested JLFS
+  checksums, original fixed app, cfg and VM geometry;
+- exact physical FM814 custom Kick01 229,376-byte BBD1 (the other 15
+  sounds exactly original) and FF slack;
+- manufacturer boot and preserved A/B/C, DX7+Bass, projects and all
+  protected/non-flash UFW members unchanged;
+- free RAM >=3,072 bytes and app-to-bank margin >=4,096 bytes;
+- explicit evidence that power-cut recovery is UNPROVEN and the file
+  is review-only, not flash approved.
+
+**Next Mac commands: regenerate native link after CRC-boundary fix, then
+build + independently check review-only FWSC.**
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+
+python3 scripts/beta126_fm816_drum_writer.py --link-review
+
+python3 scripts/beta126_fm816_drum_writer.py \
+  --package-review-only \
+  --kit "$HOME/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad01_Edited.bbdk"
+
+python3 scripts/beta126_fm816_independent_preflight.py
+\`\`\`
+
+The kit path must point at the original custom Kick01 file that
+reproduces the known-good FM814 bank SHA. STOP if a checksum, source
+pin, native linker or RAM/gap gate fails. No manually selected
+M-UPGRADE file should be used until this independent preflight is
+reviewed and an exact candidate is separately approved.
+
+Next development after package pass: add a per-pad GUI affordance to
+the COMPLETE existing Beta 1.2.5 Companion, not a detached app, and
+validate the read-before-write/restore state machine. The current
+backend can only plan a transfer when its source 16-pad bank matches
+the actual flash; subsequent replacements require rebuilding the
+source model from a verified readback.
+
+**Known remaining risk:** interrupted writes make JLFS app CRC invalid
+until all sectors finish (12/12 simulated intermediate states failed).
+No independent bootloader recovery proof. Owner accepts proceeding
+without full-chip backup but that does not establish XIP flash safety
+or authorise a physical write automatically.
