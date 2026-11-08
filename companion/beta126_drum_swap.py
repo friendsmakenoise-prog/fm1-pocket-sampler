@@ -161,16 +161,17 @@ def send(transition,port,typed,*,progress=None,confirm=None,
         else:confirm()
         status,_=_exchange(rx,tx,mido,wire.BEGIN,nonce,slot=transition.key,
                           payload=wire.crc(transition.old_bank).to_bytes(4,"little"),
-                          timeout=25)
+                          timeout=25,retry=True)
         need(status==wire.ACCEPT,"physical drum BEGIN refused; no erase occurred")
         print("BEGIN ACCEPTED: release HOME+SELECT. DO NOT DISCONNECT OR REBOOT.",
               flush=True)
         for number,sector in enumerate(transition.modified):
             payload=(sector.expected_old_crc.to_bytes(4,"little")+
                      sector.expected_new_crc.to_bytes(4,"little"))
-            # SELECT is irreversible ERASE and must NOT be retried blindly.
+            # The device only re-ACKs an IDENTICAL lost SELECT with zero
+            # chunks sent; it never erases a second time.
             status,_=_exchange(rx,tx,mido,wire.SELECT,nonce,
-                              slot=sector.index,payload=payload,timeout=30)
+                              slot=sector.index,payload=payload,timeout=30,retry=True)
             need(status==wire.ACCEPT,"sector erase refused")
             for i in range(128):
                 data=sector.new[i*32:(i+1)*32]
