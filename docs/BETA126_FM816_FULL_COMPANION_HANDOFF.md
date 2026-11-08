@@ -1,0 +1,121 @@
+# FM816 Beta 1.2.6 — COMPLETE Companion integration checkpoint
+
+**8 November 2026.** Owner Mac independently verified the real
+FM-1_816 review-only FWSC. This is a documented **offline** firmware
+integrity milestone, not a physical drum-transfer proof.
+
+- Working owner-installed FM814 FWSC SHA256:
+  \`33df635e4c71dd8a661a7522165d9541a8081edd08abe0fe042abbfc55c3fad7\`
+- Independently verified new FM816 review-only FWSC SHA256:
+  \`059ed626b03004e5e3bef67d9cfa5c3f4c9f99655b1e28cd7607c0f29a5cf840\`
+- Exact existing FM814 custom Kick01 BBD1:
+  \`93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db\`
+- JieLi linked native application: **345,424 bytes**;
+  **3,504 bytes free RAM**; **6,544 bytes gap before BBD1**.
+- Both native link and independent full UFW/JLFS/ROM preflight PASS.
+  Original 16 ROM fallback drums, all protected NOR regions, original
+  A/B/C, 50 DX7 + 10 Bass, projects and eight UFW members retained.
+- **NO USB, MIDI, NOR writes, manufacturer M-UPGRADE or flash
+  approval**. FM814 remains on the physical unit.
+
+## New full Companion, NOT a separate experimental app
+
+The existing complete **Beta 1.2.5 FM814 ABC Batch Restore.app** is
+the exact pinned SOURCE. The new independent clone will be named
+**B-Boy Companion Beta 1.2.6 FM816 Drum Transfer Lab.app**.
+It retains every existing tab (A/B/C, 16-Drum, Record Input, storage,
+Projects/Sync, USB, Build/Install, Bank Transfer), existing wave editor,
+sample batch restore and DX7+Bass transfers. It redirects exactly ONE
+Drum tab import to \`bboy_beta126_drum_ui\`, which calls
+\`bboy_beta124_drum_ui.attach()\` then adds the FM816 transfer section.
+No app redesign, original files replaced in place, or separate process.
+
+New modules:
+- \`companion/bboy_beta126_drum_plan.py\` — exact SHA-pinned real FM816
+  firmware source, complete original custom-Kick BBD1 validation, and
+  one selected physical pad's CRC-neutral encrypted 4KiB sector plan.
+  Also supports an independently read-back-verified *previous* transfer
+  receipt as the basis for 2nd/3rd sequential pad replacements. If
+  unrelated pads would change it REFUSES before opening MIDI.
+- \`companion/bboy_beta126_drum_ui.py\` — unchanged original drum editor,
+  buttons to choose the reviewed FM816 firmware, prepared .bbdk kit,
+  optional previous verified transfer receipt folder, preview offline,
+  and transfer exactly ONE selected physical pad. Requires a matching
+  preview, user-visible boot-risk warning, exact typed
+  \`I ACCEPT FM816 APP FLASH RISK\`, live FM816 identity, physical
+  HOME+SELECT and original Bank Transfer's job/confirmation callbacks.
+- \`companion/bboy_beta126_drum_wire.py\` + \`beta126_drum_swap.py\` —
+  0x05 transfer codec, fully verified source+destination physical
+  4KiB sectors, double device readback before first erase,
+  per-sector old/new CRC32, 32-byte in-RAM flash programs, full
+  per-sector readback and independent final raw-NOR verification.
+  Copies old full BBD1 and each raw affected sector to Mac BEFORE BEGIN,
+  and saves a new receipt after successful physical post-VERIFY.
+- Existing \`beta125_crc_neutral_drum.py\`, \`stageaz_fwsc.py\`,
+  \`stagebe_package.py\`, \`stagebe_build.py\` are copied into the
+  cloned runtime as pinned, verified Python dependencies. The
+  original Beta 1.2.5 app remains byte-exact and intact.
+
+CI host-run at \`eb0f6c0\` reports **117/117 tests PASS**,
+including an actual temporary full-Companion clone and byte-exact
+parent preservation; real synthetic UFW first+second FM816 one-pad
+transitions; prior-receipt and stale-source rejection; and the
+original full bank restore/drum-editor tests. This is **not** evidence
+of native Mac GUI execution or physical NOR writes.
+
+## Next Mac check and INSTALL — still no device access
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+
+python3 scripts/install_beta126_fm816_full_companion.py --check
+python3 scripts/install_beta126_fm816_full_companion.py --install
+python3 scripts/install_beta126_fm816_full_companion.py --check
+\`\`\`
+
+This does not flash firmware, open MIDI, run M-UPGRADE or write NOR.
+If installer STOPs or destination already exists, do NOT overwrite it.
+After install open:
+
+\`\`\`bash
+open "$HOME/Applications/B-Boy Companion Beta 1.2.6 FM816 Drum Transfer Lab.app"
+\`\`\`
+
+In **Bank Transfer → 16 Drum Kit**, scroll down to
+**FM816 · One-pad USB drum transfer (experimental)**.
+For the FIRST offline preview select the exact
+\`BBOY_Beta126_FM-1_816_DRUM_WRITER_REVIEW_ONLY_DO_NOT_FLASH.fwsc\`
+and a NEW prepared one-pad .bbdk made from the original custom-Kick01
+kit. Leave the prior receipt blank. Select the corresponding physical
+key in the existing drum editor and click **Preview ONE pad transfer
+(offline; no MIDI)**. DO NOT CLICK TRANSFER and do not flash the
+review-only FWSC at this stage.
+
+A subsequent pad change requires a verified receipt directory created
+by the previous physical FM816 transfer. Current pre-erase sector
+double reads catch stale/mismatched client sources before writing.
+
+### Before first actual hardware trial
+
+1. Check the new Companion GUI opens and all previous tab panels work.
+2. Review the exact FM816 experimental firmware candidate and source
+   independently. Even an owner-accepted power-cut risk does not prove
+   bootloader recovery or actual AC791N running-XIP erase safety.
+3. Only with explicit per-trial confirmation, install exactly that
+   firmware through the established owner-operated firmware updater;
+   expect existing four user sound banks may require restoration.
+4. Confirm FM816 device identity and normal playback BEFORE any 0x05
+   write. First transfer should be only one specifically selected pad.
+5. Keep the Mac/USB and instrument powered continuously during the
+   complete multi-sector update, then independently verify old+new
+   byte receipts and reboot/playback. Hardware might still fail;
+   a rollback FWSC is not equivalent to proven recovery from invalid
+   app CRC.
+
+Full-chip backup was deferred at owner request; it is not required
+by the new Mac installer, but this means physical recovery from an
+interrupted app-tail write remains unverified. Preserve FM814 rollback
+and the physically verified A/B/C + DX7/Bass archives.
