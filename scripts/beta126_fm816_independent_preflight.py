@@ -164,6 +164,13 @@ def check(root=ROOT):
         need(sha((root/"hardware/ac791n/project"/path).read_bytes())==
              report.get(field),
              "source flash adapter / transport core changed since link: "+path)
+    # Independently pin the ACTUAL JLFS app_area CRC length. A 32B
+    # overrun here can appear harmless in test images but is still wrong.
+    adapter=(root/"hardware/ac791n/project/beta126_drum_firmware.c").read_text()
+    need(adapter.count("b126_app_crc_window(0x4020u,582203u)")==2 and
+         "b126_app_crc_window(0x4020u,582235u)" not in adapter and
+         END+be.CFG_LEN-0x4020==582203,
+         "firmware JLFS app_area CRC window differs from real layout")
     need(sha(native.read_bytes())==report.get("native_sha256"),
          "Mac native app differs from review report")
     rom=drums.canonical_samples(
