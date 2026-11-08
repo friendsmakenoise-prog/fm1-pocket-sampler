@@ -1,0 +1,125 @@
+"""FM816 writer source/firmware packaging and CRC-neutral host 0x05 codec tests."""
+from __future__ import annotations
+import hashlib
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion"),str(ROOT/"tests/beta124")]
+import stageaz_fwsc as fw
+import stagebe_package as be
+import beta126_fm816_drum_writer as builder
+import beta125_crc_neutral_drum as neutral
+import bboy_beta124_drum_bank as drums
+import bboy_beta126_drum_wire as wire
+import test_fm814_distinct_identity as fixture
+
+class FM816WriterParity(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fixture.FM814IdentityOnlyTests.setUpClass()
+        cls.fx=fixture.FM814IdentityOnlyTests()
+        cls.bank=cls.fx.bank
+        cls.parent=fw.rewrap(cls.fx.original,cls.fx.parent_logical,
+                             fw.encrypt_flash(cls.fx.fake_fm813_plain()),"FM-1_812")
+        original=(bytes.fromhex("04818000")+b"FM-1_994"+
+                  builder.previous.BRIDGE_MARK+builder.MARK+b"FM-1_994"+
+                  b"".join(cls.fx.rom.samples))
+        cls.native=original.ljust(340288,b"\x11")
+        assert len(cls.native)==340288
+        with patch.object(builder.previous,"PARENT_FW_SHA",builder.sha(cls.parent)),\
+             patch.object(builder.fm814,"BBD1_SHA",builder.sha(cls.bank)):
+            cls.candidate,cls.manifest=builder.package(cls.parent,cls.native,cls.bank)
+        _,parts=fw.parse(cls.candidate,"FM-1_816")
+        cls.plain=fw.decrypt_flash(parts[0]["raw"])
+
+    def test_exact_linkable_app_and_protected_content(self):
+        self.assertEqual(builder.MAX_LINKED,builder.BASE-builder.APP-4096)
+        self.assertEqual(self.manifest["firmware_identity"],"FM-1_816")
+        self.assertTrue(self.manifest["write_capable_usb05_adapter_included"])
+        self.assertFalse(self.manifest["flash_approved"])
+        self.assertFalse(self.manifest["bootloader_power_cut_recovery_proven"])
+        self.assertEqual(self.plain[builder.BASE:builder.BANK_END],self.bank)
+        self.assertEqual(self.plain[:0x4000],self.fx.flash[:0x4000])
+        self.assertEqual(self.plain[builder.END:],self.fx.flash[builder.END:])
+        rows=be.section_rows(self.plain)
+        self.assertEqual(rows["app"]["data_crc"],
+                         fw.crc(self.plain[builder.APP:builder.END]))
+        self.assertEqual(rows["area"]["data_crc"],
+                         fw.crc(self.plain[0x4020:builder.END+be.CFG_LEN]))
+        self.assertEqual(self.plain[builder.APP:builder.APP+len(self.native)],
+                         self.native.replace(b"FM-1_994",b"FM-1_816"))
+
+    def test_source_dispatch_only_adds_drum05(self):
+        minimal=("HEADER\n"
+                 '#include "beta101_abc_swap_service.c"\n'
+                 "bk11j_usb_service()\n"
+                 "        b124_drum_boot_mount(); /* valid BBD1 or original ROM drums */\n"
+                 "stagebi_usb_service()\n"
+                 "bk11k_boot_mount();\n")
+        with patch.object(builder.previous,"transform",return_value=minimal):
+            out=builder.build_source("ignored")
+        self.assertIn('#include "beta126_drum_firmware.c"',out)
+        self.assertIn("(b126_usb_service() || bk11j_usb_service())",out)
+        self.assertIn("b126_capture_rom();",out)
+        self.assertEqual(out.count("bk11j_usb_service()"),1)
+        with patch.object(builder.previous,"transform",return_value=minimal.replace(
+            "bk11j_usb_service()","some_other_service()")):
+            with self.assertRaisesRegex(builder.Stop,"DX7"):
+                builder.build_source("ignored")
+
+    def test_source_identity_and_bank_sha_guards(self):
+        with self.assertRaises(builder.Stop):
+            builder.package(self.parent,self.native.replace(b"FM-1_994",b"FM-1_813"),
+                            self.bank)
+        with self.assertRaises(builder.Stop):
+            builder.package(self.parent,self.native[:-4],self.bank[:-1])
+        with patch.object(builder.previous,"PARENT_FW_SHA",builder.sha(self.parent)),\
+             patch.object(builder.fm814,"BBD1_SHA",builder.sha(self.bank)):
+            with self.assertRaisesRegex(builder.Stop,"over limit"):
+                builder.package(self.parent,self.native.ljust(builder.MAX_LINKED+4,b"\x11"),self.bank)
+
+    def test_wire_packet_readback_and_source_pad_geometry(self):
+        self.assertEqual(sum(wire.COUNTS),54)
+        self.assertEqual(wire.VOICES,drums.KEY_TO_VOICE)
+        self.assertEqual(list(wire.sector_for_voice(6)),[17,18])
+        self.assertEqual([n for n in range(56) if wire.allowed(2,n)],
+                         [0,1,17,18])
+        for op,data in ((wire.CAPS,b""),(wire.BEGIN,b"1234"),
+                        (wire.SELECT,b"12345678"),
+                        (wire.DATA,b"\x87"*32)):
+            p=wire.packet(op,315,slot=2,payload=data)
+            self.assertEqual(len(p),12+2*len(data))
+            self.assertEqual(sum(p)&127,127)
+            self.assertTrue(all(x<128 for x in p))
+        with self.assertRaises(wire.DrumWireError):
+            wire.packet(wire.SELECT,315,slot=2,payload=b"1234")
+        with self.assertRaises(wire.DrumWireError):
+            wire.packet(wire.DATA,315,index=128,payload=b"\x22"*32)
+
+    def test_end_to_end_one_pad_target_encryption_and_ledger(self):
+        kit=self.fx.kit.replace_key(2,b"\x92"*1000,"PAD02")
+        plan=wire.build_transition(self.plain,kit,2)
+        self.assertEqual(plan.key,2)
+        self.assertTrue(plan.proof["crc16_unchanged"])
+        self.assertEqual([x.index for x in plan.modified[-2:]],[0,1])
+        self.assertEqual(set(x.index for x in plan.modified),
+                         {0,1,17,18} if 18 in [s.index for s in plan.modified]
+                         else {0,1,17})
+        self.assertTrue(all(wire.allowed(2,x.index) for x in plan.modified))
+        self.assertTrue(all(x.old!=x.new for x in plan.modified))
+        frames=list(plan.upload_frames(765))
+        self.assertEqual(len(frames),3+len(plan.modified)*130)
+        self.assertTrue(frames[0].startswith(wire.PFX+bytes([wire.CAPS])))
+        self.assertTrue(frames[-1].startswith(wire.PFX+bytes([wire.VERIFY])))
+        self.assertFalse(plan.proof["power_loss_atomic"])
+        self.assertEqual(neutral.crc16(self.plain[neutral.APP:neutral.APP_END]),
+                         neutral.crc16(self.plain[:neutral.APP]+
+                            neutral.make_crc_neutral(
+                                self.plain[neutral.APP:neutral.APP_END],kit,2)[0]+
+                            self.plain[neutral.APP_END:])[neutral.APP:neutral.APP_END])
+
+if __name__=="__main__":
+    unittest.main()
