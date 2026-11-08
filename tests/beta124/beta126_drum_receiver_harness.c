@@ -75,6 +75,8 @@ static void update_sector(unsigned sector,uint8_t pattern){
     enc32(params,oldsum,news);
     ensure(step(B126_SELECT,712,sector,0,params,8,1,0)==B126_ACCEPT,
            "select guarded physical NOR sector");
+    ensure(step(B126_SELECT,712,sector,0,params,8,1,0)==B126_ACCEPT,
+           "lost erase ACK cannot erase twice");
     ensure(step(B126_DATA,712,sector,1,chunk,32,1,0)==B126_ORDER,
            "out of order first chunk refused");
     for(idx=0u;idx<128u;idx++){
@@ -112,6 +114,9 @@ int main(void){
     ensure(step(B126_BEGIN,712,2,0,payload,4,1,1)==B126_ACCEPT,
            "begin with validated old bank");
     ensure(unmounted==1,"immutable factory ROM fallback engaged before erase");
+    ensure(step(B126_BEGIN,712,2,0,payload,4,1,0)==B126_ACCEPT,
+           "lost BEGIN ACK retry needs no second physical confirmation");
+    ensure(unmounted==1,"BEGIN retry cannot unmount twice");
     ensure(step(B126_SELECT,712,16,0,(uint8_t[8]){0},8,1,0)==B126_LOCKED,
            "cannot select other drum audio sector");
     ensure(step(B126_VERIFY,712,0,0,NULL,0,1,0)==B126_ORDER,
