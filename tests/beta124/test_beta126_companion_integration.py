@@ -122,10 +122,23 @@ class FM816CompleteClone(unittest.TestCase):
                 self.assertIn("drum_ui.attach(self, drums)",patched)
                 self.assertIn("bass_ui.attach(self, dx)",patched)
                 ast.parse(patched)
-                # Inspect only. Synthetic fixture lacks a real macOS signing
-                # chain, and actual app installation is checked on owner Mac.
                 self.assertEqual(set(modules),set(companion.MODULES))
                 for module in modules.values():ast.parse(module.decode())
+                parent_snapshot={p.name:p.read_bytes()
+                    for p in c813.runtime(batch_app).iterdir() if p.is_file()}
+                # Install only inside the temporary test app; never user apps.
+                with patch.object(companion.full,"codesign",return_value=None):
+                    self.assertEqual(companion.install(
+                        src,dst,metadata,patched,modules),dst)
+                self.assertTrue(companion.verify(dst,metadata,patched,modules))
+                self.assertEqual(parent_snapshot,{p.name:p.read_bytes()
+                    for p in c813.runtime(batch_app).iterdir() if p.is_file()})
+                for name,data in modules.items():
+                    self.assertEqual((c813.runtime(dst)/name).read_bytes(),data)
+                self.assertTrue(fm813.exists())
+                self.assertTrue(fm814.exists())
+                with self.assertRaisesRegex(companion.Stop,"already exists"):
+                    companion.install(src,dst,metadata,patched,modules)
 
     def test_source_installer_has_no_midi_nor_or_firmware_operation(self):
         src=(ROOT/"scripts/install_beta126_fm816_full_companion.py").read_text()
