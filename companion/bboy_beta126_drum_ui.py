@@ -157,11 +157,17 @@ def send_one(tab):
         "Type EXACTLY:\n"+PHRASE,parent=tab.root)
     if typed!=PHRASE:return
 
+    # Copy Tk StringVar inputs on the GUI thread; worker threads must not
+    # access Tk, even for read-only value lookups.
+    fwsc_path=tab.b126_fwsc.get()
+    kit_path=tab.b126_target.get()
+    prior=tab.b126_prior.get() or None
+    selected_key=_key(tab)
+    fingerprint=_fingerprint(transition)
     def work():
-        # Recheck file inputs in worker (after user interaction), and pin
-        # the precise old/new data and physical allowed sectors.
-        current=_prepare(tab)
-        if _fingerprint(current)!=_fingerprint(transition):
+        # Reread the exact disk files, but never call Tk from this thread.
+        current=plan.prepare(fwsc_path,kit_path,selected_key,prior)
+        if _fingerprint(current)!=fingerprint:
             raise ValueError("Selected FM816 kit/receipt changed; NO transfer.")
         return live.send(current,port,typed,
               confirm=tab._confirm_at_device,progress=tab._progress)
