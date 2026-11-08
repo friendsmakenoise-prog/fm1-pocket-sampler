@@ -59,7 +59,7 @@ typedef struct {
 
 typedef struct {
     uint16_t nonce,next;
-    uint32_t expect;
+    uint32_t expect,previous_crc,begin_bank_crc;
     uint8_t key,sector,last_audio,mode,meta0,meta1,has_audio;
     uint8_t last_valid,sealed_valid,sealed_sector;
     uint8_t last_data[B126_CHUNK];
@@ -177,6 +177,11 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
     }
     if(op==B126_BEGIN){
         if(sector<1u||sector>16u){a->status=B126_INVALID;return 1;}
+        if(r->mode==1u && r->nonce==nonce && r->key==sector &&
+           !r->has_audio && !r->meta0 && !r->meta1 &&
+           b126_le32(raw)==r->begin_bank_crc){
+            a->status=B126_ACCEPT;return 1; /* lost BEGIN ACK */
+        }
         if(r->mode!=0u){a->status=B126_BUSY;return 1;}
         if(!f||!f->may_write||!f->read||!f->erase||!f->program||
            !f->current_bank||!f->final_bank||!f->unmount||
@@ -185,7 +190,7 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
         }
         crc=b126_le32(raw);
         if(f->current_bank(f->ctx,crc)!=0){a->status=B126_CRC;return 1;}
-        r->nonce=nonce;r->key=sector;r->mode=1u;
+        r->nonce=nonce;r->key=sector;r->mode=1u;r->begin_bank_crc=crc;
         r->sector=255u;r->last_audio=255u;r->meta0=0u;r->meta1=0u;
         r->has_audio=0u;r->last_valid=0u;r->sealed_valid=0u;
         f->unmount(f->ctx);
@@ -196,11 +201,15 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
     }
     if(r->mode==3u){a->status=B126_LOCKED;return 1;}
     if(op==B126_SELECT){
+        old_crc=b126_le32(raw);new_crc=b126_le32(raw+4u);
+        if(r->mode==2u && r->next==0u && r->sector==sector &&
+           r->previous_crc==old_crc && r->expect==new_crc){
+            a->status=B126_ACCEPT;return 1; /* lost erase ACK; never erase twice */
+        }
         if(r->mode!=1u){a->status=B126_ORDER;return 1;}
         if(!idle||!b126_accept_sector(r,sector)){
             a->status=B126_LOCKED;return 1;
         }
-        old_crc=b126_le32(raw);new_crc=b126_le32(raw+4u);
         if(b126_sector_crc(f,sector,&crc)!=0){
             a->status=B126_IO;return 1;
         }
@@ -211,7 +220,8 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
             a->status=B126_IO;return 1;
         }
         r->mode=2u;r->sector=sector;r->next=0u;
-        r->expect=new_crc;r->last_valid=0u;r->sealed_valid=0u;
+        r->expect=new_crc;r->previous_crc=old_crc;
+        r->last_valid=0u;r->sealed_valid=0u;
         a->status=B126_ACCEPT;return 1;
     }
     if(op==B126_DATA){
