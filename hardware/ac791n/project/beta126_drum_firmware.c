@@ -38,6 +38,12 @@ static void b126_drum_unmount(void*unused){
     }
     b124_drum_bank_active=0u;
 }
+/* app_area CRC begins at its app descriptor (0x4020), not at the
+ * parent area descriptor (0x4000). The exact included span is
+ * app.bin + cfg + 32B app descriptor = 582203B, NOT 582235B. */
+#if (0x920dcu + 383u - 0x4020u) != 582203u
+#error "FM816 JLFS app_area CRC window changed"
+#endif
 static uint16_t b126_app_crc_window(uint32_t addr,uint32_t n){
     const volatile uint8_t *p=(const volatile uint8_t*)(uintptr_t)FM1_XIP(addr);
     uint32_t i;unsigned bit;uint16_t c=0u;
@@ -108,7 +114,7 @@ static int b126_current_bank(void*unused,uint32_t expected){
        b124_drum_validate(image,B124_BYTES,&checked)!=0||
        !checked.valid||b124_crc(image,B124_BYTES)!=expected)return -1;
     b126_app_crc=b126_app_crc_window(0x4120u,581564u);
-    b126_area_crc=b126_app_crc_window(0x4020u,582235u);
+    b126_area_crc=b126_app_crc_window(0x4020u,582203u);
     return 0;
 }
 static int b126_final_bank(void*unused){
@@ -121,7 +127,7 @@ static int b126_final_bank(void*unused){
        b124_drum_validate(image,B124_BYTES,&checked)!=0||
        !checked.valid)return -1;
     if(b126_app_crc_window(0x4120u,581564u)!=b126_app_crc||
-       b126_app_crc_window(0x4020u,582235u)!=b126_area_crc)
+       b126_app_crc_window(0x4020u,582203u)!=b126_area_crc)
         return -1;
     b124_drum_boot_mount();
     return b124_drum_bank_active?0:-1;
