@@ -19,6 +19,7 @@ sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion"),str(ROOT/"tests/beta124"
 import stageaz_fwsc as fw
 import bboy_beta124_drum_bank as drums
 import bboy_beta126_drum_plan as plan
+import beta125_crc_neutral_drum as neutral
 import bboy_beta126_drum_wire as wire
 import beta126_drum_swap as live
 import install_beta124_fm814_abc_batch_companion as abc
@@ -65,7 +66,7 @@ class FM816DrumPlan(unittest.TestCase):
                 self.assertNotEqual(second.new_bank,second.old_bank)
                 self.assertEqual([s.index for s in second.modified[-2:]],[0,1])
                 self.assertTrue(second.proof["crc16_unchanged"])
-                with self.assertRaisesRegex(plan.Stop,"original"):
+                with self.assertRaisesRegex(neutral.Stop,"unselected voice"):
                     plan.prepare(firmware,second_kit_path,1) # must have prior receipt
 
     def test_wrong_firmware_bad_receipt_and_tampered_bank_refused(self):
@@ -79,7 +80,7 @@ class FM816DrumPlan(unittest.TestCase):
                 plan.prepare(firmware,kit,2)
             with patch.object(plan,"FWSC_SHA256",plan.sha(self.old.candidate)),\
                  patch.object(plan,"KICK_BBD1_SHA256",plan.sha(self.old.bank)):
-                with self.assertRaisesRegex(plan.Stop,"previous"):
+                with self.assertRaisesRegex(plan.Stop,"missing, symlinked"):
                     plan.prepare(firmware,kit,2,folder)
                 broken=bytearray(self.old.candidate)
                 broken[0]^=1
