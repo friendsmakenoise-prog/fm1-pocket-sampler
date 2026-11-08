@@ -61,7 +61,7 @@ typedef struct {
     uint16_t nonce,next;
     uint32_t expect;
     uint8_t key,sector,last_audio,mode,meta0,meta1,has_audio;
-    uint8_t last_valid;
+    uint8_t last_valid,sealed_valid,sealed_sector;
     uint8_t last_data[B126_CHUNK];
     uint8_t last_index;
 } b126_receiver;
@@ -187,7 +187,7 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
         if(f->current_bank(f->ctx,crc)!=0){a->status=B126_CRC;return 1;}
         r->nonce=nonce;r->key=sector;r->mode=1u;
         r->sector=255u;r->last_audio=255u;r->meta0=0u;r->meta1=0u;
-        r->has_audio=0u;r->last_valid=0u;
+        r->has_audio=0u;r->last_valid=0u;r->sealed_valid=0u;
         f->unmount(f->ctx);
         a->status=B126_ACCEPT;return 1;
     }
@@ -211,7 +211,7 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
             a->status=B126_IO;return 1;
         }
         r->mode=2u;r->sector=sector;r->next=0u;
-        r->expect=new_crc;r->last_valid=0u;
+        r->expect=new_crc;r->last_valid=0u;r->sealed_valid=0u;
         a->status=B126_ACCEPT;return 1;
     }
     if(op==B126_DATA){
@@ -234,6 +234,9 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
         a->status=B126_ACCEPT;return 1;
     }
     if(op==B126_SEAL){
+        if(r->mode==1u&&r->sealed_valid&&sector==r->sealed_sector){
+            a->status=B126_VERIFIED;return 1; /* lost SEAL ACK, no erase */
+        }
         if(r->mode!=2u||r->next!=B126_PER_SECTOR||
            sector!=r->sector){
             a->status=B126_ORDER;return 1;
@@ -245,6 +248,7 @@ static int b126_receive(b126_receiver*r,const b126_backend*f,
         else if(sector==0u)r->meta0=1u;
         else r->meta1=1u;
         r->mode=1u;r->sector=255u;r->last_valid=0u;
+        r->sealed_valid=1u;r->sealed_sector=sector;
         a->status=B126_VERIFIED;return 1;
     }
     if(op==B126_VERIFY){
