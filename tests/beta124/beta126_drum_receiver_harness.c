@@ -91,6 +91,8 @@ static void update_sector(unsigned sector,uint8_t pattern){
     }
     ensure(step(B126_SEAL,712,sector,0,NULL,0,1,0)==B126_VERIFIED,
            "readback must validate entire 4KiB sector");
+    ensure(step(B126_SEAL,712,sector,0,NULL,0,1,0)==B126_VERIFIED,
+           "lost SEAL ACK must not write/erase again");
 }
 int main(void){
     uint8_t payload[4];uint32_t origcrc;
