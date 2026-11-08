@@ -1,6 +1,7 @@
 """FM816 writer source/firmware packaging and CRC-neutral host 0x05 codec tests."""
 from __future__ import annotations
 import hashlib
+import tempfile
 from pathlib import Path
 import sys
 import unittest
@@ -14,6 +15,7 @@ import beta126_fm816_drum_writer as builder
 import beta125_crc_neutral_drum as neutral
 import bboy_beta124_drum_bank as drums
 import bboy_beta126_drum_wire as wire
+import beta126_drum_swap as live
 import test_fm814_distinct_identity as fixture
 
 class FM816WriterParity(unittest.TestCase):
@@ -98,6 +100,27 @@ class FM816WriterParity(unittest.TestCase):
             wire.packet(wire.SELECT,315,slot=2,payload=b"1234")
         with self.assertRaises(wire.DrumWireError):
             wire.packet(wire.DATA,315,index=128,payload=b"\x22"*32)
+
+    def test_write_client_requires_explicit_fm816_risk_consent(self):
+        kit=self.fx.kit.replace_key(2,b"\x92"*1000,"PAD02")
+        transition=wire.build_transition(self.plain,kit,2)
+        with self.assertRaisesRegex(live.Stop,"risk confirmation"):
+            live.send(transition,"Felucca","NO")
+        self.assertEqual(live.IDENTITY,"FM-1_816")
+
+    def test_source_sector_backup_files_created_before_any_hardware_begin(self):
+        kit=self.fx.kit.replace_key(2,b"\xA9"*900,"PAD02")
+        transition=wire.build_transition(self.plain,kit,2)
+        raw={sector.index:sector.old for sector in transition.modified}
+        with tempfile.TemporaryDirectory() as temp:
+            folder=live._archive_before_begin(transition,raw,Path(temp))
+            self.assertEqual((folder/"old_drums.bbd1").read_bytes(),
+                             transition.old_bank)
+            self.assertEqual((folder/"new_drums_expected.bbd1").read_bytes(),
+                             transition.new_bank)
+            self.assertEqual(len(list(folder.glob("old_sector_*.bin"))),
+                             len(transition.modified))
+            self.assertFalse((folder/"physical_transfer_receipt.json").exists())
 
     def test_end_to_end_one_pad_target_encryption_and_ledger(self):
         kit=self.fx.kit.replace_key(2,b"\x92"*1000,"PAD02")
