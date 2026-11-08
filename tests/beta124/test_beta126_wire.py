@@ -17,10 +17,11 @@ class B126Wire(unittest.TestCase):
         if cc is None:self.skipTest("native C compiler not available")
         with tempfile.TemporaryDirectory() as folder:
             output=Path(folder)/"b126_harness"
-            subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra",
-                            "-Werror","-I",str(HEADER.parent),
-                            str(FILE),"-o",str(output)],
-                           capture_output=True,text=True,check=True)
+            build=subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra",
+                                   "-Werror","-I",str(HEADER.parent),
+                                   str(FILE),"-o",str(output)],
+                                  capture_output=True,text=True)
+            self.assertEqual(build.returncode,0,build.stderr)
             done=subprocess.run([str(output)],capture_output=True,
                                 text=True,check=True)
             self.assertIn("384 raw programs",done.stdout)
