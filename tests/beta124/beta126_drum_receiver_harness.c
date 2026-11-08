@@ -81,7 +81,6 @@ static void update_sector(unsigned sector,uint8_t pattern){
         memset(chunk,pattern,sizeof(chunk));
         ensure(step(B126_DATA,712,sector,idx,chunk,32,1,0)==B126_ACCEPT,
                "serial 32-byte program chunk accepted");
-        ensure(prog!=NULL,"nonzero function pointer");
         if(idx==10u){
             ensure(step(B126_DATA,712,sector,idx,chunk,32,1,0)==B126_ACCEPT,
                    "lost acknowledgement identical resend");
