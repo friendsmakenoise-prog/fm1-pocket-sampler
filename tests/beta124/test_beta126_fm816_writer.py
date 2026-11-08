@@ -115,11 +115,10 @@ class FM816WriterParity(unittest.TestCase):
         self.assertTrue(frames[0].startswith(wire.PFX+bytes([wire.CAPS])))
         self.assertTrue(frames[-1].startswith(wire.PFX+bytes([wire.VERIFY])))
         self.assertFalse(plan.proof["power_loss_atomic"])
+        new_app,_=neutral.make_crc_neutral(
+            self.plain[neutral.APP:neutral.APP_END],kit,2)
         self.assertEqual(neutral.crc16(self.plain[neutral.APP:neutral.APP_END]),
-                         neutral.crc16(self.plain[:neutral.APP]+
-                            neutral.make_crc_neutral(
-                                self.plain[neutral.APP:neutral.APP_END],kit,2)[0]+
-                            self.plain[neutral.APP_END:])[neutral.APP:neutral.APP_END])
+                         neutral.crc16(new_app))
 
 if __name__=="__main__":
     unittest.main()
