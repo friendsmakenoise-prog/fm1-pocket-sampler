@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import plistlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -100,30 +101,33 @@ class FM816CompleteClone(unittest.TestCase):
                 runtime=c813.runtime(batch_app)
                 t=runtime/abc.TAB
                 original=t.read_text()
-                # The complete source includes the old offline tab editor's
-                # import in a real installed app. Insert its prior import in
-                # this structure-faithful synthetic fixture only.
+                # The synthetic full-app fixture's source lacks a literal
+                # drum-import line; a real installed app already has it.
                 self.assertNotIn(companion.REPLACEMENT,original)
                 if companion.ORIGINAL not in original:
-                    original=companion.ORIGINAL+original
-                    t.write_text(original)
-                    # Reverify against the exact patched fixture in this test.
-                    with patch.object(abc.ui,"patch_tab",return_value=original):
-                        with patch.object(abc,"verify",return_value=True):
-                            with patch.object(abc,"SOURCE",fm814):
-                                src,dst,metadata,patched,modules=companion.inspect(
-                                    batch_app,root/"Complete Beta 1.2.6 Drum.app")
-                else:
-                    with patch.object(abc,"SOURCE",fm814):
-                        src,dst,metadata,patched,modules=companion.inspect(
-                            batch_app,root/"Complete Beta 1.2.6 Drum.app")
+                    t.write_text(companion.ORIGINAL+original)
+                # Critical regression: OLD 1.2.4 FM813/FM814 apps are
+                # gone. Installed complete 1.2.5 is enough on its own.
+                shutil.rmtree(fm813)
+                shutil.rmtree(fm814)
+                with patch.object(abc,"inspect",
+                                  side_effect=AssertionError(
+                                      "must not require older Companion app")):
+                    src,dst,metadata,patched,modules=companion.inspect(
+                        batch_app,root/"Complete Beta 1.2.6 Drum.app")
                 self.assertIn(companion.REPLACEMENT,patched)
                 self.assertIn("def restore_abc_batch_archive(self)",patched)
                 self.assertIn("drum_ui.attach(self, drums)",patched)
                 self.assertIn("bass_ui.attach(self, dx)",patched)
                 ast.parse(patched)
-                self.assertEqual(set(modules),set(companion.MODULES))
-                for module in modules.values():ast.parse(module.decode())
+                self.assertEqual(set(modules),
+                    set(companion.MODULES)|set(companion.IDENTITY_CLIENTS))
+                for name,module in modules.items():
+                    ast.parse(module.decode(),filename=name)
+                for name in companion.IDENTITY_CLIENTS:
+                    self.assertIn(companion.NEW_DEVICE_ID.encode(),modules[name])
+                    self.assertNotIn(companion.OLD_DEVICE_ID.encode(),modules[name])
+                self.assertIn(companion.NEW_DEVICE_ID,patched)
                 parent_snapshot={p.name:p.read_bytes()
                     for p in c813.runtime(batch_app).iterdir() if p.is_file()}
                 # Install only inside the temporary test app; never user apps.
@@ -135,8 +139,13 @@ class FM816CompleteClone(unittest.TestCase):
                     for p in c813.runtime(batch_app).iterdir() if p.is_file()})
                 for name,data in modules.items():
                     self.assertEqual((c813.runtime(dst)/name).read_bytes(),data)
-                self.assertTrue(fm813.exists())
-                self.assertTrue(fm814.exists())
+                self.assertFalse(fm813.exists())
+                self.assertFalse(fm814.exists())
+                # Reconfirm installed v1.2.5 files have FM814 IDs unchanged.
+                for name in companion.IDENTITY_CLIENTS:
+                    data=(c813.runtime(batch_app)/name).read_bytes()
+                    self.assertIn(companion.OLD_DEVICE_ID.encode(),data)
+                    self.assertNotIn(companion.NEW_DEVICE_ID.encode(),data)
                 with self.assertRaisesRegex(companion.Stop,"already exists"):
                     companion.install(src,dst,metadata,patched,modules)
 
