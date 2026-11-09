@@ -119,3 +119,68 @@ Full-chip backup was deferred at owner request; it is not required
 by the new Mac installer, but this means physical recovery from an
 interrupted app-tail write remains unverified. Preserve FM814 rollback
 and the physically verified A/B/C + DX7/Bass archives.
+
+
+## 9 November 2026 — Beta 1.2.6 installer STOP fixed (no earlier apps needed)
+
+Actual owner Mac: \`python3 -m unittest discover -s tests/beta124 -v\`
+**117/117 PASS**, but \`--check\` and \`--install\` both returned
+\`STOP complete FM814 ABC batch Companion: original installed FM814
+full Companion is missing\`.
+
+**Root cause:** new Beta 1.2.6 installer incorrectly called
+\`install_beta124_fm814_abc_batch_companion.inspect(previous.SOURCE, src)\`.
+That previous-generation inspector requires the old standalone
+\`B-Boy Companion Beta 1.2.4 FM814 Drum Bridge.app\`, which the owner
+no longer needs to retain after Beta 1.2.5 was installed and tested.
+The existing complete Beta 1.2.5 source app is valid in its own right;
+requiring all ancestral .app bundles was an installer bug.
+
+**Fix:** \`scripts/install_beta126_fm816_full_companion.py\` now
+validates the installed COMPLETE Beta 1.2.5 directly by:
+- exact bundle-ID lineage suffix \`fm813->fm814->abc-batch125\`;
+- correct installed app display identity, native launcher and runtime;
+- all original Companion modules, complete main tab marker;
+- byte-exact vetted A+B+C batch helper from GitHub source;
+- preserved Bank Transfer ABC, DX7+Bass, original 16-drum editor,
+  physical chord callback and three-slot restore method.
+
+This also fixes a previously overlooked FM816 usability gap:
+Beta 1.2.5's old A/B/C and DX7 transport client identities were
+FM-1_814-only. The new cloned FM816 app now retargets EXACT
+\`FM-1_814\` identity literals to \`FM-1_816\` in
+\`beta100_sample_swap.py\`, \`beta101_recovery.py\`,
+\`beta110_dx7_swap.py\` and the Bank Transfer tab.
+The original installed Beta 1.2.5 files remain untouched and keep
+their FM814 identity gates.
+
+A real full-app synthetic test deletes the older FM813/FM814 app
+directories and proves Beta 1.2.6 can still be inspected, cloned,
+read back and verified from the complete Beta 1.2.5 alone, with
+original source module bytes unchanged.
+**117/117 GitHub CI PASS** at commit \`a9516b5d39a8\`
+(run \`42708284860\`).
+
+### Owner retry — Mac application cloning only
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+
+python3 scripts/install_beta126_fm816_full_companion.py --check
+python3 scripts/install_beta126_fm816_full_companion.py --install
+python3 scripts/install_beta126_fm816_full_companion.py --check
+\`\`\`
+
+After all PASS:
+
+\`\`\`bash
+open "$HOME/Applications/B-Boy Companion Beta 1.2.6 FM816 Drum Transfer Lab.app"
+\`\`\`
+
+Inspect the original 16 Drum Kit page and new FM816 panel; only
+use OFFLINE PREVIEW before physical FWSC installation. DO NOT
+click \`TRANSFER\`, and DO NOT FLASH FM816 review-only firmware
+based on an offline installer result. Power-cut and running-XIP
+NOR write safety remain hardware-unproven.
