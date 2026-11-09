@@ -44,6 +44,66 @@ def need(ok,why):
     if not ok:raise Stop("STOP complete FM816 Drum Companion: "+why)
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 
+def verify_installed_v125(src):
+    """Trust the installed complete 1.2.5 app directly, NOT a missing 1.2.4.
+
+    A previously built v1.2.5 is already a complete signed app; the
+    archived FM813/FM814 parent .app bundles are not needed to inspect it.
+    Verify its exact bundle lineage, unchanged ABC helper, transfer gates
+    and all full Companion modules independently before cloning.
+    """
+    info=src/"Contents/Info.plist"
+    need(info.is_file() and not info.is_symlink(),
+         "installed v1.2.5 Companion Info.plist missing")
+    meta=plistlib.loads(info.read_bytes())
+    expected_suffix=(full.SUFFIX+previous.prior.SUFFIX+previous.SUFFIX)
+    name=meta.get("CFBundleIdentifier")
+    need(isinstance(name,str) and name.endswith(expected_suffix) and
+         meta.get("CFBundleName")==previous.DISPLAY and
+         meta.get("CFBundleDisplayName")==previous.DISPLAY,
+         "installed Companion is not the verified FM813->FM814->ABC v1.2.5 lineage")
+    exe=meta.get("CFBundleExecutable")
+    need(isinstance(exe,str) and bool(exe) and
+         (src/"Contents/MacOS"/exe).is_file() and
+         not (src/"Contents/MacOS"/exe).is_symlink(),
+         "installed complete Companion launcher missing")
+    rt=full.runtime(src)
+    need(rt.is_dir() and not rt.is_symlink(),
+         "installed Companion runtime missing or symlinked")
+    for module in previous.FULL_MODULES+(previous.MODULE, TAB):
+        p=rt/module
+        need(p.is_file() and not p.is_symlink(),
+             "installed complete 1.2.5 Companion module missing: "+module)
+    helper=rt/previous.MODULE
+    source_helper=previous.MODULE_SOURCE
+    need(source_helper.is_file() and not source_helper.is_symlink() and
+         helper.read_bytes()==source_helper.read_bytes(),
+         "A/B/C batch helper not byte-exact to retained audited source")
+    main=(rt/"bboy_companion.py").read_text(encoding="utf-8")
+    need("BBOY_BETA_1_2_0_FULL_COMPANION_BANK_TRANSFER" in main,
+         "installed app is not the complete Companion with all tabs")
+    bank=(rt/TAB).read_text(encoding="utf-8")
+    required=(
+        "class BankTransferTab:",
+        "bass_ui.attach(self, dx)",
+        "drum_ui.attach(self, drums)",
+        "def send_sample(self):",
+        "def recover_sample(self):",
+        "def send_dx7(self):",
+        "def restore_abc_batch_archive(self):",
+        "def _confirm_at_device(self):",
+        "self._run_job('Restoring A+B+C from verified backup', work)",
+        "FM-1_814",
+        previous.ui.MARKER,
+    )
+    need(all(x in bank for x in required) and
+         bank.count(previous.ui.MARKER)==1 and
+         bank.count(ORIGINAL)==1 and REPLACEMENT not in bank,
+         "installed Bank Transfer tab lacks original ABC/DX7/Bass/16-drum controls")
+    ast.parse(bank,filename=TAB)
+    return meta
+
+
 def inspect(source=SOURCE,destination=DEST):
     src,dst=Path(source).expanduser(),Path(destination).expanduser()
     need(src.is_dir() and not src.is_symlink() and src!=dst,
@@ -51,11 +111,9 @@ def inspect(source=SOURCE,destination=DEST):
     need(dst.suffix==".app" and dst.parent.is_dir() and
          not dst.parent.is_symlink() and not dst.is_symlink(),
          "new app destination must be a separate safe .app path")
-    # Independently authenticate the exact installed v1.2.5 chain.
-    _,_,parent_meta,abc_tab,abc_helper=previous.inspect(
-        previous.SOURCE,src)
-    need(previous.verify(src,parent_meta,abc_tab,abc_helper),
-         "parent complete ABC batch app not byte-identical to audited source")
+    # A complete installed v1.2.5 is a valid parent BY ITSELF.
+    # Previous .app generations need not remain installed.
+    metadata=verify_installed_v125(src)
     rt=full.runtime(src)
     tab=rt/TAB
     need(tab.is_file() and not tab.is_symlink(),"Bank Transfer tab missing")
@@ -84,10 +142,6 @@ def inspect(source=SOURCE,destination=DEST):
          b"def send(" in bundles["beta126_drum_swap.py"] and
          b"FWSC_SHA256" in bundles["bboy_beta126_drum_plan.py"],
          "new drum transfer is missing risk/identity gates")
-    metadata=plistlib.loads((src/"Contents/Info.plist").read_bytes())
-    need(metadata.get("CFBundleIdentifier") and
-         metadata.get("CFBundleExecutable"),
-         "installed native app Info.plist not usable")
     return src,dst,metadata,patched,bundles
 
 def verify(dest,metadata,patched,bundles):
