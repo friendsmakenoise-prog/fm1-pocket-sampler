@@ -184,3 +184,79 @@ use OFFLINE PREVIEW before physical FWSC installation. DO NOT
 click \`TRANSFER\`, and DO NOT FLASH FM816 review-only firmware
 based on an offline installer result. Power-cut and running-XIP
 NOR write safety remain hardware-unproven.
+
+
+## 9 November 2026 — physical pad 02 SNARE offline GUI preview PASS
+
+Owner opened the full Beta 1.2.6 Companion and used the EXISTING
+16-drum editor to make
+\`~/Documents/FM1 B-Boy/Drum Kits/FM812_Drums_Pad02_Edited.bbdk\`
+from original \`FM812_Drums_Pad01_Edited.bbdk\` with WAV
+\`Wdd_Snr.wav\`.
+
+The reviewed FM816 \`.fwsc\` was selected from
+\`hardware/ac791n/build/beta126_fm816_live_drum_review/\` and the
+new **Preview ONE pad transfer (offline; no MIDI)** showed:
+
+> OFFLINE PASS: physical pad 02, 4 guarded 4KiB sectors
+> (0x6b000, 0x6c000, 0x5a000, 0x5b000).
+> Previous bank CRC+15 other pads preserved; NO MIDI used.
+> Risk: interrupted firmware-area write may prevent boot.
+
+Physical FM-1 still runs FM814. The preview NEVER writes flash.
+
+### New cross-language USB parity and trial-bundle preparation
+
+Added host-compiled Python-to-C end-to-end 0x05 frame tests
+(\`tests/beta124/beta126_python_c_wire_bridge.c\` and
+\`test_beta126_cross_language_wire.py\`).
+The **actual Companion Python packet encoder** sends CAPS, raw sector
+READ, BEGIN/ABORT and malformed requests into the **production C
+receiver and reply packer**, including 79-byte full SysEx 32-byte raw
+read replies. This matches the established 79-byte A/B/C readback
+reply length in \`stagebg_wire.c\`; device USB runtime is still
+unverified until actual hardware.
+
+Also added
+\`scripts/beta126_fm816_prepare_manual_trial.py\`.
+It strictly checks exact FWSC SHA
+\`059ed626b03004e5e3bef67d9cfa5c3f4c9f99655b1e28cd7607c0f29a5cf840\`,
+known-good FM814 SHA
+\`33df635e4c71dd8a661a7522165d9541a8081edd08abe0fe042abbfc55c3fad7\`,
+independent FWSC/UFW/JLFS integrity, actual installed COMPLETE Beta
+1.2.6 Companion, already verified previous FM814 manual trial, four
+physically backed up sound-bank files and the owner's one-pad snare
+plan. It creates a NEW ignored build directory containing:
+- bit-identical FM816 trial **candidate** FWSC (never approved just
+  because it was copied);
+- exact owner-working FM814 firmware rollback and earlier FM812 FWSC;
+- original custom Kick kit and new snare edit;
+- the four exact archived A/B/C and DX7+Bass files and manifest;
+- local SHA manifest and explicit app-write recovery-risk note.
+
+**126/126 host tests PASS**, GitHub Actions run
+\`42711310156\` at commit \`4974c444eebae3d1a4d7f037d64e3e17e0e45aa7\`.
+There is NO firmware upload or USB activity in these tools.
+
+Next Mac CHECK/PREPARE/VERIFY, not flash:
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+
+python3 scripts/beta126_fm816_prepare_manual_trial.py --check
+python3 scripts/beta126_fm816_prepare_manual_trial.py --prepare
+python3 scripts/beta126_fm816_prepare_manual_trial.py --verify
+\`\`\`
+
+Output directory:
+\`hardware/ac791n/build/beta126_fm816_manual_trial/\`.
+No flashing approval, M-UPGRADE, MIDI or NOR writes are given. If
+anything STOPs, inspect the exact owner Mac result; no protection
+gates should be bypassed. A successful staged candidate is NOT
+physical writer proof, and full-chip ROM recovery is still unavailable
+on the owner's presently running FM814. Separate exact-image owner
+approval and a controlled hardware FM816 boot check are required
+before ever pressing TRANSFER.
