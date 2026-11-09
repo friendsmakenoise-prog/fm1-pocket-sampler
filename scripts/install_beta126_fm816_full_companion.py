@@ -29,6 +29,10 @@ SUFFIX=".fm816.drums126"
 TAB="bboy_beta120_banks.py"
 ORIGINAL="import bboy_beta124_drum_ui as drum_ui\n"
 REPLACEMENT="import bboy_beta126_drum_ui as drum_ui\n"
+OLD_DEVICE_ID="FM-1_814"
+NEW_DEVICE_ID="FM-1_816"
+IDENTITY_CLIENTS=("beta100_sample_swap.py","beta101_recovery.py",
+                  "beta110_dx7_swap.py")
 MODULES=(
     "bboy_beta126_drum_ui.py",
     "bboy_beta126_drum_plan.py",
@@ -124,9 +128,24 @@ def inspect(source=SOURCE,destination=DEST):
          "BBOY_ABC_BATCH_RESTORE_V1" in original and
          "def restore_abc_batch_archive(self)" in original,
          "source is NOT exact full 1.2.5 Bank Transfer + 16-pad editor")
-    patched=original.replace(ORIGINAL,REPLACEMENT)
+    need(original.count(OLD_DEVICE_ID)>=1 and NEW_DEVICE_ID not in original,
+         "original Bank Transfer firmware identity changed unexpectedly")
+    patched=original.replace(ORIGINAL,REPLACEMENT).replace(OLD_DEVICE_ID,NEW_DEVICE_ID)
     ast.parse(patched,filename=TAB)
     bundles={}
+    # Preserve every existing function, but let the clone's proven
+    # A/B/C, recovery and DX7 transport clients talk to FM-1_816.
+    # The source v1.2.5 files stay untouched and remain FM-1_814.
+    for name in IDENTITY_CLIENTS:
+        path=rt/name
+        need(path.is_file() and not path.is_symlink(),
+             "complete physical transfer client missing: "+name)
+        content=path.read_text(encoding="utf-8")
+        need(content.count(OLD_DEVICE_ID)>=1 and NEW_DEVICE_ID not in content,
+             "FM814 transfer-client identity changed before clone: "+name)
+        replacement=content.replace(OLD_DEVICE_ID,NEW_DEVICE_ID)
+        ast.parse(replacement,filename=name)
+        bundles[name]=replacement.encode("utf-8")
     for name in MODULES:
         path=ROOT/("companion" if name in (
             "bboy_beta126_drum_ui.py","bboy_beta126_drum_plan.py",
@@ -163,9 +182,14 @@ def verify(dest,metadata,patched,bundles):
     for name in previous.FULL_MODULES+(previous.MODULE,):
         need((rt/name).is_file() and not (rt/name).is_symlink(),
              "original complete 1.2.5 module missing: "+name)
-    original_tab=patched.replace(REPLACEMENT,ORIGINAL)
+    original_tab=patched.replace(REPLACEMENT,ORIGINAL).replace(
+        NEW_DEVICE_ID,OLD_DEVICE_ID)
     need(original_tab.count(ORIGINAL)==1 and
          previous.ui.MARKER in original_tab and
+         "FM-1_816" in patched and
+         all(NEW_DEVICE_ID.encode() in bundles[name]
+             and OLD_DEVICE_ID.encode() not in bundles[name]
+             for name in IDENTITY_CLIENTS) and
          "drum_ui.attach(self, drums)" in patched and
          "bass_ui.attach(self, dx)" in patched and
          "def restore_abc_batch_archive(self)" in patched,
@@ -186,8 +210,15 @@ def install(src,dest,metadata,patched,bundles):
         need(not (rt/TAB).is_symlink(),"cloned bank transfer tab is symlink")
         (rt/TAB).write_text(patched,encoding="utf-8")
         for name,contents in bundles.items():
-            with (rt/name).open("xb") as file:
-                file.write(contents);file.flush();os.fsync(file.fileno())
+            target=rt/name
+            if name in IDENTITY_CLIENTS:
+                need(target.is_file() and not target.is_symlink(),
+                     "original transfer client not safe to update in clone")
+                with target.open("wb") as file:
+                    file.write(contents);file.flush();os.fsync(file.fileno())
+            else:
+                with target.open("xb") as file:
+                    file.write(contents);file.flush();os.fsync(file.fileno())
         meta=dict(metadata)
         meta["CFBundleIdentifier"]=metadata["CFBundleIdentifier"]+SUFFIX
         meta["CFBundleName"]=DISPLAY
@@ -216,6 +247,7 @@ def main(argv=None):
         src,dst,meta,patched,bundles=inspect(args.source_app,args.destination_app)
         print("PASS: authenticated COMPLETE Beta 1.2.5 ABC Companion + original drums")
         print("PASS: original A/B/C, DX7+Bass, recording, projects and all other tabs retained")
+        print("PASS: new clone's A/B/C + DX7 identity gates retargeted to FM-1_816")
         print("PASS: isolated FM816 one-pad transfer UI + exact SHA-gated planner prepared")
         if args.install:
             need(not dst.exists(),"new FM816 Companion already installed; --check instead")
