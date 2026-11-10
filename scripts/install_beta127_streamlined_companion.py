@@ -34,14 +34,13 @@ HELPERS=("bboy_beta127_drum_ui.py","bboy_beta127_workflow.py",
          "beta126_drum_swap.py")
 DONE_OLD="self.status.set('PASS: ' + json.dumps(value, sort_keys=True, default=str))"
 DONE_NEW=(
-    "if (isinstance(value, tuple) and len(value)==2 and\n"
-    "                            isinstance(value[1],dict) and\n"
-    "                            value[1].get('firmware_identity')=='FM-1_816'):\n"
-    "                            self.status.set('PASS: Drum %02d transferred. '\n"
-    "                                'Reboot to hear the new sound. Backup: %s' %\n"
-    "                                (value[1]['physical_key'],value[0]))\n"
-    "                        else:\n"
-    "                            self.status.set('PASS: ' + json.dumps(value, sort_keys=True, default=str))"
+    "self.status.set("
+    "'PASS: Drum %02d transferred. Reboot to use it. Backup: %s' % "
+    "(value[1]['physical_key'],value[0]) "
+    "if isinstance(value,tuple) and len(value)==2 and "
+    "isinstance(value[1],dict) and "
+    "value[1].get('firmware_identity')=='FM-1_816' "
+    "else 'PASS: ' + json.dumps(value,sort_keys=True,default=str))"
 )
 LEGACY_NOTE=("No firmware updater runs from Bank Transfer. FM814 is a review candidate "
              "until separately approved and installed.")
