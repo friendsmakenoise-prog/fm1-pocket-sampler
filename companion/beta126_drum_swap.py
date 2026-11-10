@@ -75,12 +75,14 @@ def _read_sector(rx,tx,mido,sector,nonce,progress=None):
     need(len(read)==4096,"readback sector size wrong")
     return bytes(read)
 
-def _archive_before_begin(transition,actual_old,root=BACKUPS):
+def _archive_before_begin(transition,actual_old,root=BACKUPS,source_reads=2):
     """Save a complete original 229KiB BBD1 and the exact raw NOR sectors.
 
     No full-chip backup is required, but physical write permission cannot
     be granted unless these per-pad source bytes are saved and reread.
     """
+    need(source_reads in (1,2),
+         "pre-erase read count must be 1 or 2")
     root=Path(root).expanduser()
     need(not root.is_symlink(),"backup root cannot be symlink")
     root.mkdir(parents=True,exist_ok=True)
@@ -105,7 +107,9 @@ def _archive_before_begin(transition,actual_old,root=BACKUPS):
         "firmware_identity":IDENTITY,"physical_key":transition.key,
         "old_bbd1_sha256":wire.sha(transition.old_bank),
         "target_bbd1_sha256":wire.sha(transition.new_bank),
-        "two_physical_reads_per_changed_sector":True,
+        "two_physical_reads_per_changed_sector":source_reads==2,
+        "pre_erase_physical_reads_per_sector":source_reads,
+        "source_sector_verified_against_expected_crc32":True,
         "whole_flash_backup":False,
         "power_cut_recovery_proven":False,
         "before_nor_erase":True,"sectors":entries,
@@ -119,7 +123,7 @@ def _archive_before_begin(transition,actual_old,root=BACKUPS):
     return folder
 
 def send(transition,port,typed,*,progress=None,confirm=None,
-         backup_dir=BACKUPS):
+         backup_dir=BACKUPS,source_reads=2):
     """Explicit per-pad physical trial. This is NOT called by any GUI yet.
 
     The installed firmware must EXACTLY identify FM-1_816. Never use this
@@ -127,6 +131,8 @@ def send(transition,port,typed,*,progress=None,confirm=None,
     """
     need(typed=="I ACCEPT FM816 APP FLASH RISK",
          "exact risk confirmation required before any physical BEGIN")
+    need(type(source_reads) is int and source_reads in (1,2),
+         "choose 1 or 2 actual pre-erase sector reads")
     need(isinstance(transition,wire.DrumTransition) and
          len(transition.modified)>=3 and
          [x.index for x in transition.modified[-2:]]==[0,1] and
@@ -146,14 +152,22 @@ def send(transition,port,typed,*,progress=None,confirm=None,
         need(status==wire.OK,"device has no drum transfer capability")
         before={}
         for sector in transition.modified:
-            # Double read BEFORE beginning; preserve actual occupied sector.
+            # Fast mode reads the real 4KiB once; full mode twice.
+            # Both match the authenticated expected RAW ciphertext and CRC32.
+            # The firmware independently rechecks OLD CRC before every erase.
             first=_read_sector(rx,tx,mido,sector.index,nonce,progress)
-            second=_read_sector(rx,tx,mido,sector.index,nonce,progress)
-            need(first==second==sector.old,
+            need(first==sector.old and
+                 wire.crc(first)==sector.expected_old_crc,
                  f"NOR sector {hex(sector.address)} differs from host source. "
                  "No erase attempted.")
+            if source_reads==2:
+                second=_read_sector(rx,tx,mido,sector.index,nonce,progress)
+                need(first==second,
+                     f"NOR sector {hex(sector.address)} unstable between reads. "
+                     "No erase attempted.")
             before[sector.index]=first
-        folder=_archive_before_begin(transition,before,backup_dir)
+        folder=_archive_before_begin(
+            transition,before,backup_dir,source_reads=source_reads)
         if confirm is None:
             print("Existing pad sectors backed up:",folder)
             print("STOP transport; open HOME, hold HOME + SELECT for BEGIN.")
@@ -195,7 +209,9 @@ def send(transition,port,typed,*,progress=None,confirm=None,
                  "new_bbd1_sha256":wire.sha(transition.new_bank),
                  "all_changed_raw_sectors_readback_verified":True,
                  "changed_sector_indices":[x.index for x in transition.modified],
-                 "not_power_loss_atomic":True}
+                 "not_power_loss_atomic":True,
+                 "pre_erase_physical_reads_per_sector":source_reads,
+                 "post_verify_independent_raw_sector_readback":True}
         with (folder/"physical_transfer_receipt.json").open("x",encoding="utf-8") as fp:
             json.dump(receipt,fp,indent=2);fp.write("\n")
     return folder,receipt
