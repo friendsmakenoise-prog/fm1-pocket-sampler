@@ -171,3 +171,52 @@ physical HOME+SELECT. If a transfer STOPs after BEGIN/SELECT, DO NOT
 casually reboot or retry another transaction: get the exact device
 status/last sector/index first; even a non-power-loss failure may
 make the installed application invalid on restart.
+
+
+## 10 November 2026 — FIRST PHYSICAL INDIVIDUAL DRUM WRITE SUCCESS
+
+**Owner-reported hardware milestone** (not a synthetic/CI test):
+after a successful FM816 boot, physical USB05 identity/CAPS and four
+double-NOR-sector-read preflight, owner used the full Beta 1.2.6
+Companion to replace **physical Pad 02 SNARE** with the prepared
+`Wdd_Snr.wav` one-pad kit. Owner explicitly reported:
+
+> "Amazing! It works :) and persists :D BOOOOOOOMMMM!!!!"
+
+This confirms, by owner observation, the replacement plays on the
+physical FM-1 and remains present across the persistence check
+(reboot/power-cycle as reported). The original app-tail write path
+has therefore succeeded **at least once on actual FM816 hardware**.
+Do not retroactively claim exact device status logs, receipt SHA,
+post-transfer flash dumps, or other-bank verification that were not
+supplied in this report.
+
+Relevant scoped write addresses from the verified offline plan:
+`0x6B000`, `0x6C000` (snare audio), `0x5A000`,
+`0x5B000` (BN25 metadata). FM816 installed candidate fingerprint:
+`059ed626b03004e5e3bef67d9cfa5c3f4c9f99655b1e28cd7607c0f29a5cf840`.
+Physical custom-Kick01 original baseline BBD1:
+`93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db`.
+
+**Next engineering checks (no automatic changes):**
+1. Preserve the complete local first-swap backup directory, especially
+   `physical_transfer_receipt.json`, `new_drums_expected.bbd1` and
+   the saved pre-erase physical-sector files.
+2. Check Kick01 and other 14 drums, A/B/C, DX7+Bass, transport and
+   save behaviour on the now-running FM816.
+3. For the **second** physical pad replacement, start from the prior
+   verified receipt and the last updated 16-pad bank; never go back to
+   the old first-swap baseline. Keep an independent physical readback
+   and compare ALL unchanged pads before BEGIN.
+4. Review an interrupted-write recovery plan separately before treating
+   this feature as robust. A successful four-sector transaction does
+   NOT prove atomicity, bootloader recovery after an interrupted app-area
+   write, or failure-free operation for every drum pad.
+5. Only after functional confidence, complete the remaining small
+   Companion/firmware tweaks and cosmetic redesign without replacing
+   the known-good project architecture.
+
+**Hardware proof status:** first one-pad write, audible replacement
+and persistence = **owner-confirmed success**. Sequential second-pad
+write, interruptions, flash recovery and exhaustive other-bank
+retention remain unverified here.
