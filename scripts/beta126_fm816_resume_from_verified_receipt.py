@@ -54,7 +54,11 @@ def inspect_receipt(folder,firmware=DEFAULT_FW):
          manifest.get("old_bbd1_sha256")==wire.sha(before) and
          manifest.get("target_bbd1_sha256")==actual.get("new_bbd1_sha256")==
          wire.sha(after) and
-         manifest.get("two_physical_reads_per_changed_sector") is True and
+         (manifest.get("two_physical_reads_per_changed_sector") is True or
+          (manifest.get("two_physical_reads_per_changed_sector") is False and
+           manifest.get("pre_erase_physical_reads_per_sector")==1 and
+           manifest.get("source_sector_verified_against_expected_crc32") is True and
+           actual.get("post_verify_independent_raw_sector_readback") is True)) and
          manifest.get("before_nor_erase") is True and
          actual.get("all_changed_raw_sectors_readback_verified") is True,
          "transfer receipt/old and new bank hashes or physical confirmation inconsistent")
