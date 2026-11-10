@@ -55,7 +55,7 @@ def latest_receipt(folder=BACKUP_ROOT):
     candidates=[p for p in folder.glob("Pad??_*")
                 if p.is_dir() and not p.is_symlink()]
     if not candidates:return None
-    need(all(re.fullmatch(r"Pad\\d{2}_\\d{8}T\\d{12}Z",p.name)
+    need(all(re.fullmatch(r"Pad\d{2}_\d{8}T\d{12}Z",p.name)
              for p in candidates),
          "unrecognised physical drum receipt folder name")
     # Sort by UTC timestamp AFTER the pad number, never by the pad
