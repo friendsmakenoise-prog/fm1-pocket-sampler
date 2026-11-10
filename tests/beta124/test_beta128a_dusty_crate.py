@@ -16,6 +16,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion")]
 import install_beta128a_dusty_crate_companion as new
+import install_beta120_companion as base
 import bboy_beta128_theme as theme
 import bboy_beta128_crate as crate
 
@@ -82,7 +83,7 @@ class DustyCrateClone(unittest.TestCase):
             "    self.bank_transfer=BankTransferTab(self.tabs, root, self)\n"
         )
         (rt/new.MAIN).write_text(main)
-        for name in set(new.ESSENTIAL)|set(new.previous.full.APP_REQUIRED):
+        for name in set(new.ESSENTIAL)|set(base.APP_REQUIRED):
             if name==new.MAIN:continue
             (rt/name).write_bytes(("# untouched "+name+"\n").encode())
         self.metadata=metadata
