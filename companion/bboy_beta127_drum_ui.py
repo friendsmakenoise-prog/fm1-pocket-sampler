@@ -113,15 +113,21 @@ def _fwsc(tab):
     path=filedialog.askopenfilename(title="Select previously audited FM816 FWSC",
         filetypes=[("FM-1 firmware","*.fwsc"),("All files","*.*")])
     if path:
-        workflow.discover_firmware(path) # SHA-pinned; reject unknown firmware
-        tab.b127_fwsc.set(path)
+        try:
+            workflow.discover_firmware(path) # SHA-pinned; no unknown FWSC
+            tab.b127_fwsc.set(path)
+        except Exception as exc:
+            messagebox.showerror("FM816 firmware refused",str(exc))
 
 def _receipt(tab):
     if tab.running:return
     path=filedialog.askdirectory(title="Choose latest verified FM816 transfer receipt")
     if path:
-        workflow.plan._verified_prior_bank(path)
-        tab.b127_receipt.set(path)
+        try:
+            workflow.plan._verified_prior_bank(path)
+            tab.b127_receipt.set(path)
+        except Exception as exc:
+            messagebox.showerror("Drum receipt refused",str(exc))
 
 def _inputs(tab):
     key=int(tab.b124_key.get().split()[0])
