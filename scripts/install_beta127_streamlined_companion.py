@@ -97,11 +97,26 @@ def inspect(src=SOURCE,dst=DEST):
          source.count("BBOY_ABC_BATCH_RESTORE_V1")==1,
          "complete existing ABC/DX7/Drum transfer tab changed")
     replacement=source.replace(OLD,NEW).replace(DONE_OLD,DONE_NEW)
+    # Retire obsolete developer-era captions in the new cloned app only;
+    # preserve original client modules and existing project/work flows.
+    for obsolete,modern in (
+        ("16 Drum Kit (offline)","Drum Samples"),
+        ("FM808: read-only identity / existing Companion remains usable. ",
+         "FM816: live sample transfers available. "),
+        ("Writing requires installed FM-1_811 firmware.",
+         "Transfers require installed FM-1_816 firmware."),
+        ("FM814 is a review candidate",
+         "FM816 supports verified live transfers"),
+        ("FM811 is a review candidate",
+         "FM816 supports verified live transfers")
+    ):
+        replacement=replacement.replace(obsolete,modern)
     if LEGACY_NOTE in replacement:replacement=replacement.replace(
         LEGACY_NOTE,NEW_NOTE)
     ast.parse(replacement,filename=TAB)
     other=(rt/MAIN).read_text(encoding="utf-8")
-    patched_main=other.replace(LEGACY_WINDOW,NEW_WINDOW)
+    patched_main=other.replace(LEGACY_WINDOW,NEW_WINDOW).replace(
+        "Companion 0.14.42","Companion 1.2.7")
     ast.parse(patched_main,filename=MAIN)
     bundles={}
     for name in HELPERS:
