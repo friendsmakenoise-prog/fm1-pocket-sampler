@@ -10,6 +10,7 @@ an automatically found receipt is NOT trusted merely due to its name.
 from __future__ import annotations
 from pathlib import Path
 from dataclasses import dataclass
+import re
 
 import bboy_beta124_drum_bank as drums
 import bboy_beta126_drum_plan as plan
@@ -51,12 +52,16 @@ def latest_receipt(folder=BACKUP_ROOT):
     if not folder.exists():return None
     need(folder.is_dir() and not folder.is_symlink(),
          "physical receipt storage is unsafe")
-    candidates=sorted((p for p in folder.glob("Pad??_*")
-                       if p.is_dir() and not p.is_symlink()),reverse=True)
+    candidates=[p for p in folder.glob("Pad??_*")
+                if p.is_dir() and not p.is_symlink()]
     if not candidates:return None
-    # Fail closed on the newest present directory, rather than reverting
-    # silently to an older drum snapshot after an interrupted write.
-    newest=candidates[0]
+    need(all(re.fullmatch(r"Pad\\d{2}_\\d{8}T\\d{12}Z",p.name)
+             for p in candidates),
+         "unrecognised physical drum receipt folder name")
+    # Sort by UTC timestamp AFTER the pad number, never by the pad
+    # number itself. Otherwise Pad09 incorrectly beats newer Pad03.
+    newest=max(candidates,key=lambda p:p.name.split("_",1)[1])
+    # Fail closed on newest, rather than reverting to an older snapshot.
     plan._verified_prior_bank(newest)
     return newest
 
