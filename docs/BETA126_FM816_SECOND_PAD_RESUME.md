@@ -105,3 +105,34 @@ transfer is not performed by this procedure.
 The first physical success does not solve power-loss interruption;
 the four-sector app-tail update is still non-atomic and no
 independent corrupt-app recovery route has been demonstrated.
+
+
+## 10 November 2026 — OWNER CONFIRMS SECOND PHYSICAL SWAP + BOTH PERSIST
+
+**Actual FM816 owner observation:** "Swapped with no issues. Switched off
+and on and both recently swapped sounds play loud and clear :D Whoop!"
+
+This confirms a SECOND successful physical drum replacement via the
+Companion workflow. Critically, after switching the FM-1 off and on,
+BOTH the earlier custom sound (Pad02 snare) and the newly swapped sound
+still play. This is the first owner-confirmed **sequential multi-pad
+persistence** result, rather than merely an offline second-swap plan.
+
+The second physical pad number, sample identity, receipt directory,
+wire logs, SHA-256 and raw-NOR sector readback hashes were NOT
+supplied in this message. Do not invent them; obtain/verify the
+second transfer's `physical_transfer_receipt.json` if needed for
+a third sequential swap. The most recent physical receipt / current
+updated .bbdk must be the source for every subsequent edit, rather than
+reusing the original Pad02 receipt or the original pre-swap kit.
+
+**Hardware status now:** two sequential pad swaps and power-cycle
+persistence both confirmed by owner; sample audio for both confirmed.
+Still unverified: power-cut during a NOR update, independent
+corrupt-app bootloader recovery, and exhaustive behaviour of all
+16 drum pads / ABC / DX7+Bass / projects. No new FWSC flash was
+needed between the two swaps.
+
+Near-term preference: retain exact working FM816 firmware and
+complete Companion as a known-good checkpoint. Continue small
+functional validation and ease-of-use work before cosmetic redesign.
