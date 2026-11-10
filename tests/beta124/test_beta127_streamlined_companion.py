@@ -9,6 +9,7 @@ No physical USB, firmware flash or NOR write. Proves:
 """
 from __future__ import annotations
 import json
+import shutil
 from pathlib import Path
 import plistlib
 import struct
@@ -91,6 +92,14 @@ class StreamlinedWorkflow(unittest.TestCase):
         self.assertTrue(all(wire.allowed(9,s.index)
                             for s in transition.modified))
         self.assertTrue(transition.proof["crc16_unchanged"])
+
+    def test_latest_receipt_sorted_by_utc_not_pad_number(self):
+        older=self.folder/"Pad09_20261110T230000000000Z"
+        newer=self.folder/"Pad03_20261111T000000000000Z"
+        shutil.copytree(self.receipt,older)
+        shutil.copytree(self.receipt,newer)
+        self.assertEqual(workflow.latest_receipt(self.folder),newer)
+        self.assertNotEqual(workflow.latest_receipt(self.folder),older)
 
     def test_latest_incomplete_receipt_cannot_silently_use_older(self):
         newest=self.folder/"Pad16_99999999T999999999999Z"
