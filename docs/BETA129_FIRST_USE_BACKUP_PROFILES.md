@@ -1,0 +1,180 @@
+# Beta 1.2.9 — First-use FM816 physical sound backups and user profiles
+
+**11 November 2026.** Requested behaviour: a new owner should choose
+a **blank folder**, connect an initialized B-BOY FM-1, create a
+**first real backup from the unit itself**, then add named user
+profiles or additional dated backups without overwriting earlier ones.
+
+This is NOT another standalone app: it adds one simple section to
+**Restore Sounds** in the complete musician-facing Companion.
+The original A/B/C editor, Drum Samples, DX7+Bass, projects,
+recording, local restore UI, firmware installer and USB transports
+are all preserved byte-for-byte in the new app clone.
+
+## Supported setup — do not overpromise stock firmware backups
+
+The first working full *live read-only sound capture* uses the
+**FM-1_816** USB identity and the actual firmware's:
+- 0x03 A/B/C sample READ_BEGIN/READ/READ_END, each 76,800B;
+- 0x04 combined DX7+Bass bank READ_BEGIN/READ/READ_END, 8,192B;
+- 0x05 all 56 raw encrypted 4KiB physical drum-bank sectors, each
+  4,096B, total 229,376B. The C receiver's **READ** gate supports
+  any of 56 drum sector numbers while the FM-1 is idle; it does NOT
+  require HOME+SELECT, which is for the destructive writer.
+
+Each present physical data region is read **twice** and compared.
+FM816's XOR/seed flash cipher is address-based; the captured 56 raw
+drum sectors can be decrypted on Mac **without any FM816 FWSC file**.
+The recovered BBD1 + BN25 metadata, all 16 audio CRCs, rates, lengths
+and padding are independently validated. A complete editable
+\`drums.bbdk\` archive is produced from actual physical bytes.
+
+An unmodified factory FM-1 may NOT expose these read-only protocols.
+The workflow **fails closed** with an explicit unsupported-firmware
+message rather than pretending a new-user backup happened. **A
+pre-upgrade factory-bank backup is not guaranteed possible with the
+present code.** Users whose firmware lacks readback services need
+a separately developed/supported manufacturer backup route or
+must understand the possible loss of original user banks before
+initial firmware installation. This software never auto-flashes.
+
+## New UI — Restore Sounds
+
+1. **Choose backup folder…** Select a real folder that is empty
+   (Finder's harmless \`.DS_Store\` and \`.localized\` are accepted)
+   OR an existing B-BOY profile library.
+2. **Profile** initially says \`Main\`. Rename it to \`My Beats\`,
+   \`Live Set\`, \`Studio\`, etc., or select an existing profile.
+   Names are safe, path-free, limited to 40 characters.
+3. With FM816 connected on Felucca, stop playback, open HOME and
+   select **Back Up Connected FM-1**. A single read-only confirmation
+   states the destination. The app reads actual present A/B/C,
+   DX7+Bass and all 16 drums. Data is validated and committed
+   only after complete double-read and local write checks.
+4. **View Backups** lists already verified dated snapshots for the
+   chosen profile; a complete four-bank snapshot can be selected as
+   the source of the *existing* Restore Sounds actions.
+5. Press **Back Up Connected FM-1** again for another timestamped
+   snapshot, or type a new profile name for another independent
+   collection. No existing files are replaced.
+
+**Long-read note:** this makes thousands of 32-byte USB-MIDI READ
+requests, especially for full 56-sector drums and A/B/C. The hardware
+read duration is NOT yet measured. Keep FM816 idle/powered/connected,
+and don't perform other transfers while readback runs. The UI uses a
+worker thread and progress messages. There are no physical BEGIN/
+SELECT/DATA/SEAL/VERIFY/COMMIT/ABORT write commands in the new reader.
+
+## Folder format
+
+A user-selected blank folder becomes a profile library:
+
+\`\`\`
+Chosen folder/
+  .bboy-profile-library.json
+  profiles/
+    Main/
+      snapshots/
+        20261111T130000000000Z/
+          profile_backup.json             # complete file hashes + identity
+          A.ulaw                         # when slot contains audio
+          B.ulaw
+          C.ulaw
+          dx7_bass_bank.bin              # when bank exists; BK11+BBS1
+          drums_raw_encrypted.bin        # all 56 actual raw NOR sectors
+          drums.bbd1                     # decrypted, validated 16-pad bank
+          drums.bbdk                     # editable 16-pad sample kit
+          manifest.json                  # complete original four-bank
+                                         # restore schema, only if all 4 present
+    Live Set/
+      snapshots/
+        20261111T140000000000Z/
+          ...
+\`\`\`
+
+\`profile_backup.json\` contains SHA-256 for each file, exact device
+FM816 identity, timestamp, profile, saved vs missing sound banks,
+double-read attestation and whether this folder qualifies for existing
+A/B/C+DX7 **four-bank** restore. Empty A/B/C slots or missing DX7 are
+recorded as MISSING; they are never filled with arbitrary sounds or
+wrongfully advertised as a complete restorable archive.
+
+The existing \`bboy_beta124_abc_batch_restore.verify_archive\`
+continues to verify four-bank snapshots whenever all four banks
+are present. The saved raw drums and editable \`.bbdk\` are separate.
+**One-button automatic restoration of custom drums across DIFFERENT
+firmware image geometries is not provided in Beta1.2.9**: it needs a
+verified new baseline/firmware memory and full CRC-neutral update plan.
+The current USB writer still makes individual per-pad guarded updates.
+
+Projects (\`.bboyproj\`) represent RAM song state and are not silently
+included in these NOR sound backups. Use the existing Projects →
+Save to Mac before changing firmware.
+
+## Implementation
+
+- \`companion/bboy_beta129_profiles.py\` — model: choose empty or
+  pre-initialized folder; select profile; physical 0x03/0x04/0x05
+  **READ ONLY**; reconstruct actual current BN25 BBD1 from
+  address-derived sector cipher; save dated SHA-checked snapshot;
+  independently verify snapshots before showing them for restore.
+- \`companion/bboy_beta129_backup_ui.py\` — backed-up audio/folder
+  and profile UI layered over the original \`RecoveryPanel\`, no
+  replacement of existing A/B/C/DX7 transfer handlers. Long reads
+  run on a worker thread, same app prevents simultaneous sends.
+- \`scripts/install_beta129_profiles_companion.py\` — clones a
+  complete installed Beta1.2.8B app to a **different** app
+  \`B-Boy Companion Beta 1.2.9 Profiles FM816.app\`.
+  Changes only \`bboy_beta128b_crate.py\`'s import to the new
+  RecoveryPanel subclass and adds two modules. Every other
+  original runtime regular file is compared byte-for-byte.
+- \`tests/beta124/test_beta129_profiles.py\` — host synthetic
+  56-sector raw cipher roundtrip; blank folder initialization;
+  repeated profile saves and no-overwrite; physical 4-bank restore
+  archive schema; partial slot tracking; wrong-firmware refusal;
+  A/B/C double read, DX7 double read, drum 56-sector double read
+  without write opcodes; exact full-app clone and tamper refusals.
+
+## Developer Mac test / install
+
+The 1.2.9 clone is based on the complete Beta1.2.8B app. If the
+latter isn't already installed, install it first. Both builds leave
+the proven complete 1.2.7/1.2.8A apps untouched.
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+
+# Only if 1.2.8B is not installed yet:
+python3 scripts/install_beta128b_practical_companion.py --check
+python3 scripts/install_beta128b_practical_companion.py --install
+python3 scripts/install_beta128b_practical_companion.py --check
+
+python3 scripts/install_beta129_profiles_companion.py --check
+python3 scripts/install_beta129_profiles_companion.py --install
+python3 scripts/install_beta129_profiles_companion.py --check
+open "$HOME/Applications/B-Boy Companion Beta 1.2.9 Profiles FM816.app"
+\`\`\`
+
+On initial GUI review, choose a truly empty folder or existing profile
+library, then confirm the UI and current Felucca port. Performing the
+first live backup is **READ-ONLY** (no NOR, firmware or sample changes)
+but does require a real FM816 hardware USB connection and time. Do not
+press any Restore/Send control during backup. The first live backup
+has **not** yet been observed on user hardware; CI covers synthetic
+USB responses and local file validation, not real traffic duration.
+
+## Follow-up roadmap
+
+- Add a guided first-connection/firmware compatibility screen: show
+  installed identity, firmware requirements and a clear warning
+  if pre-upgrade factory banks cannot be read.
+- Make profile backup and restore discoverable from a single
+  Profiles/Backup dashboard without developer terminology.
+- Integrate Projects → Save to Mac into a coordinated collection with
+  the sound profiles (without confusing RAM snapshot and flash data).
+- Add a compatibility-gated batch drum replay only after testing
+  with the firmware image installed AFTER the firmware update.
+- Keep theme and page count stable, then hardware UI polish later.
