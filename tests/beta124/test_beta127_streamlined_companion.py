@@ -95,7 +95,7 @@ class StreamlinedWorkflow(unittest.TestCase):
 
     def test_latest_receipt_sorted_by_utc_not_pad_number(self):
         older=self.folder/"Pad09_20261110T230000000000Z"
-        newer=self.folder/"Pad03_20261111T000000000000Z"
+        newer=self.folder/"Pad03_20991111T000000000000Z"
         shutil.copytree(self.receipt,older)
         shutil.copytree(self.receipt,newer)
         self.assertEqual(workflow.latest_receipt(self.folder),newer)
