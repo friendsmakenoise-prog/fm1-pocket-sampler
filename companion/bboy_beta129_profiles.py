@@ -87,7 +87,10 @@ def decrypt_drum_raw(ciphertext):
         need(fw.crypt(dec,seed)==raw,"raw drum encryption roundtrip failed")
         plain[offset:offset+32]=dec
     bank=bytes(plain)
-    validated=neutral.inspect_compatible(bank)
+    try:
+        validated=neutral.inspect_compatible(bank)
+    except (neutral.Stop,drum_bank.DrumError) as exc:
+        raise Stop("current physical drum-bank CRC, BN25 or padding invalid: "+str(exc)) from exc
     need(len(validated["pads"])==16,
          "current drum BN25/BBD1 header or 16 sample CRCs invalid")
     return bank
