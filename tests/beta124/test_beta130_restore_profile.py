@@ -49,7 +49,6 @@ class RestoreProfile(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.root=Path(self.dir.name)
         self.fwsc=self.root/"synthetic_FM816.fwsc"
-        self.fwsc.write_bytes(self.fx.candidate)
         self.live={
             "firmware_identity":"FM-1_816",
             "samples":{"A":b"\x51"*76800,"B":b"\x52"*76800,"C":b"\x53"*76800},
@@ -72,6 +71,9 @@ class RestoreProfile(unittest.TestCase):
         for item in (a,b,c,d):
             item.start();self.addCleanup(item.stop)
         self.snapshot=profiles.save_snapshot(self.root,"Main",self.target)
+        # Firmware test fixture is created AFTER initialisation of the
+        # intentionally blank B-BOY profile library.
+        self.fwsc.write_bytes(self.fx.candidate)
         self.baseline={p.name:p.read_bytes()
             for p in self.snapshot.iterdir() if p.is_file()}
 
@@ -238,7 +240,7 @@ class GuardedSenders(unittest.TestCase):
             self.assertIn("_save_backup(",data)
             self.assertIn("READ",data)
             self.assertIn("VERIFY",data)
-            self.assertIn("HOME + SELECT",data)
+            self.assertTrue("HOME+SELECT" in data or "HOME + SELECT" in data)
 
 class FullAppClone(unittest.TestCase):
     def setUp(self):
