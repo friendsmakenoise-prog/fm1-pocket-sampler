@@ -214,3 +214,59 @@ snapshots remain available. This should be read-only; do NOT initiate
 a physical **Restore Samples / Restore DX7+Bass** merely to validate
 backups. A proper firmware-after-update restore compatibility wizard
 remains future work.
+
+## 11 November 2026 — MAIN PROFILE VIEW-BACKUPS FINDER METADATA FIX
+
+Owner confirmed that two separate physical backups were saved under
+`Main` and provided a screenshot of **View Backups** failing with
+`unexpected profile snapshot entry`. A separate newly created
+`Main2` profile successfully displayed a fully verified snapshot
+(`20261111T103745750535Z`), proving the general profile-list path
+works. The exception is thrown by
+`bboy_beta129_backup_ui.list_snapshots` when an entry directly inside
+`profiles/Main/snapshots` is **not a directory**. Finder's
+`.DS_Store` or `.localized` files, or small AppleDouble `._*` files,
+are a likely cause; the screenshot alone does not identify the exact
+offending filename, so do not claim it has been inspected.
+
+**Fix**: list_snapshots now ignores only real, nonsymlinked,
+size-bounded macOS metadata files. It STILL validates every actual
+dated snapshot using `verify_snapshot`, with all CRC/SHA-256 and
+current drum raw/BN25 integrity checks intact. Unknown files,
+symlinks or unsafe "metadata" remain hard failures, but the new
+error identifies the filename rather than a generic error.
+**No deletion, rename or rewrite of any profile or snapshot**.
+
+Regression exercises two physical-style snapshot folders under Main,
+plus `.DS_Store`, `.localized` and `._*`, and confirms both valid
+backups display with original files intact. Unknown files/symlinks
+and oversized metadata are rejected; installed old transfer clients
+are unchanged.
+
+Non-destructive app-only patch installer:
+`scripts/install_beta1291_profile_browser_fix.py`.
+Clones installed working **Beta1.2.9 Profiles FM816.app** into NEW
+`B-Boy Companion Beta 1.2.9.1 Profiles FM816.app`; changes only
+`bboy_beta129_backup_ui.py` and inherited window title
+`Companion 1.2.8B` → `Companion 1.2.9.1`.
+All other full runtime modules and 1.2.9 installed original are
+preserved byte-exact.
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+python3 scripts/install_beta1291_profile_browser_fix.py --check
+python3 scripts/install_beta1291_profile_browser_fix.py --install
+python3 scripts/install_beta1291_profile_browser_fix.py --check
+open "$HOME/Applications/B-Boy Companion Beta 1.2.9.1 Profiles FM816.app"
+```
+
+**No FM816 device or firmware access during installation.** Open the
+existing `/Users/frien/Documents/B-Boy Backups` library, select
+profile `Main`, then choose **View Backups**. The two original
+dated backups should both appear; select either to verify it for
+Restore Sounds. Do not press physical Restore until desired. If it
+still refuses, its new error identifies the exact unexpected filename
+for a targeted safe follow-up.
