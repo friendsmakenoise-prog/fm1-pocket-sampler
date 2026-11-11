@@ -25,6 +25,23 @@ def list_named_profiles(root):
             result.append(item.name)
     return result
 
+# Finder creates these harmless files when a snapshot directory is opened.
+# Ignore *only* ordinary, bounded metadata files; unknown data or links fail.
+MACOS_METADATA_NAMES=frozenset((".DS_Store",".localized"))
+MAX_MACOS_METADATA_BYTES=65536
+
+def _is_macos_metadata(item):
+    if item.name not in MACOS_METADATA_NAMES and not (
+        item.name.startswith("._") and len(item.name)>2
+    ):
+        return False
+    if item.is_symlink() or not item.is_file() or (
+        item.stat().st_size>MAX_MACOS_METADATA_BYTES
+    ):
+        raise profiles.Stop(
+            "unsafe macOS metadata entry in backup folder: "+item.name)
+    return True
+
 def list_snapshots(root,profile):
     base,active=profiles.library(root)
     if not active:return []
@@ -35,8 +52,12 @@ def list_snapshots(root,profile):
         raise profiles.Stop("unsafe profile snapshot folder")
     snapshots=[]
     for item in sorted(folder.iterdir(),key=lambda p:p.name,reverse=True):
+        if _is_macos_metadata(item):
+            continue
         if not item.is_dir() or item.is_symlink():
-            raise profiles.Stop("unexpected profile snapshot entry")
+            raise profiles.Stop(
+                "unrecognised entry in "+name+" backup snapshots: "+
+                item.name+". No backups were modified.")
         report=profiles.verify_snapshot(item)
         if report["profile"]!=name:
             raise profiles.Stop("snapshot assigned to a different profile")
