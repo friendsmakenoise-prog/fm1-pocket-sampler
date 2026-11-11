@@ -26,7 +26,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-import json
+from contextlib import contextmanager
+import tempfile
+import os
 import hashlib
 
 import bboy_beta129_profiles as profiles
@@ -201,6 +203,30 @@ def _pre_restore_library(folder):
          "profile snapshot is outside a valid existing backup library")
     return path
 
+@contextmanager
+def _staged_verified_source(folder,filename,expected_digest,root):
+    """Use a NEW local immutable-ish copy for each write-capable sender.
+
+    Never hand the physical writer a mutable user profile filename.
+    Exact selected profile SHA is checked before copying and reread.
+    No original backup is overwritten. Temp copy removed on exit.
+    """
+    need(filename in ("A.ulaw","B.ulaw","C.ulaw","dx7_bass_bank.bin"),
+         "unrecognised physical restore source")
+    original=folder/filename
+    need(original.is_file() and not original.is_symlink(),
+         "original selected profile file missing or symlinked")
+    raw=original.read_bytes()
+    need(sha(raw)==expected_digest,
+         "source changed after profile preview: "+filename)
+    with tempfile.TemporaryDirectory(prefix=".bboy-restore-source-",dir=root) as scratch:
+        copied=Path(scratch)/filename
+        with copied.open("xb") as stream:
+            stream.write(raw);stream.flush();os.fsync(stream.fileno())
+        need(copied.read_bytes()==raw and sha(copied.read_bytes())==expected_digest,
+             "local staged restore source failed verification: "+filename)
+        yield copied
+
 def execute(plan,typed,*,progress=None,confirm=None,
             sample_sender=None,dx_sender=None,drum_sender=None,
             before_restore_profile=BEFORE_RESTORE_PROFILE):
@@ -251,27 +277,32 @@ def execute(plan,typed,*,progress=None,confirm=None,
             # Additional exact local hash at time of send, in case source
             # was modified between devices' two independent transactions.
             _verified_snapshot(folder)
-            p=folder/(slot+".ulaw")
             if progress:progress("Restoring Sample "+slot,len(done),total)
-            result=sample_sender(slot,p,plan.port,
-               "backup-replace","BACK UP AND REPLACE "+slot,
-               progress=progress,begin_confirm=confirm)
-            need(isinstance(result,dict) and
-                 result.get("slot")==slot and
-                 result.get("sha256")==plan.report["files"][slot+".ulaw"]["sha256"] and
-                 result.get("readback_verified") is True,
-                 "physical sample "+slot+" readback did not match source")
+            with _staged_verified_source(
+                  folder,slot+".ulaw",
+                  plan.report["files"][slot+".ulaw"]["sha256"],root) as source:
+                result=sample_sender(slot,source,plan.port,
+                   "backup-replace","BACK UP AND REPLACE "+slot,
+                   progress=progress,begin_confirm=confirm)
+                need(isinstance(result,dict) and
+                     result.get("slot")==slot and
+                     result.get("sha256")==plan.report["files"][slot+".ulaw"]["sha256"] and
+                     result.get("readback_verified") is True,
+                     "physical sample "+slot+" readback did not match source")
             done.append("Sample "+slot)
         if plan.change_dx7:
             _verified_snapshot(folder)
             if progress:progress("Restoring DX7 + Bass",len(done),total)
-            receipt=dx_sender(folder/"dx7_bass_bank.bin",plan.port,
-                 "REPLACE DX7 BANK",progress=progress,confirm=confirm)
-            need(isinstance(receipt,dict) and
-                 receipt.get("result")=="DX7_BANK_BYTE_EXACT_VERIFIED" and
-                 receipt.get("firmware")==IDENTITY and
-                 receipt.get("sha256")==plan.report["files"]["dx7_bass_bank.bin"]["sha256"],
-                 "physical DX7+Bass readback not verified")
+            with _staged_verified_source(
+                  folder,"dx7_bass_bank.bin",
+                  plan.report["files"]["dx7_bass_bank.bin"]["sha256"],root) as source:
+                receipt=dx_sender(source,plan.port,
+                     "REPLACE DX7 BANK",progress=progress,confirm=confirm)
+                need(isinstance(receipt,dict) and
+                     receipt.get("result")=="DX7_BANK_BYTE_EXACT_VERIFIED" and
+                     receipt.get("firmware")==IDENTITY and
+                     receipt.get("sha256")==plan.report["files"]["dx7_bass_bank.bin"]["sha256"],
+                     "physical DX7+Bass readback not verified")
             done.append("DX7 + Bass")
         for item in plan.drum_plans:
             _verified_snapshot(folder)
