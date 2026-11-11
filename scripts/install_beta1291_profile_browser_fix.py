@@ -79,7 +79,7 @@ def inspect(src=SOURCE,dst=DEST):
     need(source_crate.count(TITLE_OLD)==1 and
          "import bboy_beta129_backup_ui as recovery" in source_crate,
          "old window title or correct new backup panel is missing")
-    updated_ui=(ROOT/"companion"/UI).read_text(encoding="utf-8")
+    updated_ui=(ROOT/"companion"/"bboy_beta1291_backup_ui.py").read_text(encoding="utf-8")
     need("_is_macos_metadata(" in updated_ui and
          "def list_snapshots(" in updated_ui and
          "profiles.verify_snapshot(item)" in updated_ui and
