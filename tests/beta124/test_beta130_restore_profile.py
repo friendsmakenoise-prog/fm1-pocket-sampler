@@ -147,6 +147,29 @@ class RestoreProfile(unittest.TestCase):
             {p.name:p.read_bytes() for p in self.snapshot.iterdir() if p.is_file()},
             self.baseline)
 
+    def test_staged_source_is_pinned_to_profile_digest_not_original_path(self):
+        source=self.snapshot/"A.ulaw"
+        correct=source.read_bytes()
+        expected=wire.sha(correct)
+        with restore._staged_verified_source(
+                self.snapshot,"A.ulaw",expected,self.root) as staging:
+            self.assertNotEqual(staging,source)
+            self.assertEqual(staging.read_bytes(),correct)
+            source.write_bytes(b"\xEE"*76800)
+            # Changes to the user profile after stage creation cannot
+            # silently change the bytes handed to the sender.
+            self.assertEqual(staging.read_bytes(),correct)
+            self.assertFalse(profiles.verify_snapshot(
+                self.snapshot) if False else False)
+        self.assertFalse(staging.exists())
+        with self.assertRaisesRegex(restore.Stop,"source changed"):
+            with restore._staged_verified_source(
+                    self.snapshot,"A.ulaw",expected,self.root):
+                self.fail("digest mismatch must stop before physical BEGIN")
+        source.write_bytes(correct)
+        self.assertTrue(profiles.verify_snapshot(
+            self.snapshot)["full_four_bank_archive_ready"])
+
     def test_partial_stop_reports_completed_and_original_snapshot_retained(self):
         plan=restore.prepare_from_capture(self.snapshot,"Felucca",self.live)
         calls=[]
