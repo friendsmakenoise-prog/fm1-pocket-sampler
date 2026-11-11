@@ -46,7 +46,7 @@ def list_snapshots(root,profile):
 class RecoveryPanel(old.RecoveryPanel):
     def __init__(self,book,companion,navigate):
         super().__init__(book,companion,navigate)
-        self.root=companion.root
+        self.root=companion.bank_transfer.root
         self.backup_root=tk.StringVar(value="")
         self.profile=tk.StringVar(value="Main")
         self.backup_status=tk.StringVar(value="Choose an empty folder to make your first backup.")
@@ -82,7 +82,7 @@ class RecoveryPanel(old.RecoveryPanel):
         explore.pack(side="left");self.controls.append(explore)
         ttk.Label(panel,textvariable=self.backup_status,
                   wraplength=730).pack(anchor="w",pady=(8,5))
-        ttk.Label(panel,text="READ ONLY: reads A/B/C, DX7+Bass and all 16 drums "
+        ttk.Label(panel,text="READ ONLY: stop playback first. Reads A/B/C, DX7+Bass and all 16 drums "
                   "directly from FM-1_816. Empty A/B/C slots are recorded as empty. "
                   "Backup does not install firmware or change sounds.",
                   style="Muted.TLabel",wraplength=730).pack(anchor="w",pady=(5,1))
@@ -116,6 +116,7 @@ class RecoveryPanel(old.RecoveryPanel):
         except Exception as exc:
             messagebox.showerror("Backup not ready",str(exc));return
         if not messagebox.askokcancel("Read sounds from FM-1?",
+             "Stop playback on the FM-1, release keys, and open HOME.\n\n" 
              "Read all installed A/B/C, DX7+Bass and drum sounds from "
              "the connected FM816 into a new dated backup in:\n\n"+
              str(root)+"\n\nProfile: "+name+
