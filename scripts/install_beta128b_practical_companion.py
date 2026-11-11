@@ -33,6 +33,7 @@ MODULES=("bboy_beta128b_crate.py","bboy_beta128b_recovery.py")
 REQUIRED=("bboy_crate.py","bboy_beta128_crate.py","bboy_beta128_theme.py",
           "bboy_beta127_drum_ui.py","bboy_beta127_workflow.py",
           "bboy_beta124_abc_batch_restore.py","beta110_dx7_swap.py",
+          "beta100_sample_swap.py","beta101_recovery.py",
           "bboy_beta120_banks.py","bboy_projectui.py",
           "bboy_usb.py","beta126_drum_swap.py")
 class Stop(RuntimeError):pass
