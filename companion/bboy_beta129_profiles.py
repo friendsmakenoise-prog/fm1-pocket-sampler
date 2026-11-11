@@ -57,7 +57,16 @@ def library(root):
     """Only a *blank* folder or an already initialized library is allowed."""
     p=Path(root).expanduser()
     need(p.is_dir() and not p.is_symlink(),"choose an existing, ordinary folder")
-    entries=list(p.iterdir())
+    # Finder may create metadata in an otherwise intentionally blank folder.
+    # Leave those files untouched, but reject any other pre-existing content.
+    entries=[]
+    for child in p.iterdir():
+        if child.name in (".DS_Store",".localized"):
+            need(child.is_file() and not child.is_symlink() and
+                 child.stat().st_size<=65536,
+                 "unsafe macOS folder metadata file")
+        else:
+            entries.append(child)
     if not entries:return p,False
     marker=p/MARKER
     need(marker.is_file() and not marker.is_symlink() and
@@ -150,7 +159,7 @@ def read_connected(port,progress=None):
             need(first==second and len(first)==drum_wire.SECTOR,
                  "drum NOR sector "+str(idx)+" did not double-read consistently")
             sectors.append(first)
-            _progress(progress,"Reading drum bank",idx+1,len(sectors) if False else 56)
+            _progress(progress,"Reading drum bank",idx+1,56)
         raw=b"".join(sectors)
         bank=decrypt_drum_raw(raw)
         result["drum_raw"]=raw
