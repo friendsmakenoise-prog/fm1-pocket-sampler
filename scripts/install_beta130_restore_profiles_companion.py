@@ -64,15 +64,32 @@ def need(ok,msg):
     if not ok:raise Stop("STOP Beta1.3.0 Restore Profiles Companion: "+msg)
 def runtime(app):return previous.runtime(app)
 
-def audit_fork(original,forked,original_identity):
-    old=original.read_text(encoding="utf-8")
+def audit_fork(reference,forked,original_identity):
+    """Verify the new FM816 writer against PINNED REPOSITORY source.
+
+    The full 1.2.9.2 .app is byte-preserved, but its historical
+    beta100/beta110 copies may have another already-shipped revision or
+    quote/formatting. Those app copies are NOT the source of the new
+    writer: the new fork is deliberately built from our exact audited
+    reference inside the checked-out repository. Never weaken this
+    comparison merely to match an older installed Mac app.
+    """
+    reference=Path(reference)
+    forked=Path(forked)
+    need(reference.is_file() and not reference.is_symlink() and
+         forked.is_file() and not forked.is_symlink(),
+         "guarded original and FM816-fork reference files missing/unsafe")
+    old=reference.read_text(encoding="utf-8")
     new=forked.read_text(encoding="utf-8")
     need(old.count(original_identity)==1,
-         "original 811 identity field not pinned uniquely")
+         "audited repository 811 identity field not pinned uniquely")
+    need("FM-1_811" in original_identity and "FM-1_816" not in original_identity,
+         "unexpected protected original firmware identity")
     intended=old.replace(original_identity,
               original_identity.replace("FM-1_811","FM-1_816"))
     need(new==intended,
-         "FM816 guarded transfer fork differs beyond its pinned identity")
+         "FM816 guarded transfer fork differs beyond repo-pinned identity-only change")
+    ast.parse(old,filename=str(reference))
     ast.parse(new,filename=str(forked))
 
 def inspect(src=SOURCE,dst=DEST):
@@ -115,12 +132,14 @@ def inspect(src=SOURCE,dst=DEST):
         source=path.read_text(encoding="utf-8")
         ast.parse(source,filename=name)
         out[name]=source
-    # The proven 0x03/0x04 physical protocols are retained verbatim.
-    # Only the exact FM816 device identity is updated in the fork.
-    audit_fork(rt/"beta100_sample_swap.py",
+    # Canonical, reviewed REPOSITORY sources are the identity-only fork
+    # baseline. The installed 1.2.9.2 app's original clients are
+    # independently checked for presence and preserved byte-for-byte,
+    # but are not forced to have the same historical text/layout.
+    audit_fork(ROOT/"companion"/"beta100_sample_swap.py",
                ROOT/"companion"/"bboy_beta130_fm816_sample_restore.py",
                "IDENTITY='FM-1_811'")
-    audit_fork(rt/"beta110_dx7_swap.py",
+    audit_fork(ROOT/"companion"/"beta110_dx7_swap.py",
                ROOT/"companion"/"bboy_beta130_fm816_dx7_restore.py",
                "IDENTITY = 'FM-1_811'")
     need("profiles.read_connected(" in out["bboy_beta130_restore_profile.py"] and
@@ -200,7 +219,8 @@ def main(argv=None):
         src,dst,meta,crate,bundled=inspect(args.source_app,args.destination_app)
         print("PASS complete physical FM816 Beta1.2.9.2 Companion preserved")
         print("PASS Restore Profile preview, pre-write full physical backup, ABC + DX7 + drum guards")
-        print("PASS both FM816-only 0x03/0x04 senders match original verified clients except identity")
+        print("PASS FM816-only 0x03/0x04 senders match exact audited repository clients except identity")
+        print("PASS original installed 1.2.9.2 sender revisions retained byte-for-byte")
         if args.install:
             install(src,dst,meta,crate,bundled)
             print("PASS new complete Beta1.3.0 Restore Profiles installed:",dst)
