@@ -178,3 +178,39 @@ USB responses and local file validation, not real traffic duration.
 - Add a compatibility-gated batch drum replay only after testing
   with the firmware image installed AFTER the firmware update.
 - Keep theme and page count stable, then hardware UI polish later.
+
+## 11 November 2026 — FIRST SUCCESSFUL LIVE FM816 COMPLETE SOUND BACKUP
+
+Owner has now run the real Beta1.2.9 physical read-only profile backup
+on their FM816 Mac Companion and provided two screenshots proving:
+
+1. `Back Up Connected FM-1` completed with **Backup verified** and
+   **All sound banks present**.
+2. New blank-folder library path was set to
+   `/Users/frien/Documents/B-Boy Backups`, under profile **Main**.
+   First saved snapshot shown in UI:
+   `profiles/Main/snapshots/20261111T101930789934Z`.
+3. The independent **Open verified four-bank backup folder...**
+   action accepted that exact newly generated snapshot and displayed:
+   **Verified: Samples A, B, C and DX7+Bass. Source firmware: FM-1_816**.
+
+This is the first owner-observed *physical FM816-to-Mac full sound
+backup and successful four-bank restore-archive recognition*, not just
+host-synthetic tests or a manually assembled legacy archive. The
+full 56-sector BN25 drum capture was included in the successful
+backup completion, as indicated by the application. However no
+independent external file/hash audit has yet been provided and no
+physical restore has been performed in this interaction.
+
+**Small visible UX issue:** the window title in the 1.2.9 screenshot
+still displays **Companion 1.2.8B**. This is inherited from
+`bboy_beta128b_crate.CrateHome` which calls `root.title(...1.2.8B...)`.
+Correct in a subsequent non-destructive full app clone (do not overwrite
+the working 1.2.9 install merely for a caption).
+
+Next recommended validation: create a SECOND dated snapshot under Main
+or a separately named profile, open **View Backups**, and confirm all
+snapshots remain available. This should be read-only; do NOT initiate
+a physical **Restore Samples / Restore DX7+Bass** merely to validate
+backups. A proper firmware-after-update restore compatibility wizard
+remains future work.
