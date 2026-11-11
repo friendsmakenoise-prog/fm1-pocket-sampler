@@ -70,7 +70,7 @@ class RecoveryPanel(old.RecoveryPanel):
         self.root=book.winfo_toplevel()  # BankTransferTab may be created AFTER CrateHome
         self.backup_root=tk.StringVar(value="")
         self.profile=tk.StringVar(value="Main")
-        self.backup_status=tk.StringVar(value="Choose an empty folder to make your first backup.")
+        self.backup_status=tk.StringVar(value="Choose a folder for your backups.")
         self.backup_events=queue.Queue()
         self.backup_busy=False
         self.controls=[]
@@ -79,8 +79,8 @@ class RecoveryPanel(old.RecoveryPanel):
         original=self.frame.winfo_children()[0]
         panel=ttk.LabelFrame(self.frame,text="Back up connected FM-1",padding=13)
         panel.pack(before=original,fill="x",pady=(0,16))
-        ttk.Label(panel,text="Choose an empty folder, name a profile, then back up. "
-                  "Future backups go into the same folder without overwriting earlier ones.",
+        ttk.Label(panel,text="Choose a folder, select or name a profile, then back up. "
+                  "Existing backup folders and files are kept.",
                   style="Muted.TLabel",wraplength=730).pack(anchor="w",pady=(0,9))
         row=ttk.Frame(panel);row.pack(fill="x",pady=(0,7))
         pick=ttk.Button(row,text="Choose backup folder…",command=self.choose_folder)
@@ -111,20 +111,35 @@ class RecoveryPanel(old.RecoveryPanel):
 
     def choose_folder(self):
         if self.backup_busy:return
-        path=filedialog.askdirectory(title="Choose an EMPTY folder or existing B-BOY profile library",
+        path=filedialog.askdirectory(title="Choose backup folder, existing profile or folder with files",
                  mustexist=True)
         if not path:return
         try:
-            root,existing=profiles.library(path)
+            root,existing,selected_profile,create=profiles.resolve_backup_selection(path)
+            if create:
+                if not messagebox.askyesno(
+                    "Keep existing files?",
+                    "The selected folder already has files. To leave them untouched, "
+                    "create a separate B-BOY Profiles folder here?\n\n"+
+                    str(root)+"\n\nNo existing files will be changed."):
+                    return
+                root.mkdir(exist_ok=False)
+            root,existing=profiles.library(root)
             self.backup_root.set(str(root))
-            self.profile_picker["values"]=list_named_profiles(root) or ("Main",)
-            if existing and self.profile_picker["values"]:
-                self.profile.set(self.profile_picker["values"][0])
-            else:self.profile.set("Main")
+            names=list_named_profiles(root)
+            self.profile_picker["values"]=names or ("Main",)
+            if selected_profile:
+                self.profile.set(selected_profile)
+            elif existing and names:
+                self.profile.set(names[0])
+            else:
+                self.profile.set("Main")
             self.backup_status.set(
-                 "Existing B-BOY profile library ready." if existing else
-                 "Empty folder ready. Choose profile name and press Back Up.")
-        except Exception as exc:messagebox.showerror("Backup folder not accepted",str(exc))
+                "Existing backups ready. Choose View Backups or create another snapshot."
+                if existing else
+                "Backup folder ready. Choose a profile and press Back Up Connected FM-1.")
+        except Exception as exc:
+            messagebox.showerror("Backup folder not accepted",str(exc))
 
     def back_up(self):
         if self.backup_busy:return
