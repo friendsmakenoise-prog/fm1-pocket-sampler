@@ -88,7 +88,7 @@ def library(root):
 # profile, or a folder that already contains ordinary user files.
 # Resolve these to ONE dedicated library without changing anything.
 LIBRARY_SUBFOLDER="B-BOY Profiles"
-SNAPSHOT_NAME_PATTERN=re.compile(r"\\d{8}T\\d{12}Z")
+SNAPSHOT_NAME_PATTERN=re.compile(r"\d{8}T\d{12}Z")
 
 def resolve_backup_selection(selected):
     """Return (library path, existing library, selected profile, needs mkdir).
