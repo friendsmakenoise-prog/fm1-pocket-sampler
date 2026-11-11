@@ -64,11 +64,11 @@ class RecoveryPanel:
 
         drums=ttk.LabelFrame(self.frame,text="3  Custom drums",padding=12)
         drums.pack(fill="x",pady=(0,12))
-        ttk.Button(drums,text="Save current 16-drum kit (.bbdk)…",
+        ttk.Button(drums,text="Export last verified drum kit (.bbdk)…",
                    command=self.save_kit).pack(anchor="w",pady=(0,8))
         ttk.Button(drums,text="Open Drum Samples",
                    command=lambda:self.navigate("drums")).pack(anchor="w",pady=(0,8))
-        ttk.Label(drums,text="Save the current kit before updating firmware. "
+        ttk.Label(drums,text="Export the latest saved kit before updating firmware. "
                   "Reapplying custom drums after a firmware change requires "
                   "compatible flash layout and a verified baseline; it is "
                   "not part of the four-bank A/B/C + DX7 restore.",
@@ -125,7 +125,7 @@ class RecoveryPanel:
         if self.companion.bank_transfer.running:return
         try:
             current=workflow.current()
-            path=filedialog.asksaveasfilename(title="Save current 16-drum kit",
+            path=filedialog.asksaveasfilename(title="Export last verified drum kit",
                  initialfile="BBOY_Current_Drums.bbdk",
                  defaultextension=".bbdk",
                  filetypes=[("B-BOY kit","*.bbdk")])
@@ -137,6 +137,6 @@ class RecoveryPanel:
             reread=type(current.kit).load(target)
             if reread.samples!=current.kit.samples or reread.names!=current.kit.names:
                 raise Stop("Saved kit differs on readback")
-            self.status.set("Saved current 16-drum kit: "+str(target))
+            self.status.set("Exported last verified drum kit (local receipt): "+str(target))
         except Exception as exc:
             messagebox.showerror("Could not save current drum kit",str(exc))
