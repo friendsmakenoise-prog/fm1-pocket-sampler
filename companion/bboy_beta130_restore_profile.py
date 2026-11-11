@@ -258,20 +258,19 @@ def execute(plan,typed,*,progress=None,confirm=None,
                progress=progress,begin_confirm=confirm)
             need(isinstance(result,dict) and
                  result.get("slot")==slot and
-                 result.get("sha256")==sha(p.read_bytes()) and
+                 result.get("sha256")==plan.report["files"][slot+".ulaw"]["sha256"] and
                  result.get("readback_verified") is True,
                  "physical sample "+slot+" readback did not match source")
             done.append("Sample "+slot)
         if plan.change_dx7:
             _verified_snapshot(folder)
             if progress:progress("Restoring DX7 + Bass",len(done),total)
-            expected=(folder/"dx7_bass_bank.bin").read_bytes()
             receipt=dx_sender(folder/"dx7_bass_bank.bin",plan.port,
                  "REPLACE DX7 BANK",progress=progress,confirm=confirm)
             need(isinstance(receipt,dict) and
                  receipt.get("result")=="DX7_BANK_BYTE_EXACT_VERIFIED" and
                  receipt.get("firmware")==IDENTITY and
-                 receipt.get("sha256")==sha(expected),
+                 receipt.get("sha256")==plan.report["files"]["dx7_bass_bank.bin"]["sha256"],
                  "physical DX7+Bass readback not verified")
             done.append("DX7 + Bass")
         for item in plan.drum_plans:
