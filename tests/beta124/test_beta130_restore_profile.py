@@ -306,6 +306,55 @@ class FullAppClone(unittest.TestCase):
         with self.assertRaisesRegex(installer.Stop,"already exists"):
             installer.install(a,b,meta,crate,mods)
 
+    def test_older_installed_companion_writer_revisions_do_not_block_fork_audit(self):
+        # Reproduce the owner-observed installer STOP: the previously
+        # installed full app is not guaranteed to contain literal
+        # IDENTITY='FM-1_811' in its historical client modules.
+        # The new FM816 writers must instead be checked against the
+        # exact separately reviewed repository reference, preserving
+        # ANY previous app bytes without rewriting those clients.
+        previous_sample=self.rt/"beta100_sample_swap.py"
+        previous_dx7=self.rt/"beta110_dx7_swap.py"
+        a=previous_sample.read_text()
+        b=previous_dx7.read_text()
+        self.assertEqual(a.count("IDENTITY='FM-1_811'"),1)
+        self.assertEqual(b.count("IDENTITY = 'FM-1_811'"),1)
+        previous_sample.write_text(
+            a.replace("IDENTITY='FM-1_811'",'IDENTITY = "FM-1_816"'))
+        previous_dx7.write_text(
+            b.replace("IDENTITY = 'FM-1_811'",'IDENTITY = "FM-1_816"'))
+        self.assertNotIn("IDENTITY='FM-1_811'",previous_sample.read_text())
+        self.assertNotIn("IDENTITY = 'FM-1_811'",previous_dx7.read_text())
+        retained={p.name:p.read_bytes() for p in self.rt.iterdir()}
+        src,dst,meta,crate,modules=installer.inspect(self.parent,self.target)
+        self.assertEqual(modules["bboy_beta130_fm816_sample_restore.py"],
+                         (ROOT/"companion"/"bboy_beta130_fm816_sample_restore.py").read_text())
+        self.assertEqual(modules["bboy_beta130_fm816_dx7_restore.py"],
+                         (ROOT/"companion"/"bboy_beta130_fm816_dx7_restore.py").read_text())
+        with patch.object(installer.previous.prior.base,"codesign",return_value=None):
+            installer.install(src,dst,meta,crate,modules)
+        self.assertTrue(installer.verify(src,dst,meta,crate,modules))
+        self.assertEqual(retained,
+                         {p.name:p.read_bytes() for p in self.rt.iterdir()})
+        dest=installer.runtime(dst)
+        for name in ("beta100_sample_swap.py","beta110_dx7_swap.py"):
+            self.assertEqual((dest/name).read_bytes(),retained[name])
+        self.assertFalse((self.target/"DOES_NOT_EXIST").exists())
+
+    def test_guarded_repository_identity_only_fork_rejects_other_code_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            reference=root/"original.py"
+            output=root/"fm816.py"
+            original=(ROOT/"companion"/"beta100_sample_swap.py").read_text()
+            reference.write_text(original)
+            correct=(ROOT/"companion"/"bboy_beta130_fm816_sample_restore.py").read_text()
+            output.write_text(correct.replace("readback_verified", "readback_bypassed",1))
+            with self.assertRaisesRegex(installer.Stop,"differs beyond"):
+                installer.audit_fork(reference,output,"IDENTITY='FM-1_811'")
+            output.write_text(correct)
+            installer.audit_fork(reference,output,"IDENTITY='FM-1_811'")
+
     def test_refuses_damaged_source_writer_or_wrong_app(self):
         a,b,meta,crate,mods=installer.inspect(self.parent,self.target)
         with patch.object(installer.previous.prior.base,"codesign",return_value=None):
