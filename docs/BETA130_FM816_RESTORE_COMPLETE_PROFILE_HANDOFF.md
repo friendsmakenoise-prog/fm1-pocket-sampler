@@ -58,3 +58,51 @@ Physical restore has **NOT** been proven on the owner's hardware yet, and elapse
 ## Follow-up
 
 Hardware-test one changed A/B/C restore and a DX7+Bass restore first, then a two-pad sequential drum restore after explicit compatibility checks. Eventually collapse the redundant old Restore buttons into one unified task once all original firmware services are proven live.
+## 11 November 2026 — Installer-only fix after first owner Mac preflight
+
+Owner ran 196/196 Python host tests successfully but all three
+`install_beta130_restore_profiles_companion.py` invocations stopped:
+`original 811 identity field not pinned uniquely`.
+No 1.3.0 app was created. This was NOT a USB/NOR/firmware issue and
+1.2.9.2 + saved sound backups remain untouched.
+
+**Root cause**: the 1.3.0 installer compared the FM816 sender forks
+against the historical beta100 and beta110 modules inside the user's
+installed full 1.2.9.2 app, demanding an exact legacy FM811 constant
+assignment spelling. Historical app copies are not guaranteed to use
+the current repo source assignment layout; this was an unnecessarily
+strict *source identity audit of the old installed app*. It does NOT
+mean the new restore sender's firmware identity gate should be removed.
+
+**Correction**: the two new FM816 sender forks are now audited ONLY
+against the canonical, reviewed `companion/beta100_sample_swap.py`
+and `companion/beta110_dx7_swap.py` in this GitHub checkout, with
+exact one-constant FM811→FM816 parity. Every original installed Mac
+Companion module (including its historical old senders) still remains
+byte-identical after cloning; no source modifications or weakening of
+current firmware/physical transfer protections are allowed.
+
+Two added host tests:
+1. Simulate a previously installed full Companion whose old sender
+   constant spells the identity differently and even refers to
+   FM816; verify installer succeeds by using audited canonical repo
+   source for the NEW forks and preserves every old app module byte.
+2. Confirm any change to the new FM816 fork beyond the one pinned
+   IDENTITY constant is still rejected.
+
+**198/198 tests PASS**, GitHub Actions
+`43105730886`, commit `c5185f3395`; Mac installation is still
+pending owner rerun.
+
+Corrected Mac commands, executed in order. Use `&&` to prevent
+repeating the failed install/open action after a STOP:
+
+    cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+    git pull --ff-only origin feature/beta124-drum-swap
+    python3 scripts/install_beta130_restore_profiles_companion.py --check &&
+    python3 scripts/install_beta130_restore_profiles_companion.py --install &&
+    python3 scripts/install_beta130_restore_profiles_companion.py --check &&
+    open "$HOME/Applications/B-Boy Companion Beta 1.3.0 Restore Profiles FM816.app"
+
+First real device test remains `Check profile differences (read-only)`,
+NOT physical Restore Profile.
