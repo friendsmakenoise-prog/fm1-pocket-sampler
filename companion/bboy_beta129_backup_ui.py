@@ -108,6 +108,8 @@ class RecoveryPanel(old.RecoveryPanel):
     def back_up(self):
         if self.backup_busy:return
         try:
+            if not self.backup_root.get().strip():
+                raise profiles.Stop("Choose an empty backup folder first")
             root,_=profiles.library(self.backup_root.get())
             name=profiles.profile_name(self.profile.get())
             tab=self.companion.bank_transfer
