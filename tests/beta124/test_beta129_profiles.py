@@ -88,6 +88,34 @@ class FM816Profiles(unittest.TestCase):
         self.assertTrue(profiles.verify_snapshot(saved)["full_four_bank_archive_ready"])
         self.assertEqual((self.root/".DS_Store").read_bytes(),b"finder metadata")
 
+    def test_two_main_backups_still_visible_with_finder_metadata(self):
+        start=datetime(2026,11,11,10,19,30,tzinfo=timezone.utc)
+        first=profiles.save_snapshot(self.root,"Main",self.data,now=start)
+        second=profiles.save_snapshot(self.root,"Main",self.data,
+            now=start+timedelta(minutes=8))
+        snap_dir=self.root/"profiles"/"Main"/"snapshots"
+        (snap_dir/".DS_Store").write_bytes(b"finder view")
+        (snap_dir/".localized").write_bytes(b"")
+        (snap_dir/"._20261111T101930000000Z").write_bytes(b"appledouble metadata")
+        # One broken listing entry must not erase or hide either real backup.
+        viewed=ui.list_snapshots(self.root,"Main")
+        self.assertEqual([x[0] for x in viewed],[second,first])
+        self.assertTrue(all(row["full_four_bank_archive_ready"] for _,row in viewed))
+        self.assertEqual((snap_dir/".DS_Store").read_bytes(),b"finder view")
+        self.assertTrue(first.is_dir() and second.is_dir())
+        # An arbitrary file, link, or dangerous metadata is NOT ignored.
+        (snap_dir/"unknown.txt").write_bytes(b"not a backup")
+        with self.assertRaisesRegex(profiles.Stop,"unknown.txt"):
+            ui.list_snapshots(self.root,"Main")
+        (snap_dir/"unknown.txt").unlink()
+        (snap_dir/"real-link").symlink_to(first,target_is_directory=True)
+        with self.assertRaisesRegex(profiles.Stop,"real-link"):
+            ui.list_snapshots(self.root,"Main")
+        (snap_dir/"real-link").unlink()
+        (snap_dir/".DS_Store").write_bytes(b"x"*65537)
+        with self.assertRaisesRegex(profiles.Stop,"unsafe macOS metadata"):
+            ui.list_snapshots(self.root,"Main")
+
     def test_empty_sample_slots_recorded_without_false_restore_eligibility(self):
         data=dict(self.data,samples=dict(self.data["samples"],B=None),
                   dx7_bass=None)
