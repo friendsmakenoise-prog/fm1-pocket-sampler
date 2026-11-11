@@ -46,7 +46,7 @@ def list_snapshots(root,profile):
 class RecoveryPanel(old.RecoveryPanel):
     def __init__(self,book,companion,navigate):
         super().__init__(book,companion,navigate)
-        self.root=companion.bank_transfer.root
+        self.root=book.winfo_toplevel()  # BankTransferTab may be created AFTER CrateHome
         self.backup_root=tk.StringVar(value="")
         self.profile=tk.StringVar(value="Main")
         self.backup_status=tk.StringVar(value="Choose an empty folder to make your first backup.")
