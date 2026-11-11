@@ -53,7 +53,7 @@ class PortableCompanion(unittest.TestCase):
             (rt/installer.CRATE).write_text(
                 "import bboy_beta130_restore_ui as recovery\n"
                 "def title(root):root.title('Companion 1.3.0')\n")
-            for name in installer.REQUIRED:
+            for name in set(installer.REQUIRED)|set(installer.previous.PARENTS):
                 p=rt/name
                 if p.exists():continue
                 p.write_bytes(("# exact old client "+name+"\n").encode())
@@ -94,7 +94,7 @@ class PortableCompanion(unittest.TestCase):
             (rt/installer.CRATE).write_text(
                 "import bboy_beta130_restore_ui as recovery\n"
                 "def title(root):root.title('Companion 1.3.0')\n")
-            for name in installer.REQUIRED:
+            for name in set(installer.REQUIRED)|set(installer.previous.PARENTS):
                 (rt/name).write_text("# original\n")
             src,dst,meta,crate,bundles=installer.inspect(source,dest)
             with patch.object(installer.previous.previous.prior.base,
