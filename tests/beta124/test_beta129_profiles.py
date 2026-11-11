@@ -81,6 +81,68 @@ class FM816Profiles(unittest.TestCase):
         self.assertEqual(ui.list_named_profiles(self.root),["Different User","Main"])
         self.assertEqual(len(ui.list_snapshots(self.root,"Main")),2)
 
+    def test_picking_main_profile_or_existing_snapshot_resolves_backup_root(self):
+        timestamp=datetime(2026,11,11,10,19,30,tzinfo=timezone.utc)
+        snap=profiles.save_snapshot(self.root,"Main",self.data,now=timestamp)
+        root=self.root
+        self.assertEqual(profiles.resolve_backup_selection(root),
+                         (root,True,None,False))
+        self.assertEqual(
+            profiles.resolve_backup_selection(root/"profiles"/"Main"),
+            (root,True,"Main",False))
+        self.assertEqual(
+            profiles.resolve_backup_selection(root/"profiles"/"Main"/"snapshots"),
+            (root,True,"Main",False))
+        self.assertEqual(
+            profiles.resolve_backup_selection(snap),
+            (root,True,"Main",False))
+        self.assertTrue(profiles.verify_snapshot(snap)["full_four_bank_archive_ready"])
+
+    def test_nonempty_folder_preserves_user_files_in_dedicated_child(self):
+        ordinary=self.root/"Existing Samples"
+        ordinary.mkdir()
+        (ordinary/"demo.wav").write_bytes(b"my existing sounds")
+        (ordinary/"music.txt").write_text("keep me")
+        proposed=ordinary/profiles.LIBRARY_SUBFOLDER
+        self.assertEqual(profiles.resolve_backup_selection(ordinary),
+                         (proposed,False,None,True))
+        self.assertFalse(proposed.exists())  # preflight must never write
+        proposed.mkdir()
+        self.assertEqual(profiles.resolve_backup_selection(ordinary),
+                         (proposed,False,None,False))
+        saved=profiles.save_snapshot(proposed,"Main",self.data)
+        self.assertTrue(profiles.verify_snapshot(saved)["full_four_bank_archive_ready"])
+        self.assertEqual(profiles.resolve_backup_selection(ordinary),
+                         (proposed,True,None,False))
+        self.assertEqual((ordinary/"demo.wav").read_bytes(),b"my existing sounds")
+        self.assertEqual((ordinary/"music.txt").read_text(),"keep me")
+
+    def test_existing_bboy_library_with_other_files_still_opens(self):
+        saved=profiles.save_snapshot(self.root,"Main",self.data)
+        extra=self.root/"Cover Art.png"
+        extra.write_bytes(b"original cover art")
+        self.assertEqual(profiles.resolve_backup_selection(self.root),
+                         (self.root,True,None,False))
+        self.assertEqual(profiles.library(self.root),(self.root,True))
+        self.assertEqual(len(ui.list_snapshots(self.root,"Main")),1)
+        self.assertEqual(extra.read_bytes(),b"original cover art")
+        self.assertEqual(profiles.verify_snapshot(saved)["profile"],"Main")
+
+    def test_corrupt_library_marker_or_linked_profile_remains_refused(self):
+        folder=self.root/"Sound Files"
+        folder.mkdir()
+        (folder/"user-project.wav").write_bytes(b"unrelated")
+        (folder/profiles.MARKER).write_text('{"schema":"wrong"}')
+        with self.assertRaises(profiles.Stop):
+            profiles.resolve_backup_selection(folder)
+        self.assertFalse((folder/profiles.LIBRARY_SUBFOLDER).exists())
+        (folder/profiles.MARKER).unlink()
+        profile=folder/profiles.LIBRARY_SUBFOLDER
+        profile.symlink_to(self.root,target_is_directory=True)
+        with self.assertRaises(profiles.Stop):
+            profiles.resolve_backup_selection(folder)
+        self.assertEqual((folder/"user-project.wav").read_bytes(),b"unrelated")
+
     def test_finder_metadata_does_not_make_blank_folder_unusable(self):
         (self.root/".DS_Store").write_bytes(b"finder metadata")
         self.assertEqual(profiles.library(self.root),(self.root,False))
