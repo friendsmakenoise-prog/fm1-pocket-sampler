@@ -159,8 +159,6 @@ class RestoreProfile(unittest.TestCase):
             # Changes to the user profile after stage creation cannot
             # silently change the bytes handed to the sender.
             self.assertEqual(staging.read_bytes(),correct)
-            self.assertFalse(profiles.verify_snapshot(
-                self.snapshot) if False else False)
         self.assertFalse(staging.exists())
         with self.assertRaisesRegex(restore.Stop,"source changed"):
             with restore._staged_verified_source(
