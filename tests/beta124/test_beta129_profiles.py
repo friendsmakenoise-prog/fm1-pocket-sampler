@@ -81,6 +81,13 @@ class FM816Profiles(unittest.TestCase):
         self.assertEqual(ui.list_named_profiles(self.root),["Different User","Main"])
         self.assertEqual(len(ui.list_snapshots(self.root,"Main")),2)
 
+    def test_finder_metadata_does_not_make_blank_folder_unusable(self):
+        (self.root/".DS_Store").write_bytes(b"finder metadata")
+        self.assertEqual(profiles.library(self.root),(self.root,False))
+        saved=profiles.save_snapshot(self.root,"Main",self.data)
+        self.assertTrue(profiles.verify_snapshot(saved)["full_four_bank_archive_ready"])
+        self.assertEqual((self.root/".DS_Store").read_bytes(),b"finder metadata")
+
     def test_empty_sample_slots_recorded_without_false_restore_eligibility(self):
         data=dict(self.data,samples=dict(self.data["samples"],B=None),
                   dx7_bass=None)
