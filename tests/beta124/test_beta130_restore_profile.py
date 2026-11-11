@@ -201,22 +201,19 @@ class RestoreProfile(unittest.TestCase):
         with self.assertRaisesRegex(planner.Stop,"exact independently audited"):
             restore.prepare_from_capture(self.snapshot,"Felucca",self.live,firmware=other)
 
-    def test_name_only_drum_change_not_inadvertently_written(self):
-        # Source with same uLaw data but altered label; writer is designed
-        # to refuse metadata-only changes that it cannot safely express.
-        current=dict(self.target)
-        wrongkit=self.kit2.replace_key(2,self.kit2.samples[6],"OTHER NAME")
-        try:
-            alternative=wire.build_transition(self.target_plain,wrongkit,2)
-        except Exception:
-            # Synthetic name-only source cannot be constructed via guarded
-            # one-pad writer, which itself proves the restriction.
-            pass
-        current["samples"]=dict(self.target["samples"],A=b"\x51"*76800)
-        # A-only difference safe and skips 16-drums, no FWSC file needed.
-        plan=restore.prepare_from_capture(self.snapshot,"Felucca",current)
-        self.assertEqual(plan.drum_keys,())
-        self.assertEqual(plan.changed_abc,("A",))
+    def test_name_only_drum_change_is_refused_before_any_write(self):
+        # A metadata-only difference cannot be expressed by the existing
+        # guarded one-pad writer; NEVER produce an audio-changing kludge.
+        same_audio=self.kit2
+        voice=drums.KEY_TO_VOICE[1]  # physical pad 02
+        changed_live_kit=same_audio.replace_voice(
+            voice,same_audio.samples[voice],"OTHER LABEL")
+        with patch.object(restore.profiles,"validate_snapshot",
+                          return_value=changed_live_kit):
+            with self.assertRaisesRegex(restore.Stop,"LABEL ONLY"):
+                restore.prepare_from_capture(
+                    self.snapshot,"Felucca",self.target)
+        self.assertFalse((self.root/"profiles"/"Before Restore").exists())
 
 class GuardedSenders(unittest.TestCase):
     def test_fm816_forks_only_change_one_device_identity_literal(self):
