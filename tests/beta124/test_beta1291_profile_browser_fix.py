@@ -67,7 +67,8 @@ class ProfileBrowserClone(unittest.TestCase):
         for name in ("bboy_companion.py","bboy_beta129_profiles.py",
                      "bboy_beta128b_recovery.py","bboy_beta120_banks.py",
                      "beta126_drum_swap.py","beta100_sample_swap.py",
-                     "beta110_dx7_swap.py","bboy_projectui.py",
+                     "beta101_recovery.py","beta110_dx7_swap.py",
+                     "bboy_projectui.py",
                      "bboy_onecopy_wire.py"):
             (self.runtime/name).write_text("# original "+name+"\n")
         (self.runtime/"profile-restore-sentinel.bin").write_bytes(
