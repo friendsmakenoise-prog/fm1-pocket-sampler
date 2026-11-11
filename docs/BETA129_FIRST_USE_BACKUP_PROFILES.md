@@ -270,3 +270,86 @@ dated backups should both appear; select either to verify it for
 Restore Sounds. Do not press physical Restore until desired. If it
 still refuses, its new error identifies the exact unexpected filename
 for a targeted safe follow-up.
+
+## 11 November 2026 — Beta 1.2.9.2: open populated folders and existing profiles
+
+Owner reported that **Main** could no longer be selected for
+viewing backups because the folder was **not empty**. This is a
+different issue from the earlier `.DS_Store` snapshot-listing
+error: `bboy_beta129_profiles.library` was designed to accept
+only (a) an empty path or (b) the EXACT root of a valid B-BOY
+library. The normal macOS picker can return
+`B-Boy Backups/profiles/Main` instead, which is populated and lacks
+the library marker at that nested level.
+
+**New user-friendly behaviour:**
+
+- Choosing an **empty folder** still initializes that chosen folder
+  as the profile library during the first read-only backup.
+- Choosing **B-Boy Backups**, even if it also contains unrelated
+  normal files, accepts it when it has the valid
+  `.bboy-profile-library.json` marker and `profiles/` directory;
+  existing files remain untouched.
+- Choosing **B-Boy Backups/profiles/Main**, its
+  `snapshots/` container or an individually verified snapshot
+  automatically finds the owning library root and preselects
+  profile **Main**. No need to navigate to the exact parent.
+- Choosing an **arbitrary nonempty folder** without a known library
+  offers to create one NEW dedicated `B-BOY Profiles` child inside
+  it, with explicit confirmation. All other folders/files in the
+  selected directory are left untouched. Declining makes no changes.
+- A corrupt library marker, an unsafe/symlinked location, a
+  nonempty unrelated `B-BOY Profiles` child, an unexpected snapshot
+  or damaged checksum still triggers an explicit STOP. Existing
+  backups are never deleted, renamed or overwritten.
+
+The earlier `View Backups` Finder metadata fix remains active;
+every true snapshot still undergoes full SHA-256 / BBD1 validation.
+
+Changes made to `bboy_beta129_profiles.py` and
+`bboy_beta129_backup_ui.py` only; all existing physical FM816
+A/B/C, DX7+Bass, 16-drum transfer/sound and backup functions are
+unchanged. `scripts/install_beta1292_flexible_backup_folder.py`
+clones installed complete **1.2.9** (not 1.2.9.1) to a NEW
+`B-Boy Companion Beta 1.2.9.2 Profiles FM816.app`.
+It patches only the backup model, backup UI, and stale window
+title, verifying all other full Companion runtime files
+byte-identical. The 1.2.9 and 1.2.9.1 original apps and all
+on-disk backup files stay intact. The legacy 1.2.9.1
+installer now uses an immutable frozen copy of its own known-good
+browser so it cannot accidentally install the newer 1.2.9.2 UI
+without its required matching model.
+
+**185/185 host regression tests PASS** on GitHub Actions
+`43008791367`. Tests exercise two dated Main snapshots, direct
+profile/snapshot selection, preexisting user files, refusal when a
+separate child is declined, explicit confirmation when created,
+safe existing library with unrelated files, corrupt marker and
+linked-folder rejection, and a full clone with physical sound
+sender preservation. This is not yet native Mac UI-validated.
+
+### Mac installation, no firmware or device operations
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -v
+
+python3 scripts/install_beta1292_flexible_backup_folder.py --check
+python3 scripts/install_beta1292_flexible_backup_folder.py --install
+python3 scripts/install_beta1292_flexible_backup_folder.py --check
+
+open "$HOME/Applications/B-Boy Companion Beta 1.2.9.2 Profiles FM816.app"
+```
+
+From **Restore Sounds → Choose backup folder**, select
+`~/Documents/B-Boy Backups/profiles/Main` directly, or choose its
+parent `~/Documents/B-Boy Backups`; both should resolve to the
+existing library, with profile Main selected. Then click
+**View Backups**. The two already saved snapshots should be listed.
+No backup capture and no physical Restore/Send are required.
+
+If the user chooses an unrelated nonempty sample folder instead,
+the app requests permission to create `B-BOY Profiles` inside.
+It will not mark or rewrite the unrelated files.
