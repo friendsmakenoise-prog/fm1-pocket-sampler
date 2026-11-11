@@ -214,7 +214,7 @@ class FullProfileClone(unittest.TestCase):
         with patch.object(installer.base,"codesign",return_value=None):
             installer.install(src,dst,meta,patched,bundles)
         (installer.runtime(dst)/"beta126_drum_swap.py").write_bytes(b"bad")
-        with self.assertRaisesRegex(installer.Stop,"old full Companion"):
+        with self.assertRaisesRegex(installer.Stop,"original full Companion"):
             installer.verify(src,dst,meta,patched,bundles)
 
 if __name__=="__main__":
