@@ -31,7 +31,8 @@ OLD="import bboy_beta128b_recovery as recovery"
 NEW="import bboy_beta129_backup_ui as recovery"
 MODULES=("bboy_beta129_profiles.py","bboy_beta129_backup_ui.py")
 REQUIRED=("bboy_companion.py","bboy_beta128b_recovery.py",
-          "bboy_beta128b_crate.py","bboy_beta124_abc_batch_restore.py",
+          "bboy_beta128b_crate.py","bboy_beta120_banks.py",
+          "bboy_beta124_abc_batch_restore.py",
           "bboy_beta124_drum_bank.py","bboy_beta127_workflow.py",
           "beta100_sample_swap.py","beta110_dx7_swap.py",
           "beta126_drum_swap.py","bboy_beta126_drum_wire.py",
