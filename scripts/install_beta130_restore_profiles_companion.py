@@ -53,7 +53,10 @@ PARENTS=(
     "bboy_beta124_abc_batch_restore.py","bboy_beta124_drum_bank.py",
     "beta126_drum_swap.py","beta100_sample_swap.py",
     "beta101_recovery.py","beta110_dx7_swap.py",
-    "bboy_projectui.py","bboy_usb.py"
+    "bboy_projectui.py","bboy_usb.py",
+    "bboy_beta123_bass_bank.py","bboy_dx7_wire.py",
+    "stageaz_fwsc.py","stagebe_package.py",
+    "beta125_crc_neutral_drum.py"
 )
 
 class Stop(RuntimeError):pass
