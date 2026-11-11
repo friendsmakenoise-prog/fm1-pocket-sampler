@@ -76,12 +76,78 @@ def library(root):
     need(info.get("schema")==LIBRARY_SCHEMA and
          info.get("device_identity")==IDENTITY,
          "folder is not an FM816 sound-profile library")
-    need(all(x.name in (MARKER,"profiles") for x in entries),
-         "unexpected file in sound-profile library root")
+    # An initialized library may share a folder with unrelated files.
+    # Never rewrite, scan as snapshots or delete that unrelated content.
+    # The marker + safe profiles/ directory are what identify a library.
     prof=p/"profiles"
     need(prof.is_dir() and not prof.is_symlink(),
          "existing profile directory missing or unsafe")
     return p,True
+
+# Normal folder pickers can select a backup library, an individual
+# profile, or a folder that already contains ordinary user files.
+# Resolve these to ONE dedicated library without changing anything.
+LIBRARY_SUBFOLDER="B-BOY Profiles"
+SNAPSHOT_NAME_PATTERN=re.compile(r"\\d{8}T\\d{12}Z")
+
+def resolve_backup_selection(selected):
+    """Return (library path, existing library, selected profile, needs mkdir).
+
+    No I/O writes. A nested Main folder resolves to its owning library.
+    Other non-empty folders use a *new dedicated child* rather than
+    modifying or claiming unrelated files as existing sound backups.
+    """
+    p=Path(selected).expanduser()
+    need(p.is_dir() and not p.is_symlink(),
+         "select an existing local folder, not a link")
+    for ancestor in (p,*p.parents):
+        marker=ancestor/MARKER
+        if not marker.exists() and not marker.is_symlink():
+            continue
+        # Existing marker must be genuine. Never fall back to another
+        # library or silently turn corrupt/foreign backups into new ones.
+        root,existing=library(ancestor)
+        need(existing,"existing B-BOY profile library marker invalid")
+        relative=p.relative_to(root).parts
+        chosen=None
+        if relative:
+            need(relative[0]=="profiles" and len(relative)<=4,
+                 "select the B-BOY library or a profile/snapshot within it")
+            if len(relative)>=2:
+                chosen=profile_name(relative[1])
+            if len(relative)>=3:
+                need(relative[2]=="snapshots",
+                     "unrecognized folder under selected B-BOY profile")
+            if len(relative)==4:
+                need(SNAPSHOT_NAME_PATTERN.fullmatch(relative[3]) is not None,
+                     "unrecognized snapshot folder name")
+                report=verify_snapshot(p)
+                need(report.get("profile")==chosen,
+                     "selected snapshot belongs to a different profile")
+            walk=root
+            for part in relative:
+                walk=walk/part
+                need(walk.is_dir() and not walk.is_symlink(),
+                     "linked or missing B-BOY profile subfolder")
+        return root,True,chosen,False
+
+    try:
+        root,existing=library(p)
+        return root,existing,None,False
+    except Stop as exc:
+        # A non-empty, non-library destination is legitimate, but it
+        # must not be modified in place. Use a clear child library.
+        if "not empty or a B-BOY backup library" not in str(exc):
+            raise
+    child=p/LIBRARY_SUBFOLDER
+    need(not child.is_symlink(),
+         "suggested backup subfolder is a link; choose another location")
+    if child.exists():
+        need(child.is_dir(),
+             "suggested backup subfolder contains a non-folder; choose another location")
+        root,existing=library(child)
+        return root,existing,None,False
+    return child,False,None,True
 
 def decrypt_drum_raw(ciphertext):
     """Recover live BBD1 without an .fwsc: flash cipher seed is address-based."""
