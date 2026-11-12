@@ -63,6 +63,7 @@ static void dummy(void) {
     }
     lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H,240u,BB903_STRIP_H,bb903_strip[bb903_prepared_buf]);
 }
+static void bb903_render_strip(uint32_t strip, uint32_t buf) {}
 static void bb430_home_controls(void) {}
 static void bb430_render_seq(uint16_t *px,uint32_t sy) {}
 static int bb903_wave_cache_step(void) {return 1;}
