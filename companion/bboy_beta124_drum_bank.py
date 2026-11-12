@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import unicodedata
 import math
 from pathlib import Path
 import re
@@ -47,6 +48,35 @@ HEADER_RECORD="<IIIIII16s"
 MAX_FILE_BYTES=800_000
 
 class DrumError(ValueError):pass
+
+def pad_display_label(text,max_chars=16):
+    """User-facing SOUND label, never a pad identity or drum category.
+
+    Physical pads 01..16 retain their original MIDI/sequencer routing.
+    Names are FREE TEXT: duplicate "SNARE", "HAT" etc. are allowed.
+    Current FM816 BBD1 metadata accepts only printable ASCII (16 chars);
+    Mac filenames may contain Unicode, so fold them safely to ASCII.
+    The complete source filename itself is not preserved by FM816 NOR.
+    """
+    need(type(max_chars) is int and 1<=max_chars<=16,
+         "invalid device sound-label size")
+    normalized=unicodedata.normalize("NFKD",str(text))
+    printable=normalized.encode("ascii","ignore").decode("ascii")
+    printable=" ".join("".join(ch for ch in printable
+                      if " "<=ch<="~").split())
+    return (printable[:max_chars].rstrip() or "SAMPLE")[:max_chars]
+
+def filename_pad_label(wav_path):
+    """Default edit label from chosen WAV, not from old fixed drum type."""
+    return pad_display_label(Path(wav_path).stem)
+
+def pad_menu_labels(kit=None):
+    """Stable physical pad IDs, current sound names ONLY as descriptions."""
+    labels=SAMPLE_NAMES if kit is None else kit.names
+    need(len(labels)==16,"pad menu needs exactly 16 current sound labels")
+    return tuple(f"{key:02d}  {labels[KEY_TO_VOICE[key-1]]}"
+                 for key in range(1,17))
+
 def need(ok,why):
     if not ok:raise DrumError(why)
 def sha(blob):return hashlib.sha256(blob).hexdigest()
@@ -113,7 +143,7 @@ class Kit:
         need(type(voice) is int and 0<=voice<16,"voice 0..15 required")
         new=list(self.samples);new[voice]=bytes(encoded)
         labels=list(self.names)
-        if name is not None:labels[voice]=str(name)[:16]
+        if name is not None:labels[voice]=pad_display_label(name)
         out=Kit(new,labels,self.source_sha)
         need(all(out.samples[i]==self.samples[i] and out.names[i]==self.names[i]
                  for i in range(16) if i!=voice),
@@ -127,7 +157,9 @@ class Kit:
         voice=KEY_TO_VOICE[key-1]
         audio=wav_to_ulaw(wav_path,RATES[voice],CAPACITY[voice],
                           start=start,duration=duration,fade_ms=fade_ms)
-        return self.replace_voice(voice,audio,name or Path(wav_path).stem[:16])
+        return self.replace_voice(voice,audio,
+                                  filename_pad_label(wav_path) if name is None or
+                                  not str(name).strip() else pad_display_label(name))
     def save(self,path):
         path=Path(path).expanduser()
         need(path.suffix.lower()==".bbdk" and path.parent.is_dir() and
