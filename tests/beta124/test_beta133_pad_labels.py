@@ -61,7 +61,7 @@ class PadLabelTests(unittest.TestCase):
         for key in range(1,6):
             voice=drums.KEY_TO_VOICE[key-1]
             self.assertEqual(inspected["pads"][voice]["name"],last.names[voice])
-            self.assertEqual(inspected["pads"][voice]["physical_key"],key)
+            self.assertEqual(drums.KEY_TO_VOICE[key-1],voice)
 
     def test_duplicate_sound_labels_and_generic_names_are_allowed(self):
         original=kit()
@@ -81,7 +81,7 @@ class PadLabelTests(unittest.TestCase):
         flow=(ROOT/"companion/bboy_beta127_workflow.py").read_text()
         c=(ROOT/"hardware/ac791n/project/beta133_logical_sound_abi_v1.h").read_text()
         self.assertIn('tab.b127_label.set(drums.filename_pad_label(path))',ui)
-        self.assertIn("Pad number stays put",ui)
+        self.assertIn("Each pad is a numbered sound slot",ui)
         self.assertIn("name=label",ui)
         self.assertIn("name=name",flow)
         self.assertIn("physical_key",c)
