@@ -172,7 +172,7 @@ class AppClone(unittest.TestCase):
         (rt/installer.CRATE).write_text(
             "import bboy_beta131_portable_ui as recovery\n"
             "def title(root):root.title('Companion 1.3.1')\n")
-        for name in set(installer.REQUIRED)|set(installer.prior.REQUIRED):
+        for name in set(installer.REQUIRED)|set(installer.prior.REQUIRED)|{"beta101_recovery.py"}:
             if not (rt/name).exists():
                 (rt/name).write_bytes(("# preserved "+name).encode())
         (rt/"sentinel.py").write_text("# all original sources remain identical")
