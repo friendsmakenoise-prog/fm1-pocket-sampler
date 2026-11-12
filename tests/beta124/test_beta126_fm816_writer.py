@@ -157,15 +157,15 @@ class FM816ReviewReportCompatibility(unittest.TestCase):
             (project/"beta126_drum_wire_core.h").write_text("fake nonlinked header")
             # Simulate a valid linked marker/size/RAM report, NEVER a device link.
             binary=(b"FM-1_994"*2+builder.previous.BRIDGE_MARK+
-                    builder.MARK).ljust(345424,b"\x5cx00")
+                    builder.MARK).ljust(345424,b"\x00")
             def fake_link(_root,output,_source,meta):
                 (output/builder.LINKED).write_bytes(binary)
                 meta.update(result="JIELI LINK PASS — REVIEW ONLY — NO FLASH",
                             ram_remaining=3504)
-            with patch.object(builder.previous,"verified_parent",return_value="parent"),\\
-                 patch.object(builder,"build_source",return_value="source"),\\
+            with patch.object(builder.previous,"verified_parent",return_value="parent"),\
+                 patch.object(builder,"build_source",return_value="source"),\
                  patch.object(builder.previous,"stage_fm812_validator",
-                              return_value="validator-sha"),\\
+                              return_value="validator-sha"),\
                  patch("stagebk9_factory_free.actual_link",side_effect=fake_link):
                 builder.build(root,link=True)
             output=root/builder.OUTPUT
