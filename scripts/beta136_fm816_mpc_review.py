@@ -295,7 +295,7 @@ def build_variant(root, source, which, baseline, link=False):
             elf_sections={k:v["bytes"] for k,v in sections.items()},
             lcd_buffer_bytes=strip[0]["bytes"],
             native_sha256=sha(linked))
-    report=folder/"Beta136_"+which+"_Review.json"
+    report=folder/("Beta136_"+which+("_Link_Review.json" if link else "_Source_Review.json"))
     safe_write(report,(json.dumps(result,indent=2,sort_keys=True)+"\n").encode())
     return result,srcfile,report
 
