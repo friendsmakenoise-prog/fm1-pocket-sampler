@@ -1,6 +1,7 @@
 """FM816 writer source/firmware packaging and CRC-neutral host 0x05 codec tests."""
 from __future__ import annotations
 import hashlib
+import json
 import tempfile
 from pathlib import Path
 import sys
@@ -12,6 +13,7 @@ sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion"),str(ROOT/"tests/beta124"
 import stageaz_fwsc as fw
 import stagebe_package as be
 import beta126_fm816_drum_writer as builder
+import beta134_fm816_resource_report as resources
 import beta125_crc_neutral_drum as neutral
 import bboy_beta124_drum_bank as drums
 import bboy_beta126_drum_wire as wire
@@ -142,6 +144,42 @@ class FM816WriterParity(unittest.TestCase):
             self.plain[neutral.APP:neutral.APP_END],kit,2)
         self.assertEqual(neutral.crc16(self.plain[neutral.APP:neutral.APP_END]),
                          neutral.crc16(new_app))
+
+
+class FM816ReviewReportCompatibility(unittest.TestCase):
+    def test_native_link_report_has_identity_and_passes_independent_audit(self):
+        """Actual report serialization, with the native linker safely mocked."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            project=root/"hardware/ac791n/project"
+            project.mkdir(parents=True)
+            (project/"beta126_drum_firmware.c").write_text("fake nonlinked source")
+            (project/"beta126_drum_wire_core.h").write_text("fake nonlinked header")
+            # Simulate a valid linked marker/size/RAM report, NEVER a device link.
+            binary=(b"FM-1_994"*2+builder.previous.BRIDGE_MARK+
+                    builder.MARK).ljust(345424,b"\x5cx00")
+            def fake_link(_root,output,_source,meta):
+                (output/builder.LINKED).write_bytes(binary)
+                meta.update(result="JIELI LINK PASS — REVIEW ONLY — NO FLASH",
+                            ram_remaining=3504)
+            with patch.object(builder.previous,"verified_parent",return_value="parent"),\\
+                 patch.object(builder,"build_source",return_value="source"),\\
+                 patch.object(builder.previous,"stage_fm812_validator",
+                              return_value="validator-sha"),\\
+                 patch("stagebk9_factory_free.actual_link",side_effect=fake_link):
+                builder.build(root,link=True)
+            output=root/builder.OUTPUT
+            report_file=output/builder.REPORT
+            raw=json.loads(report_file.read_text())
+            self.assertEqual(raw["firmware_identity"],"FM-1_816")
+            self.assertEqual(raw["status"],"MAC JIELI LINK PASS; WRITER REVIEW ONLY")
+            self.assertIs(raw["flash_approved"],False)
+            self.assertIs(raw["device_access"],False)
+            measured=resources.audit_local_report(report_file)
+            self.assertEqual(measured["native_linked_app_bytes"],345424)
+            self.assertEqual(measured["app_to_BBD1_gap_bytes"],6544)
+            self.assertEqual(measured["static_ram_remaining_bytes"],3504)
+            self.assertFalse((output/builder.FIRMWARE).exists())
 
 if __name__=="__main__":
     unittest.main()
