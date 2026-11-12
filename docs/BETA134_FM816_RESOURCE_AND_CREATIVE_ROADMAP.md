@@ -162,3 +162,37 @@ logical pad service is currently read-only host-tested source.
 
 **No new writable NOR allocation, full real-time timestretch,
 new project slot or hardware firmware release is approved here.**
+
+## Owner Mac preflight — 12 November 2026
+
+Owner ran the current development-branch host regression suite on the Mac:
+`Ran 245 tests in 33.086s — OK`. The no-argument
+`python3 scripts/beta134_fm816_resource_report.py` returned
+`FM816 READ-ONLY RESOURCE REPORT` with the pinned and previously
+independently audited values: linked app **345,424 B**, code-to-BBD1
+gap **6,544 B**, above-guard code margin **2,448 B**, free static RAM
+**3,504 B**, above-guard RAM **432 B**, and 16-sector/sector-ownership
+summary covering all 256 sectors of the 1 MiB NOR. New arbitrary
+writable sound or project space remains **0 B authorised**. The output
+explicitly reported **NO MIDI / NO USB / NO NOR / NO M-UPGRADE / NO WRITES**.
+
+**What this establishes:** the latest 245-test Mac host suite passed,
+and the published conservative firmware storage/size baseline is
+reproducible from repository code. This report does **not** establish
+that the native JieLi binary was freshly linked, that runtime peak RAM
+or CPU use was measured, or that unknown VM/OEM flash space is free.
+
+**Next independent native-link gate** (off-device; no firmware packaging
+or hardware writes):
+
+```bash
+python3 scripts/beta126_fm816_drum_writer.py --link-review && \\
+python3 scripts/beta134_fm816_resource_report.py \\
+  --review hardware/ac791n/build/beta126_fm816_live_drum_review/Beta126_FM816_Experimental_Drum_Writer_Review.json
+```
+
+`--link-review` generates source and a native review-only linked
+binary/report in the existing build directory and verifies marker,
+RAM and code-gap gates. It does not create a new approved FWSC and
+must not be followed by any firmware flashing. A STOP indicates the
+local source/toolchain/build state needs diagnosis; never bypass guards.
