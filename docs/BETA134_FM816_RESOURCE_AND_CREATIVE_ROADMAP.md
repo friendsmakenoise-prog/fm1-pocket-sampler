@@ -196,3 +196,53 @@ binary/report in the existing build directory and verifies marker,
 RAM and code-gap gates. It does not create a new approved FWSC and
 must not be followed by any firmware flashing. A STOP indicates the
 local source/toolchain/build state needs diagnosis; never bypass guards.
+
+## Actual owner Mac JieLi relink and independent report PASS — 12 November 2026
+
+Owner reran the pinned native review-only FM816 build after the report
+metadata identity mismatch was fixed:
+
+- \`PASS: MAC JIELI LINK PASS; WRITER REVIEW ONLY\`
+- \`Native bytes: 345424 RAM free: 3504 Gap to BBD1: 6544\`
+- The independent \`beta134_fm816_resource_report.py --review\` then
+  returned \`FM816 READ-ONLY RESOURCE REPORT\`, naming the **local JieLi
+  linked review report** as its source.
+- Reserves confirmed independently from the new local report:
+  **2,448B above mandatory code-to-bank minimum**, **432B above
+  mandatory free static-RAM minimum**.
+- All 256 physical NOR sectors remain identified as existing owned or
+  unapproved for arbitrary new writes; no additional sound/project
+  allocation is authorised.
+- Both commands said **NO MIDI / NO NOR / NO M-UPGRADE**. No new firmware
+  was approved or flashed.
+
+This resolves the previous source-only metadata-report mismatch and
+upgrades our baseline from pinned historical numbers to a **fresh
+owner-Mac native link and independent report pass**. It is **not a
+runtime stack/CPU profile**.
+
+### Next measured optimisation gate: actual linked ELF inventory
+
+New \`scripts/beta135_fm816_linked_symbols.py\` is READ ONLY. It
+requires the native linked executable, exact native app SHA256 matching
+the review report, identity FM-1_816 and both safety-reserve checks.
+It runs the existing authenticated JieLi objdump in header/symbol
+inspection mode, prints \`.text/.ram_text/.data/.bss\` section byte
+counts and the largest nonzero named code/data symbols. No Mac
+software install, build, firmware package, USB or physical NOR write.
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/beta124-drum-swap
+python3 -m unittest discover -s tests/beta124 -q
+python3 scripts/beta135_fm816_linked_symbols.py --top 25
+\`\`\`
+
+The ELF file resides in the **same existing review build directory**
+created by the successful \`--link-review\` command, so a second link
+should not be needed if those files are still present. This tool
+makes **no claim** that a function's displayed size is reclaimable.
+Compiler inlining, duplicate symbol aliases, retained dependencies,
+fixed storage geometry and feature regressions all affect actual
+savings. Only a separate controlled native A/B relink can measure
+real freed bytes and RAM, and no such firmware change is yet proposed.
