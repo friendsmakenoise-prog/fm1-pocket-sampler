@@ -159,6 +159,7 @@ def build(root=ROOT,link=False,package_review=False,kit=None):
     validator_sha=previous.stage_fm812_validator(root,output,src)
     report={
         "stage":"BETA126-FM816-DRUM-USB05-WRITER",
+        "firmware_identity":VERSION,
         "status":"SOURCE ONLY; NOT FLASH APPROVED",
         "source_sha256":sha(src.encode()),
         "source_c_bridge_sha256":sha((root/"hardware/ac791n/project/beta126_drum_firmware.c").read_bytes()),
