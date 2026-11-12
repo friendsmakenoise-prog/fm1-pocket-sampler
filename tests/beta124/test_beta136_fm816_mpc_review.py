@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"hardware/ac791n/tools"),
@@ -173,6 +174,33 @@ class MPCHostReview(unittest.TestCase):
             alias.symlink_to(other)
             with self.assertRaisesRegex(b.Stop,"unsafe output"):
                 b.safe_write(alias,b"content")
+
+    def test_link_stages_authenticated_validator_per_variant_before_compiling(self):
+        import beta126_fm816_drum_writer as original
+        import stagebk9_factory_free as linker
+        baseline={
+            "native_sha256":"a"*64,
+            "native_app_bytes":345424, "ram_remaining":3504,
+            "DX7_Bass_validator_sha256":"approved-digest"
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch.object(original.previous,"stage_fm812_validator",
+                              return_value="WRONG") as staged,\
+                 patch.object(linker,"actual_link") as linker_call:
+                with self.assertRaisesRegex(b.Stop,"validator differs"):
+                    b.build_variant(root,FIXTURE,"theme",baseline,link=True)
+                staged.assert_called_once()
+                linker_call.assert_not_called()
+            # The same isolated directory, still no native linker/USB.
+            with patch.object(original.previous,"stage_fm812_validator",
+                              return_value="approved-digest") as staged,\
+                 patch.object(linker,"actual_link",
+                              side_effect=RuntimeError("MOCK LINK STOP")) as linker_call:
+                with self.assertRaisesRegex(RuntimeError,"MOCK LINK STOP"):
+                    b.build_variant(root,FIXTURE,"theme",baseline,link=True)
+                staged.assert_called_once()
+                linker_call.assert_called_once()
 
     def test_native_baseline_requires_same_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:
