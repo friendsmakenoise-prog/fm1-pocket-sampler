@@ -157,8 +157,13 @@ def strip_source(src: str) -> str:
     )
     src = replace_once(src,"#define BB903_WAVE_CHUNK 8u",insertion,
                        "post-remap physical masks")
+    # The pinned generated FM816 C can retain the historical nested C
+    # compound-block spelling {{ ... }}. Both forms are legal, and we only
+    # accept the exact old assignment (not an arbitrary implementation).
     old_mark = re.compile(
-        r"static void bb903_mark\(uint16_t mask\)\s*\{\s*bb903_dirty_mask\s*\|=\s*mask;\s*\}"
+        r"static void bb903_mark\(uint16_t mask\)\s*"
+        r"(?:\{\s*bb903_dirty_mask\s*\|=\s*mask;\s*\}"
+        r"|\{\{\s*bb903_dirty_mask\s*\|=\s*mask;\s*\}\})"
     )
     replacement = '''/* B136: old 24-row logical invalidations -> 16-row physical strips.
  * Retain exact old pixel coverage; no redraw information is discarded. */
@@ -258,6 +263,13 @@ def build_variant(root, source, which, baseline, link=False):
           "16 drum pads, waves/chops, sequencers, FX, USB and all storage unchanged",
     }
     if link:
+        # The FM816 baseline stages a SHA-verified generated DX7/Bass
+        # C include beside its source. Isolated variants must stage the
+        # SAME authenticated file; do not substitute an arbitrary copy.
+        validator_sha = original.previous.stage_fm812_validator(
+            root, folder, raw.decode("utf-8"))
+        need(validator_sha == baseline.get("DX7_Bass_validator_sha256"),
+             "FM812 generated validator differs from native FM816 baseline")
         import stagebk9_factory_free as linker
         metadata={}
         linker.actual_link(root,folder,srcfile,metadata)
