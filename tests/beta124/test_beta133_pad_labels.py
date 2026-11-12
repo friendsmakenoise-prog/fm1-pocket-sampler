@@ -31,6 +31,14 @@ class PadLabelTests(unittest.TestCase):
                          "Third Snare Exte")
         self.assertEqual(drums.pad_display_label(" C H H  03 \n "), "C H H 03")
 
+    def test_generic_pad_chooser_does_not_assign_types(self):
+        options=drums.pad_menu_labels()
+        self.assertEqual(options[0],"01  PAD 01")
+        self.assertEqual(options[1],"02  PAD 02")
+        self.assertEqual(options[-1],"16  PAD 16")
+        self.assertNotIn("SNARE",str(options))
+        self.assertNotIn("HAT",str(options))
+
     def test_multiple_snares_hats_no_routing_or_other_audio_modified(self):
         before=kit()
         self.assertEqual(drums.KEY_TO_VOICE[0],7)
