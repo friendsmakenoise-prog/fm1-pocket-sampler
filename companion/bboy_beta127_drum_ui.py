@@ -29,11 +29,14 @@ def attach(tab,frame):
               style="Muted.TLabel",wraplength=790).pack(anchor="w",pady=(0,14))
     pad=ttk.LabelFrame(frame,text="1  Choose the drum",padding=12)
     pad.pack(fill="x",pady=(0,12))
-    choices=[f"{k:02d}  {drums.SAMPLE_NAMES[drums.KEY_TO_VOICE[k-1]]}"
-             for k in range(1,17)]
+    choices=drums.pad_menu_labels() # labels describe source sounds, not fixed types
     tab.b124_key=tk.StringVar(value=choices[0])
-    ttk.Combobox(pad,textvariable=tab.b124_key,values=choices,
-                 state="readonly",width=32).pack(anchor="w")
+    tab.b127_pad_menu=ttk.Combobox(pad,textvariable=tab.b124_key,values=choices,
+                 state="readonly",width=32)
+    tab.b127_pad_menu.pack(anchor="w")
+    ttk.Label(pad,text="Each pad is a numbered sound slot. Load any WAV on any pad, "
+              "including multiple snares or hi-hats; sequencer lanes never move.",
+              style="Muted.TLabel",wraplength=770).pack(anchor="w",pady=(5,0))
 
     sample=ttk.LabelFrame(frame,text="2  Choose your sample",padding=12)
     sample.pack(fill="x",pady=(0,12))
@@ -42,6 +45,14 @@ def attach(tab,frame):
                command=lambda:_choose_wav(tab)).pack(anchor="w")
     ttk.Label(sample,textvariable=tab.b127_wav,wraplength=770).pack(
         anchor="w",pady=(5,8))
+    label_row=ttk.Frame(sample);label_row.pack(anchor="w",pady=(0,8))
+    ttk.Label(label_row,text="Sound name").pack(side="left")
+    tab.b127_label=tk.StringVar(value="")
+    ttk.Entry(label_row,textvariable=tab.b127_label,width=24).pack(
+        side="left",padx=(9,9))
+    ttk.Label(label_row,text="Defaults to WAV filename; editable. "
+              "16-character device label; duplicate names are fine.",
+              style="Muted.TLabel",wraplength=440).pack(side="left")
     trim=ttk.Frame(sample);trim.pack(anchor="w",pady=(0,3))
     ttk.Label(trim,text="Start (s)").pack(side="left")
     tab.b127_start=tk.StringVar(value="0")
@@ -106,7 +117,9 @@ def _choose_wav(tab):
     if tab.running:return
     path=filedialog.askopenfilename(title="Choose PCM drum WAV",
         filetypes=[("PCM WAV","*.wav"),("All files","*.*")])
-    if path:tab.b127_wav.set(path)
+    if path:
+        tab.b127_wav.set(path)
+        tab.b127_label.set(drums.filename_pad_label(path))
 
 def _fwsc(tab):
     if tab.running:return
@@ -135,24 +148,27 @@ def _inputs(tab):
     start=float(tab.b127_start.get())
     duration=None if not tab.b127_duration.get().strip() else float(
         tab.b127_duration.get())
-    return key,wav,start,duration,tab.b127_fwsc.get() or None,tab.b127_receipt.get() or None
+    label=tab.b127_label.get().strip() if hasattr(tab,"b127_label") else ""
+    return key,wav,start,duration,tab.b127_fwsc.get() or None,tab.b127_receipt.get() or None,label or None
 
 def _prepare(tab):
-    k,wav,start,duration,firmware,receipt=_inputs(tab)
+    k,wav,start,duration,firmware,receipt,label=_inputs(tab)
     return workflow.prepare_wav(k,wav,start,duration,firmware=firmware,
-                                receipt=receipt)
+                                receipt=receipt,name=label)
 
-def _describe(tab,base,transition):
+def _describe(tab,base,edited,transition):
     old=base.receipt.name if base.receipt else "factory + custom kick bank"
+    voice=drums.KEY_TO_VOICE[transition.key-1]
     tab.b127_status.set(
-        f"Pad {transition.key:02d} ready: {len(transition.modified)} flash sectors. "
-        f"Current kit from {old}. All other 15 drums are preserved.")
+        f"Pad {transition.key:02d} → {edited.names[voice]} ready: "
+        f"{len(transition.modified)} flash sectors. "
+        f"Current kit from {old}. All other 15 pads are preserved.")
 
 def preview(tab):
     if tab.running:return
     try:
         base,edited,transition=_prepare(tab)
-        _describe(tab,base,transition)
+        _describe(tab,base,edited,transition)
     except Exception as exc:
         messagebox.showerror("Drum preview stopped",str(exc))
 
@@ -178,7 +194,7 @@ def send_one(tab):
         base,edited,transition=_prepare(tab)
         port=tab._selected_port()
         source_reads=2 if tab.b127_full_verify.get() else 1
-        _describe(tab,base,transition)
+        _describe(tab,base,edited,transition)
     except Exception as exc:
         messagebox.showerror("Drum transfer not ready",str(exc))
         return
