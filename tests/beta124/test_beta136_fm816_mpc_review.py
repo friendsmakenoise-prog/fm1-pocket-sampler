@@ -70,6 +70,7 @@ static int bb903_wave_cache_step(void) {return 1;}
 static void bb430_seq_start(void) { bb52_hits[0]=1; }
 static void bb40_draw_waveform(void) { bb40_wave_peak[0]=1; }
 static void b124_drum_boot_mount(void) {}
+static void fake_dispatch(void) { b126_usb_service(); b124_drum_boot_mount(); }
 """
 
 class MPCHostReview(unittest.TestCase):
