@@ -131,6 +131,20 @@ class MPCHostReview(unittest.TestCase):
             b.strip_source(FIXTURE.replace("bb903_prepared_strip==9u",
                                            "bb903_prepared_strip==7u"))
 
+    def test_pinned_nested_c_block_is_recognised_without_relaxing_safety(self):
+        # Generated ancestor FM793 and derivative source may retain {{ ... }}
+        # for the exact original dirty-mask dispatcher.
+        nested = FIXTURE.replace(
+            "static void bb903_mark(uint16_t mask) { bb903_dirty_mask |= mask; }",
+            "static void bb903_mark(uint16_t mask) {{ bb903_dirty_mask |= mask; }}"
+        )
+        changed = b.strip_source(nested)
+        self.assertIn("bb136_map_dirty(mask)", changed)
+        self.assertIn("#define BB903_STRIPS 15u", changed)
+        with self.assertRaisesRegex(b.Stop, "anchor"):
+            b.strip_source(nested.replace("bb903_dirty_mask |= mask;",
+                                          "bb903_dirty_mask ^= mask;"))
+
     def test_combined_is_both_and_rejects_unexpected_anchor_drift(self):
         final=b.variant_source(FIXTURE,"combined")
         self.assertIn("B136: low-ink MPC-style Home",final)
