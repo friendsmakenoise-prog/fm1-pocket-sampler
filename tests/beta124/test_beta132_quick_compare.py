@@ -123,10 +123,12 @@ class QuickMetadataTests(existing_fixture.FM816Profiles):
         original=profiles.save_snapshot(self.root,"Main",self.data)
         file=original/"A.ulaw"
         file.write_bytes(b"corrupt")
-        with patch.object(quick.profiles,"usb",Usb()) as api:
+        fake_usb=Usb()
+        with patch.object(fake_usb,"probe_identity",wraps=fake_usb.probe_identity) as probe,\
+             patch.object(quick.profiles,"usb",fake_usb):
             with self.assertRaises(Exception):
                 quick.quick_compare_connected(original,"Felucca")
-            api.probe_identity.assert_not_called()
+            probe.assert_not_called()
         file.write_bytes(self.data["samples"]["A"])
         class Wrong(Usb):
             def probe_identity(self,*a,**k):return "FM-1_814"
