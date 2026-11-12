@@ -89,10 +89,11 @@ def current(firmware=None,receipt=None,backup_root=BACKUP_ROOT):
     return Current(exact_fw,chosen,bank,kit_from_bank(bank))
 
 def prepare_wav(key,wav,start=0.0,duration=None,*,firmware=None,
-                receipt=None,backup_root=BACKUP_ROOT):
+                receipt=None,backup_root=BACKUP_ROOT,name=None):
     base=current(firmware,receipt,backup_root)
     need(type(key) is int and 1<=key<=16,"physical pad must be 01–16")
-    edited=base.kit.replace_wav(key,Path(wav),start=start,duration=duration)
+    edited=base.kit.replace_wav(key,Path(wav),start=start,duration=duration,
+                                name=name)
     # Produce the exact transition from the current BN25 bank, not the
     # original shipped kit. One-pad whitelist is independently checked.
     flash=plan.firmware_plain(base.firmware)
