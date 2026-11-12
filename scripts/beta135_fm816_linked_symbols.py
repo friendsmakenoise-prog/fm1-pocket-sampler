@@ -85,7 +85,9 @@ def verify_provenance(review=REVIEW, native=NATIVE, elf=ELF):
          "linked application does not match independently reported native SHA256")
     need(raw[:4] == bytes.fromhex("04818000"),
          "native boot entry does not match expected FM816 link")
-    need(elf.open("rb").read(4) == b"\x7fELF",
+    with elf.open("rb") as handle:
+        magic=handle.read(4)
+    need(magic == b"\x7fELF",
          "linked output is not an ELF")
     need(type(meta.get("ram_remaining")) is int
          and type(meta.get("firmware_app_gap_bytes")) is int
