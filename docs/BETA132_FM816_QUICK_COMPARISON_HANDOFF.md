@@ -59,3 +59,18 @@ From Restore Sounds, select existing Main backup, click **Quick Compare (read-on
 A genuine near-instant comparison for all sounds will need **device-side read-only bank digests**: firmware computes and reports hashes/CRCs for A/B/C, DX7+Bass and each logical drum pad (plus capability/build ID), requiring a handful of small USB messages rather than thousands of 32-byte reads. This should be part of the planned future versioned logical-pad sound protocol and must be validated on the device. FM816 does not currently expose this feature, so never claim a one-message full profile comparison.
 
 For restore after any physical write, keep independent full readback and power-loss safety/compatibility checks; a quick checksum comparison never replaces those.
+
+## 12 November 2026 — OWNER MAC: Quick Compare + portable archive verifier PASS
+
+Owner provided a screenshot of the actual full **B-BOY // THE CRATE · Companion 1.3.2 · FM-1_816** on macOS, showing:
+
+- Restore Sounds selected **Main** verified live snapshot `20261111T104256151366Z`.
+- Real-device **Quick Compare (read-only)** completed with **`QUICK CHECK: No sound differences detected (quick read-only check).`** The on-screen reminder explicitly preserves full physical double-read before Restore Profile writes.
+- **Verify a portable profile** reported **`Portable file hashes, 16 WAVs and audio labels VERIFIED.`**
+- The same verifier reported **`FM816 content check: READY_FOR_VERIFIED_FIRMWARE_ADAPTER.`** and **`No firmware-specific physical restore was authorized.`**
+
+These are two distinct confirmations: the live FM816's content fingerprints match the selected saved snapshot, and an exported portable sound-content folder passes its local archive/content verification. **No timing was recorded**, so the real-world improvement factor beyond the owner's prior subjective "much faster" observation must not be invented. Drum audio sectors were **not** all reread by Quick Compare; metadata CRC32 equality is not equivalent to fresh whole-bank physical readback.
+
+**Still pending:** a physical all-in-one Restore Profile regression involving intentionally changed sounds; independent portable-to-different-firmware conversion and transfer; proof of interrupted-write recovery. Do not perform a deliberate write just to prove a backup; maintain the working FM816 hardware and existing archives. This screenshot is a read-only Mac checkpoint, not a new FWSC or a firmware flash approval.
+
+**Next safe engineering step:** `python3 scripts/beta134_fm816_resource_report.py` for existing pinned code/RAM and sector-ownership measurements, followed (when available) by a locally generated FM816 native JieLi link report and **read-only** resource comparison. The no-argument report does not read live device RAM, sample contents, or unknown OEM sectors.
