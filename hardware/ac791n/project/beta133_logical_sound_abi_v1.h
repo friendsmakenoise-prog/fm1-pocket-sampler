@@ -3,6 +3,10 @@
  *
  * HARDWARE/GEOMETRY-INDEPENDENT WIRE CONTRACT. NO FLASH ADDRESSES.
  * v1 is READ-ONLY and deliberately rejects every write-phase opcode.
+ * Physical pad number 01..16 is the ONLY routing identity. A sound name is
+ * mutable display metadata (typically from the imported WAV filename).
+ * Multiple pads may share a name, and names may say SNARE/HAT/KICK on ANY pad.
+ * No firmware operation may infer a fixed drum type from a display label.
  * A future writer MUST add independently reviewed persistent staging,
  * journal/rollback and physically proven power-cut recovery. NEVER make
  * the existing app-tail flash sectors writable through this interface.
@@ -57,7 +61,7 @@
 typedef struct {
     uint8_t physical_key,voice,codec,flags;
     uint32_t bytes,rate_hz,capacity,crc32;
-    uint8_t label[12];
+    uint8_t label[12]; /* display only; may be duplicated/truncated */
 } bbls_pad_info;
 
 typedef struct {
