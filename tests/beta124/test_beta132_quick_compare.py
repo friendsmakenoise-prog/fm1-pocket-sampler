@@ -192,7 +192,7 @@ class AppClone(unittest.TestCase):
         out=installer.runtime(dst)
         for name in installer.REQUIRED:
             self.assertEqual((out/name).read_bytes(),self.baseline[name])
-        with self.assertRaisesRegex(installer.Stop,"already exists"):
+        with self.assertRaisesRegex(installer.Stop,"exists already"):
             installer.install(src,dst,meta,crate,extras)
 
     def test_reject_mutation_of_original_physical_client(self):
