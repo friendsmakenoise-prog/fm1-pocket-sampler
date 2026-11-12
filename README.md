@@ -1,8 +1,15 @@
-<!-- FM808-CURRENT-STATUS -->
-> **CURRENT HARDWARE CHECKPOINT (2026-11-01): FM-1_808 — physically tested by the owner.**
-> Custom NOR-backed A/B/C, chops and project SAVE/LOAD have been confirmed working
-> across a power cycle. Previous Beta 2.x and FM793 passages below are **historical**.
-> See [current status and safe build/recovery inputs](docs/CURRENT_FM808.md).
+<!-- FM816-CURRENT-STATUS -->
+> **CURRENT OWNER-TESTED HARDWARE CHECKPOINT (2026-11-12): FM-1_816.**
+> Physical one-pad drum swaps (including sequential swaps surviving power-cycle),
+> A/B/C and DX7+Bass sound transfers, and saved-sound backup comparison have been
+> demonstrated on the owner's FM-1. Companion **1.3.2 Quick Compare** returned
+> no differences against the selected Main backup; its portable-profile verifier
+> passed all file hashes, 16 drum WAVs and labels. **Cross-firmware portable restore
+> is not yet proven**, and no new NOR sectors are authorised for general storage.
+> For the latest engineering scope and limits, see
+> [FM816 resource roadmap](docs/BETA134_FM816_RESOURCE_AND_CREATIVE_ROADMAP.md) and
+> [Companion Quick Compare hardware handoff](docs/BETA132_FM816_QUICK_COMPARISON_HANDOFF.md).
+> The older Beta 2.x and FM808 milestones elsewhere in this README are **historical**.
 
 # FM-1 B-Boy Edition
 

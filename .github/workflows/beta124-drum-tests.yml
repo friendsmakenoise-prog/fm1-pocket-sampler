@@ -1,0 +1,35 @@
+name: Beta 1.2.4 drum host-only checks
+on:
+  push:
+    branches:
+      - feature/beta124-drum-swap
+  pull_request:
+    paths:
+      - 'companion/bboy_beta124_drum_*.py'
+      - 'scripts/beta124_*.py'
+      - 'scripts/beta125_*.py'
+      - 'hardware/ac791n/project/beta124_drum_image.*'
+      - 'tests/beta124/**'
+      - '.github/workflows/beta124-drum-tests.yml'
+permissions:
+  contents: read
+jobs:
+  offline-drum-parity:
+    name: 16 pads, source parity, C parser and no storage writes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run offline Beta124 tests (no device)
+        run: python3 -m unittest discover -s tests/beta124 -v
+      - name: Verify existing storage map is blocked for all 56-sector drum candidates
+        run: python3 scripts/beta124_drum_storage_audit.py
+      - name: Extract and validate 16 original ROM drums offline
+        run: |
+          python3 scripts/beta124_drums.py extract --out "$RUNNER_TEMP/FM812_Original16.bbdk"
+          python3 scripts/beta124_drums.py inspect --kit "$RUNNER_TEMP/FM812_Original16.bbdk"
+          python3 scripts/beta124_drums.py make-image --kit "$RUNNER_TEMP/FM812_Original16.bbdk" --out "$RUNNER_TEMP/HOST_ONLY_DO_NOT_FLASH.bbd1"
+          python3 scripts/beta124_drums.py verify-image --image "$RUNNER_TEMP/HOST_ONLY_DO_NOT_FLASH.bbd1"
