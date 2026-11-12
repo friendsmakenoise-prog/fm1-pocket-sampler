@@ -71,11 +71,18 @@ def filename_pad_label(wav_path):
     return pad_display_label(Path(wav_path).stem)
 
 def pad_menu_labels(kit=None):
-    """Stable physical pad IDs, current sound names ONLY as descriptions."""
-    labels=SAMPLE_NAMES if kit is None else kit.names
-    need(len(labels)==16,"pad menu needs exactly 16 current sound labels")
-    return tuple(f"{key:02d}  {labels[KEY_TO_VOICE[key-1]]}"
-                 for key in range(1,17))
+    """Always show fixed pad IDs; no implied KICK/SNARE/HI-HAT-only slots.
+
+    A real loaded kit may supply its current mutable labels. Until then,
+    use generic names: NEVER present the original ROM categories as pad
+    restrictions.
+    """
+    labels=None if kit is None else kit.names
+    need(labels is None or len(labels)==16,
+         "pad menu needs exactly 16 current sound labels")
+    return tuple(
+        f"{key:02d}  {labels[KEY_TO_VOICE[key-1]] if labels is not None else f'PAD {key:02d}'}"
+        for key in range(1,17))
 
 def need(ok,why):
     if not ok:raise DrumError(why)
