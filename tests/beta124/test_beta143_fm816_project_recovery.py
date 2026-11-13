@@ -207,7 +207,7 @@ class CompanionUpdateHost(unittest.TestCase):
                 (installer.runtime(source)/"bboy_beta137_project_backup.py").read_bytes(),
                 (out/"bboy_beta137_project_backup.py").read_bytes())
             (out/"bboy_beta137_project_backup.py").write_text("tampered")
-            with self.assertRaisesRegex(installer.Stop,"module was modified"):
+            with self.assertRaisesRegex(installer.Stop,"source was modified"):
                 installer.verify(src,dest,meta,changes)
 
     def test_installer_fails_closed_on_unknown_upload_or_existing_helper(self):
