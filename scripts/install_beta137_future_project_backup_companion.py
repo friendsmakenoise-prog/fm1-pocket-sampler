@@ -95,14 +95,19 @@ def inspect(source=SOURCE,dest=DEST):
          "new read-only Projects helper missing or already installed")
     code=helper.read_text(encoding="utf-8")
     ast.parse(code,filename=HELPER)
-    need("def get_from_device(" in code and
-         "_read_only_exchange(" in code and
-         "ALLOWED_READ_OPCODES = (READ_STATUS, READ_CHUNK)" in code and
-         "sync.parse_bbp1(record, bank)" in code and
-         "fx.inspect_record(record, parsed[\"sections\"])" in code and
-         "original != afterwards" in code and
-         "sync.send_to_device(" not in code and
-         "sync._upload(" not in code,
+    # Match executable source only; the module docstring explains which
+    # legacy WRITE helpers are deliberately not called.
+    need("from __future__ import annotations" in code,
+         "project helper source header missing")
+    executable=code.split("from __future__ import annotations",1)[1]
+    need("def get_from_device(" in executable and
+         "_read_only_exchange(" in executable and
+         "ALLOWED_READ_OPCODES = (READ_STATUS, READ_CHUNK)" in executable and
+         "sync.parse_bbp1(record, bank)" in executable and
+         "fx.inspect_record(record, parsed[\"sections\"])" in executable and
+         "original != afterwards" in executable and
+         "sync.send_to_device(" not in executable and
+         "sync._upload(" not in executable,
          "project helper lacks strict READ-only format/identity gates")
     return source,dest,info,{PROJECT_UI:patched_ui,CRATE:patched_crate,HELPER:code}
 
