@@ -29,6 +29,8 @@ ELF="StageBK9_FM808_REVIEW_ONLY.elf"
 PIN="d691ba7b2d922f1a1f41a3622cffe29ce41c5506"
 PARENT_HASH="220c3ce6dba6512e12baaca9151b623ff9d8ceec1ccd805119b1bca84576ac14"
 FM816_HASH="d759b76f6b5699ba5e9d4db2420e6a237b5ea271ec5873aceeb59034b4814c61"
+B141_NATIVE_HASH="34d6a1e62f03dc37116edf0df6711e76c2cdbfdfa2b87d5424dda49c1b1f2aa6"
+B141_SOURCE_HASH="483343d482067cee1bd399f0cb724dbb65b1f169acd43389ab2873f38d66cd1b"
 # Git blob SHA-1 for the exact PUBLIC pinned sources, not hypothetical vendor code.
 DRIVER_BLOB="a337a3cbc4c81a7faa1cd1b6705b62500e1f3bdb"
 HAL_BLOB="72e0f2db0ac1767f88fd1488144710d27bb4fe6b"
@@ -134,6 +136,9 @@ def verify_link_report(report: dict, out:Path=OUT):
          and sections.get(".ram_text")==9500
          and sections.get(".text")==335328,
          "linked ELF sections changed from reviewed measurements")
+    need(report.get("source_sha256")==B141_SOURCE_HASH
+         and report.get("native_sha256")==B141_NATIVE_HASH,
+         "Beta141 actual generated source/native fingerprint differs from owner result")
     for field in ("source_sha256","native_sha256"):
         need(isinstance(report.get(field),str)
              and re.fullmatch("[0-9a-f]{64}",report[field]) is not None,
@@ -145,10 +150,22 @@ def verify_link_report(report: dict, out:Path=OUT):
              "review artifact missing for independent byte check: "+file)
         need(file_sha256(candidate)==report[field],
              "local link artifact SHA-256 mismatch: "+file)
+    need((out/NATIVE).stat().st_size==report["native_app_bytes"],
+         "native binary size differs from linked report")
+    native_data=(out/NATIVE).read_bytes()
+    need(native_data.count(b"FM-1_994")==2,
+         "linked FM816 program version markers are missing")
+    candidate_source=(out/SOURCE).read_text(encoding="utf-8")
+    need(candidate_source.count("bb141_home_transport_dirty();")==2
+         and candidate_source.count("bb141_pack_strip(buf,bb141_prepared_x,bb141_prepared_w);")==1
+         and candidate_source.count("bb141_full_physical((uint16_t)bit)")==1,
+         "narrow-only Home and DMA cancellation markers differ")
     elf=out/ELF
-    need(elf.is_file() and not elf.is_symlink()
-         and elf.read_bytes()[:4]==b"\x7fELF",
+    need(elf.is_file() and not elf.is_symlink(),
          "original native reviewed ELF missing or corrupt")
+    with elf.open("rb") as handle:
+        magic=handle.read(4)
+    need(magic==b"\x7fELF", "ELF header does not match linked format")
     need(345184+6784==351968
          and 344784+7184==351968,
          "BBD1 boundary calculation inconsistent")
