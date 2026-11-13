@@ -101,3 +101,44 @@ Known caution: 15 strips instead of 10 implies up to 50% more full
 screen LCD transfer calls; the 7,680-B geometry saving is not a CPU
 performance guarantee. No HAL alteration or bootloader/NOR recovery
 procedure is authorised by this experiment.
+
+## Owner Mac ZIP: actual native A/B linker measurements — 13 November 2026
+
+Owner supplied `beta136_fm816_mpc_ui_review.zip` from the actual Mac
+JieLi native-link experiments. Offline independent inspection of the
+ZIP confirmed that all three variant-specific `*_Link_Review.json`
+reports exist; all three `StageBK9_FM808_APP_LINK_ONLY.bin` and
+generated `B136_*_REVIEW_ONLY_DO_NOT_FLASH.c` payloads have byte
+lengths and SHA-256 digests that exactly match their corresponding
+link reports. Each contains a valid ELF magic header, and the native
+bin has both expected native firmware identity markers and the writer
+review marker. These are *native-link results*, **NOT device trials**.
+
+| Variant | Linked app bytes | Delta vs FM816 | Linked free static RAM | Delta vs FM816 | App gap to BBD1 | LCD double buffer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FM816 verified baseline | 345,424 | — | 3,504 | — | 6,544 | 23,040 |
+| Theme-only | 344,848 | **−576** | 3,504 | 0 | 7,120 | 23,040 |
+| 16-row strips only | 345,360 | **−64** | 11,184 | **+7,680** | 6,608 | 15,360 |
+| **Combined** | **344,784** | **−640** | **11,184** | **+7,680** | **7,184** | **15,360** |
+
+**Real linked savings for combined:** 640 bytes fewer in the native
+application and 7,680 bytes more free linked static RAM. Compared with
+existing minimum guards, combined leaves **3,088 bytes additional
+code headroom** above 4 KiB gap and **8,112 bytes additional static
+RAM headroom** above 3 KiB reserve. Those are linker quantities, not
+confirmed stack/DMA/CPU budget or permission to allocate new flash.
+
+ELF sections reported for combined:
+`.text=334,928 B`, `.ram_text=9,500 B`,
+`.data=356 B`, `.bss=86,752 B` (original BSS 94,432 B).
+The 7,680-byte BSS reduction matches the exact two-buffer geometry
+difference. The theme-only reduction is on code, not framebuffer RAM.
+
+**Safety outcome:** no `.fwsc` was generated, no USB/MIDI/NOR was
+accessed by the reviewer, and no hardware UI, waveform/sequencer
+timing, LEDs or audible polyphony was tested. Original FM816 remains
+known-good. Before proposing an owner-controlled hardware trial,
+audit the actual generated LCD strip scheduling, DMA ownership,
+dirty-row coverage during home/seq/wave/status updates, and full
+audio responsiveness under 15 LCD strip transfers. Do **not** merge
+this experimental branch as proven firmware yet.
