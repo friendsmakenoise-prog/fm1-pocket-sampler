@@ -160,7 +160,7 @@ static void bb64_input_scan(void)
         fm1_in.enc_steps[e]=(int16_t)v;
         bb145_irq_in.enc_steps[e]=0;
     }
-    __asm__ volatile("csync\\\\n\\\\tsti" ::: "memory");
+    __asm__ volatile("csync\\n\\tsti" ::: "memory");
 }
 '''
     source=source[:beginning]+replacement+source[ending:]
@@ -168,6 +168,15 @@ static void bb64_input_scan(void)
                 "        bb430_set_leds();\n        bb903_ui_service(notes);",
                 "        bb430_set_leds();\n        bb145_led_publish();\n        bb903_ui_service(notes);",
                 "atomic LED frame publication in foreground")
+    # Original boot recovery is sampled BEFORE TIMER5 is started.  The
+    # polled HAL now writes bb145_irq_in, not foreground fm1_in; preserve
+    # exact OCT-DOWN-only recovery gesture on the original 500ms window.
+    boot_original='''        if ((fm1_in.buttons & (1u<<FM1_BTN_OCT_DOWN)) &&
+            !(fm1_in.buttons & (1u<<FM1_BTN_OCT_UP))) seen++;'''
+    boot_retarget='''        if ((bb145_irq_in.buttons & (1u<<FM1_BTN_OCT_DOWN)) &&
+            !(bb145_irq_in.buttons & (1u<<FM1_BTN_OCT_UP))) seen++;'''
+    source=once(source,boot_original,boot_retarget,
+                "original boot recovery uses polled IRQ-owned key state")
     source=once(source,
                 "    bb_audio_init();\n    normal_loop();",
                 "    bb_audio_init();\n    bb145_timer5_begin();\n    normal_loop();",
