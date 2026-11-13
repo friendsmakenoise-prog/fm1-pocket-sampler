@@ -51,10 +51,20 @@ class DirtyBands:
     def pixel_payload_bytes(self):
         return sum(w*h*RGB565 for _,_,w,h in self.rectangles())
 
-    def clear_band_after_dma_completion(self,b:int):
+    def take_band_for_dma(self,b:int):
+        """Snapshot and clear BEFORE DMA; new edits while busy remain pending.
+
+        This models the safe dirty-queue protocol only. In actual firmware,
+        pixel-buffer lifetime and LCD completion require separate ownership
+        checks before the renderer is permitted to reuse the DMA source.
+        """
         if type(b) is not int or not 0<=b<BANDS:
-            raise ValueError("invalid finished band")
+            raise ValueError("invalid ready band")
+        if self.right[b]<=self.left[b]:
+            return None
+        rect=(self.left[b],b*ROWS,self.right[b]-self.left[b],ROWS)
         self.left[b],self.right[b]=WIDTH,0
+        return rect
 
 def summarize_rectangles(rectangles):
     state=DirtyBands.empty()
