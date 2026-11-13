@@ -102,6 +102,8 @@
 - [x] portable A/B/C/FM HALF / DOUBLE pattern transforms
 - [x] FM printed-ARP tick events follow HALF / DOUBLE
 - [x] whole-pattern DR HALF / DOUBLE across all 16 pad lanes
+- [ ] **FM816 bug fix — drum BAR resize / HALF→DOUBLE invariants:** retain chronological, in-range trigger timestamps on every pad; pre-SAVE musical validation must prevent unrestorable `FLASH SAVED` projects (see Beta144 report)
+- [ ] **FM816 playback bug/feature — sounds overlap bar boundaries:** a sample/drum voice triggered near the end of a bar must continue sounding naturally into the next bar and across the pattern wrap, without premature retrigger/voice cut. Keep the trigger's event tick inside the sequence loop (`tick < bars × 384`); playback tail duration is independent of event timestamp. Preserve polyphony, choke/mute and voice-stealing rules. Test one-shot, chopped sampler and drum cases, last step → first step, consecutive overlapping hits and save/load across power cycles
 - [x] long-press GLO SEQ TOOLS overlay
 - [x] one-touch A/B/C/FM/DR mixer performance mutes on the first five white keys
 - [x] pre-send mute behaviour with existing delay tails preserved
