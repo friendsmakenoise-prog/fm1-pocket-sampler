@@ -149,3 +149,36 @@ while diagnosing this project.
   independent and unchanged.
 
 **Freeze flash writes and preserve the desktop song first.**
+
+## Owner clarification — physical display showed FLASH SAVED
+
+The owner explicitly confirmed **FLASH SAVED** appeared on FM-1_816
+before power-off, not RAM SAVED. After reboot, on-device FLASH LOAD
+reported **LOAD FAILED**. Companion 1.3.4's project RAM upload
+subsequently returned hardware **INVALID** at COMMIT, and hardware
+reports **NO VALID SNAPSHOT**.
+
+This changes the investigation: bb789_save_result sets status 6
+(FLASH SAVED) only after StageBE's NOR writer reports success. bbu_save
+performs a readback CRC, writes the DONE marker and re-runs inspect()
+on the committed slot before returning success. Thus FLASH SAVED
+indicates a CRC-verified committed journal at save time, assuming
+the linked FM816 path matches that source. It does not independently
+prove persistence across power cycles or that BBP2 is restorable.
+
+**Shared validator lead:** both on-device FLASH LOAD and BB72 USB
+project COMMIT eventually invoke bb71_restore_snapshot (Stage D),
+with strict musical-state and section guards. A record may pass BBP1
+format/CRC yet fail musical-state validation, potentially explaining
+both errors without assuming unrelated flash and USB hardware faults.
+This is a hypothesis, not a confirmed root cause. A precise offline
+replay of the owner's real .bboyproj against the linked FM816 Stage D
+layout is needed. Flash LOAD can also fail earlier in bbu_load or BBP2
+rehydration, so those paths remain in scope.
+
+**Preservation:** Do not retry the upload or trigger on-device FLASH
+SAVE while the prior committed journal might be recoverable. BB72 BEGIN
+invalidates the old *volatile* snapshot, explaining NO VALID SNAPSHOT
+after unsuccessful COMMIT; this does not prove NOR is erased. Keep the
+original desktop project and a second Finder copy. No flash writes,
+firmware update or journal erase during diagnosis.
