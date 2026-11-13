@@ -177,7 +177,9 @@ class CompanionUpdateHost(unittest.TestCase):
                      "bboy_beta132_quick_compare.py",
                      "bboy_beta130_restore_profile.py",
                      "bboy_beta131_portable_profile.py",
-                     "beta126_drum_swap.py","beta110_dx7_swap.py"):
+                     "beta126_drum_swap.py","beta110_dx7_swap.py",
+                     "beta100_sample_swap.py","beta101_recovery.py",
+                     "bboy_beta120_banks.py","bboy_companion.py"):
             (rt/file).write_text("original "+file)
         return source
 
