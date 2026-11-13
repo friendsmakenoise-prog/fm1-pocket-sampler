@@ -23,7 +23,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "hardware/ac791n/build/beta126_fm816_live_drum_review"
-DEST = ROOT / "hardware/ac791n/build/beta136_fm816_mpc_ui_review"
+DEST = ROOT / "hardware/ac791n/build/beta138_fm816_mpc_ui_review"
 VARIANTS = ("theme", "strip", "combined")
 EXPECTED_VERSION = "FM-1_816"
 SCREEN_W = 240
@@ -194,8 +194,18 @@ static void bb903_mark(uint16_t mask) { bb903_dirty_mask |= bb136_map_dirty(mask
     ):
         need(src.count(old) >= 1, "LCD internal physical-mask anchor missing "+old)
         src=src.replace(old,new)
+    # B138: FM peak footer spans rows 220..226, i.e. BOTH physical
+    # 16-row strips 13 and 14. The old 24-row renderer acknowledged on
+    # strip 9 (the final one); move ACK to the FINAL physical strip.
+    # Otherwise the next peak update can be accepted while DMA still
+    # has part of the old footer pending.
+    src=replace_once(
+        src, "if(sy==9u*BB903_STRIP_H){",
+        "if(sy==(BB903_STRIPS-1u)*BB903_STRIP_H){",
+        "FM peak footer redraw ACK uses last physical strip")
     need("bb903_dirty_mask&BB903_" not in src
          and "bb903_prepared_strip==9u" not in src
+         and "if(sy==9u*BB903_STRIP_H)" not in src
          and src.count("bb136_map_dirty") == 2
          and "lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H" in src,
          "untranslated display DMA/dirty mask dependency remains")
@@ -247,7 +257,7 @@ def build_variant(root, source, which, baseline, link=False):
     folder=root/target.relative_to(ROOT) if root != ROOT else target
     need(not folder.is_symlink(),"unsafe variant review directory")
     folder.mkdir(parents=True,exist_ok=True)
-    srcfile=folder/("B136_FM816_"+which+"_REVIEW_ONLY_DO_NOT_FLASH.c")
+    srcfile=folder/("B138_FM816_"+which+"_REVIEW_ONLY_DO_NOT_FLASH.c")
     raw=variant_source(source,which).encode("utf-8")
     safe_write(srcfile,raw)
     result={
@@ -258,7 +268,7 @@ def build_variant(root, source, which, baseline, link=False):
         "source_sha256":sha(raw),
         "status":"SOURCE-ONLY REVIEW; NOT FLASH APPROVED",
         "flash_approved":False,"device_access":False,"physical_writes":False,
-        "format":"BETA136 FM816 MPC UI REVIEW ONLY",
+        "format":"BETA138 FM816 MPC UI REVIEW ONLY",
         "expected_ui_audio_functionality":"original project, ABC, DX7/Bass, "
           "16 drum pads, waves/chops, sequencers, FX, USB and all storage unchanged",
     }
@@ -307,7 +317,7 @@ def build_variant(root, source, which, baseline, link=False):
             elf_sections={k:v["bytes"] for k,v in sections.items()},
             lcd_buffer_bytes=strip[0]["bytes"],
             native_sha256=sha(linked))
-    report=folder/("Beta136_"+which+("_Link_Review.json" if link else "_Source_Review.json"))
+    report=folder/("Beta138_"+which+("_Link_Review.json" if link else "_Source_Review.json"))
     safe_write(report,(json.dumps(result,indent=2,sort_keys=True)+"\n").encode())
     return result,srcfile,report
 
@@ -324,7 +334,7 @@ def main(argv=None):
         for which in VARIANTS if args.variant=="all" else (args.variant,):
             result,srcfile,report=build_variant(
                 ROOT,source,which,meta,link=args.link_review)
-            print("PASS B136",which,result["status"])
+            print("PASS B138",which,result["status"])
             if args.link_review:
                 print("  Native:",result["native_app_bytes"],"delta:",
                       result["delta_native_bytes"],"bytes")
