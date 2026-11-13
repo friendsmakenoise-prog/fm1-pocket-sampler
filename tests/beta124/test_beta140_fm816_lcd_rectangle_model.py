@@ -71,6 +71,7 @@ class LCDRectangleModel(unittest.TestCase):
         # This happens after submission while the old DMA borrows the buffer.
         state.mark_proven_rect(72,35,25,7)
         self.assertEqual(state.rectangles(),[(72,32,25,16)])
+        self.assertEqual(state.take_band_for_dma(2),(72,32,25,16))
         self.assertIsNone(state.take_band_for_dma(2))
         # The foreground still owns neither DMA buffer until completion:
         # geometry model does not assert any LCD hardware ownership.
