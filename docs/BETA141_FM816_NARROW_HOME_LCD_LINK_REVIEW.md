@@ -129,3 +129,85 @@ to decide whether making the Home tempo and footer smaller
 updates is worth the extra program complexity. Do not generalize
 the narrow path to waveform or sequencer display without proving
 their rectangles separately.
+
+
+## Owner Mac Beta141 link report (13 November 2026)
+
+The owner supplied `Beta141_Narrow_Home_Link_Review.json`; this file is
+an **FM816 local Mac JieLi link report**, not an on-device test.
+The report claims `MAC JIELI LINK PASS; NARROW HOME REVIEW ONLY;
+NOT FLASH APPROVED`, with `flash_approved=false`,
+`device_access=false` and `physical_writes=false`. It states all
+15 protected functions remain source-identical. We independently
+checked the numerical fields and that the code/RAM/code-gap deltas
+are internally consistent with the previous owner verified Beta138
+combined report.
+
+| Metric | Beta138 combined | Beta141 narrow transport | Difference |
+| --- | ---: | ---: | ---: |
+| Native linked app | 344,784 B | **345,184 B** | **+400 B** |
+| Free linked static RAM | 11,184 B | **11,152 B** | **−32 B** |
+| App gap to drum bank | 7,184 B | **6,784 B** | **−400 B** |
+| Linked .text | 334,928 B | **335,328 B** | **+400 B** |
+| Linked .bss | 86,752 B | **86,784 B** | **+32 B** |
+| Double RGB565 LCD buffers | 15,360 B | **15,360 B** | unchanged |
+
+Above the 4 KiB code-bank reserve, Beta141 has **2,688 B**
+of remaining app growth; above the 3 KiB static RAM reserve
+it has **8,080 B** remaining. Compared with original FM816, it
+still saves **7,648 B static RAM**, but the narrower DMA mechanism
+**does not recover additional static RAM**.
+
+The report's linked native SHA256
+`34d6a1e62f03dc37116edf0df6711e76c2cdbfdfa2b87d5424dda49c1b1f2aa6`,
+source SHA256
+`483343d482067cee1bd399f0cb724dbb65b1f169acd43389ab2873f38d66cd1b`,
+and B138 parent SHA256
+`220c3ce6dba6512e12baaca9151b623ff9d8ceec1ccd805119b1bca84576ac14`
+are now **pinned** in an independent B142 audit. Because the
+user supplied the **JSON alone, not the binary or generated C**, the
+reviewer has **not independently confirmed the bytes of Beta141
+BIN/ELF/C from that upload**; B142 will check them against those
+pinned hashes on the owner's Mac.
+
+### Exact ABI verification, separate from the M-VAVE V14 reference
+
+The project uses the external pinned **Sloop FM1 HAL** at commit
+`d691ba7b2d922f1a1f41a3622cffe29ce41c5506`, not M-VAVE's
+V14 screen API. At that pinned commit, the exact
+[`firmware/src/lcd.c`](https://github.com/isod89/sloop-fm1/blob/d691ba7b2d922f1a1f41a3622cffe29ce41c5506/firmware/src/lcd.c)
+driver's `lcd_blit(x,y,w,h,px)` sets the ST7789
+window `(x,y)..(x+w−1,y+h−1)`, then requests a
+**w × h × 2-byte contiguous SPI1 DMA** transfer. The
+[`fm1_lcd_hw.h`](https://github.com/isod89/sloop-fm1/blob/d691ba7b2d922f1a1f41a3622cffe29ce41c5506/firmware/hal/fm1_lcd_hw.h)
+HAL manages the underlying SPI1 address and count registers.
+This confirms **source-level support for x>0 and variable width**;
+no inferred API rewriting is necessary. It does not prove real-time
+DMA ownership, audio latency or visual correctness on the physical LCD.
+
+An additional fail-closed script verifies **the exact local
+Sloop Git commit, both original C file Git-blob SHA1s, their
+rectangle/bus semantics, owner's Beta141 report plus the actual
+local generated C, linked BIN and ELF**:
+
+```bash
+python3 scripts/beta142_fm816_lcd_contract_audit.py --review-only
+```
+
+This script is **read-only**, produces no firmware and does
+not access the FM-1. No new JieLi link is needed.
+
+### Engineering decision
+
+Beta141 proves the narrower mechanism **can be compiled and linked**
+without violating the established static RAM/code safety reserves.
+It is **not** yet a net performance win: +400 B code and +32 B RAM
+are spent to reduce pixel traffic on **only two infrequent Home
+transport events**. Compared with future RAM/CPU aspirations,
+that benefit is narrow. Keep Beta141 on the draft review branch.
+Do **not** flash or broadly enable narrow rectangles until
+LCD SPI pixel traffic, redraw latency, LED scan jitter and
+audio DSP load have measured advantages on the device.
+The existing proven Beta138 combined native build remains the
+simpler rollback for an experimental UI trial, and original
+FM816 remains the only owner-tested hardware baseline.
