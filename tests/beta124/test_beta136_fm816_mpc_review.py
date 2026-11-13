@@ -65,6 +65,10 @@ static void dummy(void) {
     lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H,240u,BB903_STRIP_H,bb903_strip[bb903_prepared_buf]);
 }
 static void bb903_render_strip(uint32_t strip, uint32_t buf) {}
+static void bb49_render_perf(uint16_t *px,uint32_t sy)
+{
+    if(sy==9u*BB903_STRIP_H){ /* Last strip contains FMUS/VPEK. */ }
+}
 static void bb430_home_controls(void) {}
 static void bb430_render_seq(uint16_t *px,uint32_t sy) {}
 static int bb903_wave_cache_step(void) {return 1;}
@@ -121,6 +125,14 @@ class MPCHostReview(unittest.TestCase):
         self.assertIn("BB136_WAVE_PHYSICAL_MASK",changed)
         self.assertIn("BB136_STATUS_PHYSICAL_MASK",changed)
         self.assertIn("bb903_prepared_strip>=13u",changed)
+        self.assertIn("if(sy==(BB903_STRIPS-1u)*BB903_STRIP_H){",changed)
+        self.assertNotIn("if(sy==9u*BB903_STRIP_H){",changed)
+        # Peak diagnostic at y220 spans both rows 208-223 and 224-239,
+        # and must not be acknowledged until the last strip is rendered.
+        last_strip=240//16-1
+        self.assertEqual(last_strip,14)
+        self.assertEqual(220//16,13)
+        self.assertEqual((220+7-1)//16,14)
         self.assertIn("lcd_blit(0u,bb903_prepared_strip*BB903_STRIP_H",changed)
         self.assertNotIn("bb903_dirty_mask&BB903_WAVE_MASK",changed)
         self.assertNotIn("bb903_dirty_mask&BB903_STATUS_MASK",changed)
@@ -152,6 +164,7 @@ class MPCHostReview(unittest.TestCase):
         self.assertIn("DOUBLE 240X16 RGB565",final)
         self.assertIn("bb136_map_dirty",final)
         self.assertIn("bb903_wave_cache_step",final)
+        self.assertIn("if(sy==(BB903_STRIPS-1u)*BB903_STRIP_H){",final)
         self.assertIn("b126_usb_service",final)
         self.assertEqual(final.count("static void bb430_render_home"),1)
         with self.assertRaises(b.Stop):
