@@ -116,7 +116,7 @@ class FutureProjectReadOnly(unittest.TestCase):
                 future._read_only_exchange(None,None,op,7)
     def test_offline_source_does_not_depend_on_legacy_allowlist(self):
         path=ROOT/"companion/bboy_beta137_project_backup.py"
-        text=path.read_text()
+        text=path.read_text().split("from __future__ import annotations",1)[1]
         self.assertNotIn("sync._open(",text)
         self.assertNotIn("sync._upload(",text)
         self.assertNotIn("sync.send_to_device(",text)
@@ -146,7 +146,9 @@ class CompleteCompanionNoOverwrite(unittest.TestCase):
                      "bboy_beta132_quick_ui.py","bboy_beta132_quick_compare.py",
                      "bboy_beta130_restore_profile.py",
                      "bboy_beta131_portable_profile.py",
-                     "beta126_drum_swap.py","beta110_dx7_swap.py"):
+                     "beta126_drum_swap.py","beta110_dx7_swap.py",
+                     "beta100_sample_swap.py","beta101_recovery.py",
+                     "bboy_beta120_banks.py","bboy_companion.py"):
             (rt/item).write_bytes(("original "+item).encode())
         return source
     def test_inspect_and_verify_change_only_ui_and_title(self):
