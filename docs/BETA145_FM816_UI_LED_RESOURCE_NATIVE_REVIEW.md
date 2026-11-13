@@ -47,9 +47,12 @@ musical source functions. Generated C/BIN/ELF are explicitly NOT FWSC.
    USB firmware update and recovery may suspend the flash bus.
    ISR code AND TRANSITIVE CALLEES/LOOKUP DATA must be executable
    without reading XIP while NOR is busy, or IRQ63 must be properly
-   suspended around every path. The current HAL has encoder tables
-   and helper functions; an ISR merely placed in .ram_text is NOT
-   sufficient. Flash-journal corruption is unacceptable.
+   suspended around every path. B145 requests fast-RAM functions and
+   initialised RAM lookup tables via Clang section pragmas, and the
+   native linker checks all named input helpers/tables. This still
+   does NOT prove the complete ISR callgraph, IRQ stack safety,
+   or all NOR/USB transaction boundaries; a live flash write
+   could still be interrupted. Flash-journal corruption is unacceptable.
 2. IRQ vector ownership and audio: check TIMER5 is not occupied by
    current FM816 or bootloader, and 10kHz input scanning cannot
    starve the foreground ALNK0 audio/FX service.
