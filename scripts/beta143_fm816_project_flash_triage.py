@@ -30,8 +30,13 @@ SLOT=8192
 PAYLOAD=256
 CAPACITY=7616
 ACTUAL_BANK=bytes.fromhex(
-    "98ca2c82ba5af4e4e2d2367a64976a649ba62af2ea1b05448bba6248bba62a"
+    "98ca2c82ba5af4e4e2d2367a64976a649ba62af2ea1b05448bba6248bba62a00"
 )
+
+
+# Historical C source explicitly declares 32 bytes but initializes 31.
+# C zero-fills the final byte. Preserve the **actual firmware ABI** here.
+assert len(ACTUAL_BANK)==32
 
 
 class Stop(RuntimeError):
