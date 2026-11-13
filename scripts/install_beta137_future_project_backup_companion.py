@@ -153,7 +153,7 @@ def install(source,dest,info,patches):
         meta["CFBundleName"]=meta["CFBundleDisplayName"]=DISPLAY
         with (staged/"Contents/Info.plist").open("wb") as f:
             plistlib.dump(meta,f)
-        previous.previous.previous.prior.base.codesign(staged)
+        previous.prior.previous.previous.prior.base.codesign(staged)
         need(verify(source,staged,info,patches),
              "new staged Companion differs from approved copy")
         need(not dest.exists() and not dest.is_symlink(),
