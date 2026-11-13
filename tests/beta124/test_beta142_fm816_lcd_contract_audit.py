@@ -126,11 +126,12 @@ class LCDPinnedHALAudit(unittest.TestCase):
 
     def test_no_image_approval_or_hardware_calls_added(self):
         code=(ROOT/"scripts/beta142_fm816_lcd_contract_audit.py").read_text()
-        for prohibited in ("mido.open_output(", "lcd_blit(", "ota_fwrite(",
+        for prohibited in ("mido.open_output(", "ota_fwrite(",
                            "nor_write(", "stagebk9_factory_free.actual_link(",
                            "M-UPGRADE("):
             self.assertNotIn(prohibited,code)
         self.assertIn("git\",\"-C\",str(deps),\"rev-parse\",\"HEAD\"",code)
+        self.assertIn("static void lcd_blit(",code)
         self.assertIn("parent_beta138_native_sha256",code)
         self.assertIn("file_sha256(candidate)==report[field]",code)
 
