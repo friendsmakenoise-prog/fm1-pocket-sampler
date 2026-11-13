@@ -86,9 +86,11 @@ def source_with_irq(source: str)->str:
 #define fm1_led bb145_irq_led
 /* The column/keyboard scanner and its helper callgraph must execute
  * from fast RAM during flash XIP disruption; objdump audit mandatory. */
-#pragma clang section text=".ram_text"
+/* Keep lookup tables used by the TIMER5 ISR out of flash XIP.
+ * The exact linked symbol sections are checked after native linking. */
+#pragma clang section text=".ram_text" rodata=".data"
 #include "fm1_input.h"
-#pragma clang section text=""
+#pragma clang section text="" rodata=""
 #undef fm1_in
 #undef fm1_led
 static volatile __typeof__(bb145_irq_in) fm1_in; /* stable foreground view */
@@ -332,6 +334,21 @@ def build(which,link=False):
             t5=[x for x in syms if x["symbol"]=="bb145_timer5_irq"]
             need(len(t5)==1 and t5[0]["section"]==".ram_text",
                  "Timer5 interrupt was not linked into FAST RAM")
+            # Every named reachable input helper must remain fast-RAM code,
+            # and constant tables used during IRQ must NOT live in XIP.
+            for symbol in ("fm1_input_tick","fm1__frame",
+                           "fm1__keys","fm1__key","fm1__sr_word",
+                           "fm1__sr_bit","fm1__led_lines","fm1__rows"):
+                hits=[x for x in syms if x["symbol"]==symbol]
+                need(all(x["section"]==".ram_text" for x in hits),
+                     "ISR input helper calls XIP code: "+symbol)
+            for symbol in ("FM1_KEYMAP","FM1_ENC","FM1_LED_PORT","FM1_LED_BIT"):
+                hits=[x for x in syms if x["symbol"]==symbol]
+                need(all(x["section"] in (".data",".bss",".ram_text")
+                         for x in hits),
+                     "ISR input table may access XIP flash: "+symbol)
+            need(sec.get(".ram_text",{}).get("bytes",0)<=24576,
+                 "Timer5 scanner exceeded FM816 fast RAM limit")
         report.update(
             status="B145 JIELI LINK PASS; NOT SAFE TO FLASH; XIP/IRQ AUDIT OPEN",
             linked_native_bytes=len(binary),
