@@ -120,6 +120,14 @@ repository.
    recovered the beat to RAM; first preserve the former
    journal and confirm original FM816 rollback.
 
+## Owner physical recovery confirmation and new bar-overlap requirement
+
+The owner confirms that the independently repaired recovery candidate **restored correctly and loads again after switching the FM-1 off and on**. This is a verified positive device outcome for that candidate, not proof that the original invalid journal record itself was recovered. Keep the untouched original `.bboyproj` archived. Do not infer the original physical flash journal's exact contents from the recovery outcome alone.
+
+**New fix-list item: allow audio to overlap bar boundaries.** The user wants sounds to continue across bar lines. Treat this separately from the corrupt drum-note timestamp defect: a musical trigger must remain at a valid sequencer tick inside the declared 1–4-bar pattern, but the resulting one-shot/sample voice can sustain past tick `bars*384-1` and through the loop wrap. The playback engine must not implicitly truncate or forcibly restart an active voice just because the sequencer wraps; a new legitimate trigger at the next bar may polyphonically overlap. Preserve intentional mute, choke, note-off, length/trim and voice-stealing semantics, not infinite playback. Verify Bass/sampler and drum voices where relevant; note the exact current behaviour still needs a targeted device A/B, so **not marked fixed**.
+
+Regression cases: a long kick or clap fired on the final step of a bar must remain audible past the next downbeat; two adjacent-bar triggers must overlap when polyphony and choke policy permit; 4→2→4 BAR edits must never create out-of-range or unsorted trigger ticks; and saves/reloads after a power cycle must reproduce the same voices and note timing. Use no protected NOR sectors or changes to the project's BBP1 event timestamp format for sound tails alone.
+
 ## User-visible recovery guidance
 
 Use the repaired **copy** with the existing Companion 1.3.4
