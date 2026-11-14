@@ -173,7 +173,11 @@ def patch_file(name,raw):
              'fw.parse(raw,IDENTITY)' in s,
              "pinned BBD1, receipt identity or actual FWSC validation missing")
     elif name=="bboy_beta127_workflow.py":
-        s=once(s,"VERIFIED_FM817_FWSC","VERIFIED_FM818_FWSC",name)
+        # B151 uses this symbol TWICE: definition and auto-discovery
+        # tuple. Both must change or an FM817 default can survive.
+        need(s.count("VERIFIED_FM817_FWSC")==2,
+             "installed workflow's verified FWSC definition/discovery drifted")
+        s=s.replace("VERIFIED_FM817_FWSC","VERIFIED_FM818_FWSC")
         s=once(s,"VERIFIED_FM817_SHA256","VERIFIED_FM818_SHA256",name)
         s=once(s,repr(prior.FW_SHA),repr(FW_SHA),name)
         s=once(s,repr(prior.ASSET_DIR),repr(ASSET_DIR),name)
