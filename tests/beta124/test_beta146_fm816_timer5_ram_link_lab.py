@@ -61,7 +61,7 @@ class SourceLab(unittest.TestCase):
         # Only reject active directives; the C comment explaining the
         # original unsupported pragma is intentionally retained.
         # Avoid unittest dumping the multi-megabyte generated C on failure.
-        self.assertFalse(re.search(r"(?m)^\\s*#pragma\\s+clang\\s+section\\b", candidate),
+        self.assertFalse(re.search(r"(?m)^\s*#pragma\s+clang\s+section\b", candidate),
                          "unsupported active Clang section pragma in generated source")
         for fn in ("fm1_input_tick", "fm1__frame", "fm1__keys",
                    "fm1__key", "fm1__sr_word", "fm1__sr_bit",
