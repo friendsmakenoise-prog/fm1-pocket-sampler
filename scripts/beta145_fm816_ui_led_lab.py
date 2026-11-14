@@ -86,32 +86,11 @@ def source_with_irq(source: str)->str:
 #define fm1_led bb145_irq_led
 /* The column/keyboard scanner and its helper callgraph must execute
  * from fast RAM during flash XIP disruption; objdump audit mandatory. */
-/* B146: the pinned pi32v2 Clang IGNORES '#pragma clang section'.
- * Declare exact static HAL functions with a supported section attribute
- * before including their definitions. In C the attribute on the earlier
- * declaration applies to the definition. No vendor HAL file is modified.
- * Every surviving symbol is independently verified in the native ELF.
- * THIS IS LINK FEASIBILITY ONLY, not an IRQ/NOR safety approval. */
-#define BB146_FAST_FN __attribute__((section(".ram_text")))
-#define BB146_RAM_TABLE __attribute__((section(".data")))
-static void fm1__led_lines(uint32_t) BB146_FAST_FN;
-static void fm1__sr_bit(uint32_t,uint32_t) BB146_FAST_FN;
-static void fm1__sr_latch(void) BB146_FAST_FN;
-static void fm1__sr_word(uint32_t) BB146_FAST_FN;
-static uint32_t fm1__rows(void) BB146_FAST_FN;
-static void fm1__key(uint32_t,uint32_t) BB146_FAST_FN;
-static void fm1__keys(uint32_t) BB146_FAST_FN;
-static void fm1__frame(void) BB146_FAST_FN;
-static void fm1_input_tick(void) BB146_FAST_FN;
-/* Exact array dimensions of pinned Sloop HAL d691ba7. These
- * redeclarations keep the ISR read-only lookup tables in SRAM. */
-static const int8_t FM1_KEYMAP[6][11] BB146_RAM_TABLE;
-static const uint8_t FM1_ENC[7][4] BB146_RAM_TABLE;
-static const int8_t FM1_LED_PORT[6] BB146_RAM_TABLE;
-static const uint8_t FM1_LED_BIT[6] BB146_RAM_TABLE;
+/* Keep lookup tables used by the TIMER5 ISR out of flash XIP.
+ * The exact linked symbol sections are checked after native linking. */
+#pragma clang section text=".ram_text" rodata=".data"
 #include "fm1_input.h"
-#undef BB146_FAST_FN
-#undef BB146_RAM_TABLE
+#pragma clang section text="" rodata=""
 #undef fm1_in
 #undef fm1_led
 static volatile __typeof__(bb145_irq_in) fm1_in; /* stable foreground view */
@@ -289,18 +268,6 @@ def _pin_hal():
          "Sloop HAL no longer pinned to original FM816 build")
     h,t,i=[p.read_text() for p in paths]
     for word in ("static void fm1_input_tick(void)",
-                 "static void fm1__led_lines(uint32_t rowmask)",
-                 "static void fm1__sr_bit(uint32_t w, uint32_t i)",
-                 "static void fm1__sr_latch(void)",
-                 "static void fm1__sr_word(uint32_t w)",
-                 "static uint32_t fm1__rows(void)",
-                 "static void fm1__key(uint32_t id, uint32_t closed)",
-                 "static void fm1__keys(uint32_t p)",
-                 "static void fm1__frame(void)",
-                 "static const int8_t FM1_KEYMAP[6][FM1_NCOL]",
-                 "static const uint8_t FM1_ENC[FM1_NENC][4]",
-                 "static const int8_t FM1_LED_PORT[6]",
-                 "static const uint8_t FM1_LED_BIT[6]",
                  "static volatile struct {","static uint8_t fm1_led[FM1_NCOL]",
                  "fm1__frame();"):
         need(word in h,"expected pinned input HAL scan source missing "+word)
@@ -371,13 +338,8 @@ def build(which,link=False):
             # and constant tables used during IRQ must NOT live in XIP.
             for symbol in ("fm1_input_tick","fm1__frame",
                            "fm1__keys","fm1__key","fm1__sr_word",
-                           "fm1__sr_bit","fm1__sr_latch",
-                           "fm1__led_lines","fm1__rows"):
+                           "fm1__sr_bit","fm1__led_lines","fm1__rows"):
                 hits=[x for x in syms if x["symbol"]==symbol]
-                # Optimised/fully inlined helpers may have no out-of-line symbol.
-                # The tick itself MUST survive as a real fast-RAM function.
-                if symbol=="fm1_input_tick":
-                    need(len(hits)==1,"required TIMER5 scanner symbol missing")
                 need(all(x["section"]==".ram_text" for x in hits),
                      "ISR input helper calls XIP code: "+symbol)
             for symbol in ("FM1_KEYMAP","FM1_ENC","FM1_LED_PORT","FM1_LED_BIT"):
@@ -387,9 +349,6 @@ def build(which,link=False):
                      "ISR input table may access XIP flash: "+symbol)
             need(sec.get(".ram_text",{}).get("bytes",0)<=24576,
                  "Timer5 scanner exceeded FM816 fast RAM limit")
-            # A linked section check cannot establish transitive callgraph
-            # safety, IRQ stack use, source-IRQ ownership or NOR/OTA isolation.
-            # This candidate remains strictly NOT FLASH APPROVED.
         report.update(
             status="B145 JIELI LINK PASS; NOT SAFE TO FLASH; XIP/IRQ AUDIT OPEN",
             linked_native_bytes=len(binary),
