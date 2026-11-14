@@ -115,6 +115,42 @@ No combined candidate was run because the commands used `&&`. After the
 next clean `irq` review, run the `combined` variant and then full tests.
 No firmware generation or physical access is permitted.
 
+## Owner re-run — protected previous review C (not a code failure)
+
+The owner's follow-up after the `noinline,used` correction returned
+**6/6 focused tests PASS**, then stopped at source-only generation:
+
+```text
+STOP FM816 MPC UI review: refusing to overwrite differing previous review
+file .../beta147_fm816_timer5_shared_inline_review/irq/
+B147_FM816_irq_REVIEW_ONLY_DO_NOT_FLASH.c
+```
+
+This is the **intended immutable-source writer check**. The old review file
+was generated before the scanner attributes changed. Reusing its filename
+for new source was a build-harness defect; this is **not** evidence of an
+MCU compiler, RAM placement, or physical-device failure.
+
+The B147 script now derives an output location from the **full SHA-256 of
+the exact generated C source**, placing each revision under:
+
+`hardware/ac791n/build/beta147_fm816_timer5_shared_inline_review/<variant>/source-<sha256>/`
+
+The previous unversioned `irq/B147_FM816_irq_REVIEW_ONLY_DO_NOT_FLASH.c`
+(and any older JSON/ELF output) is preserved. A repeat of unchanged C
+returns to the same content-addressed directory and still uses the original
+`parent.safe_write` immutable-source checks. A source change, including
+the latest scanner attribute patch, goes to a different directory. Parent
+directory symlinks are rejected before output creation.
+
+An added regression test checks determinism, revision separation and
+disallowed variant path traversal. **The modified B147 suite and native
+JieLi link remain unverified on the owner's Mac.**
+
+Next step: pull the latest B147 branch and rerun focused tests, source-only
+IRQ and native-link IRQ in that order. Stop and report the output on any
+error. Neither manual directory deletion nor force reset is required.
+
 ## Still blocking any hardware firmware candidate
 
 1. A full transitive disassembly proof must establish no XIP code/data access
