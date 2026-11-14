@@ -329,6 +329,12 @@ def audit_runtime(folder,patched=None):
          'self.queue.put(("ports",ports))' in
          source("bboy_projectui.py"),
          "complete Project Sync read, FM818 RAM send or Tk worker missing")
+    ram=source("bboy_beta143_fm816_ram_restore.py")
+    need('SUPPORTED_WRITE_IDENTITY="FM-1_818"' in ram and
+         "sync.parse_bbp1(record)" in ram and
+         "sync._upload(" in ram and
+         "trusted_identity(input_name,output_name)" in ram,
+         "RAM project writer lost validated BBP1 parser or gated upload")
     banks=source("bboy_beta120_banks.py")
     need("def restore_abc_batch_archive(" in banks and
          "BBOY_ABC_BATCH_RESTORE_V1" in banks and
