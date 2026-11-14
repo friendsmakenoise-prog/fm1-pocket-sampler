@@ -68,6 +68,9 @@ class SourceLab(unittest.TestCase):
                    "fm1__sr_latch", "fm1__led_lines", "fm1__rows"):
             self.assertIn(fn+"(",candidate)
         self.assertIn("static void fm1_input_tick(void) BB147_FAST_FN;",candidate)
+        self.assertIn(
+            '#define BB147_FAST_FN __attribute__((section(".ram_text"),noinline,used))',
+            candidate)
         self.assertEqual(candidate.count("BB147_INLINE_FN;"),8)
         self.assertEqual(candidate.count("BB147_FAST_FN;"),1)
         self.assertIn("#define BB147_INLINE_FN __attribute__((always_inline))",
@@ -155,7 +158,8 @@ class SourceLab(unittest.TestCase):
         required=("original.previous.stage_fm812_validator(",
                   "gap>=4096", "free>=3072",
                   'strip[0]["bytes"]==15360', "EXPECTED_B138_NATIVE=",
-                  "required TIMER5 scanner missing from fast RAM",
+                  "required TIMER5 scanner must be one emitted symbol;",
+                  "TIMER5 scanner in wrong ELF section:",
                   "B147_FAST_FN", "fm1__sr_latch",
                   "shared input helper not fully inlined:",
                   'tick[0]["section"]==".ram_text"',
