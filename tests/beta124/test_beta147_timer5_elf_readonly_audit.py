@@ -45,15 +45,15 @@ class OfflineAudit(unittest.TestCase):
         self.assertFalse(out["fm1_fault_c"]["truncated"])
 
     def test_address_only_pi32v2_instructions_come_from_verified_elf_vmas(self):
-        # Some vendor objdump versions omit local C function labels entirely.
-        # The RAM ELF symbol table provides exact start VMAs and sizes.
-        dis = ("Disassembly of section .ram_text:\\n"
-               " 01c00000: 1234    instruction-a\\n"
-               " 01c00002: 5678    instruction-b\\n"
-               " 01c00004: 9abc    instruction-c\\n"
-               " 01c0282c: def0    irq-instruction\\n"
-               " 01c0282e: 1111    irq-tail\\n"
-               " 01c02840: 2222    next-symbol\\n").replace("\\\\n", "\\n")
+        # Vendor objdump may omit local C function labels entirely.
+        dis = """Disassembly of section .ram_text:
+ 01c00000: 1234    instruction-a
+ 01c00002: 5678    instruction-b
+ 01c00004: 9abc    instruction-c
+ 01c0282c: def0    irq-instruction
+ 01c0282e: 1111    irq-tail
+ 01c02840: 2222    next-symbol
+"""
         symbols = {
             "fm1_input_tick": [{"vma": "0x01c00000", "bytes": 6,
                                  "section": ".ram_text"}],
@@ -74,14 +74,14 @@ class OfflineAudit(unittest.TestCase):
         symbols = {"fm1_input_tick":
                    [{"vma": "0x01c00000", "bytes": 784,
                      "section": ".ram_text"}]}
-        out = audit.windows("01c00002: 1234 nope\\n",
+        out = audit.windows("01c00002: 1234 nope\n",
                             ("fm1_input_tick",), limit=10,
                             symbols=symbols)
         self.assertFalse(out["fm1_input_tick"]["found"])
         self.assertEqual(out["fm1_input_tick"]["expected_vma"],
                          "0x01c00000")
         with self.assertRaisesRegex(audit.Stop, "unique RAM symbol"):
-            audit.windows("01c00000: 1234 found\\n",
+            audit.windows("01c00000: 1234 found\n",
                           ("fm1_input_tick",), limit=10,
                           symbols={"fm1_input_tick": [dict(
                               symbols["fm1_input_tick"][0], section=".text")]})
