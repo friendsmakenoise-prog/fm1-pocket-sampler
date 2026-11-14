@@ -115,6 +115,16 @@ CRC/SHA verification. This is a manual, owner-controlled development
 step, not an automatic firmware install. Preserve the current working
 FM817 firmware and archive and avoid unique songs during first tests.
 
+**Companion compatibility dependency:** the owner's currently working
+complete Companion 1.3.7 intentionally enforces exact **FM-1_817** live
+firmware identity and firmware-package SHA. An FM818 physical trial would
+make that Companion reject sound restoration again unless we first provide
+a matching *complete* Companion update accepting FM818 and preserving the
+existing FM816/FM817 archive formats. Do **not** distribute an FM818 trial
+FWSC for routine owner installation before that integration and rollback
+workflow is ready. This is a functional compatibility concern, not a
+power-cut recovery test.
+
 Owner-directed deliberate power-cut fault injection remains
 **deferred**. Real normal-operation checks (especially dimming
 impact on audio latency, refresh, keys and project loading) are
