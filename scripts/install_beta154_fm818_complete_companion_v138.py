@@ -470,7 +470,7 @@ def install(source,dest,meta,changes,firmware):
             plistlib.dump(updated,f)
         # Reuse the owner-tested 1.3.7 native-host signing function,
         # after modifying app resources, not before.
-        prior.prior.prior.previous.previous.prior.previous.previous.prior.base.codesign(staged)
+        prior.prior.prior.prior.previous.previous.prior.previous.previous.prior.base.codesign(staged)
         verify(source,staged,meta,changes,firmware)
         need(not dest.exists() and not dest.is_symlink(),
              "new 1.3.8 app appeared during staging; refuse overwrite")
