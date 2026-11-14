@@ -195,6 +195,10 @@ def patch_file(name,raw):
              "bboy_usb.list_ports()" in s,
              "1.3.5 Tk-safe MIDI refresh lost")
     elif name=="bboy_projectui.py":
+        # This is the *installed full app*, not the original v0.14 source.
+        # Prior Companion installers may already have changed its old
+        # FM751/752 guidance. An idempotent/no-op LABEL patch is correct
+        # only when actual FM817 project routes are still valid.
         s=s.replace("FM-1_751 legacy projects or FM-1_752 complete ARP projects; Stage G 750 cannot sync.",
                     "FM817 project backup and RAM restore; use the installed FM-1_817 firmware.")
         s=s.replace("Ports refreshed; select FM-1_751 or FM-1_752.",
@@ -202,9 +206,14 @@ def patch_file(name,raw):
         s=s.replace("FM-1_751 legacy projects or FM-1_752 complete ARP projects",
                     "FM817 project backup and restore")
         need("fm816_ram_restore.send_to_device(" in s and
+             "future_project_backup.get_from_device(" in s and
              "bboy_usb.list_ports()" in s and
-             'self.queue.put(("ports",ports))' in s,
-             "FM817 RAM project writer or background refresh missing")
+             'self.queue.put(("ports",ports))' in s and
+             "threading.Thread(target=work,daemon=True).start()" in s,
+             "FM817 project RAM upload, read-only save, or Tk-safe refresh missing")
+        need("FM-1_751" not in s and "FM-1_752" not in s and
+             ("FM-1_817" in s or "FM817" in s),
+             "project UI still advertises unsupported firmware identities")
     elif name=="bboy_beta123_bass_ui.py":
         # Historical bass data schema/seed stays unchanged, but the live
         # Bass bank UI must not claim physical FM812 is still required.
@@ -221,7 +230,20 @@ def patch_file(name,raw):
              "import bboy_beta131_portable_ui as recovery" in s or
              "import bboy_beta130_restore_ui as recovery" in s,
              "original inherited Recovery Panel route missing")
-    need(s!=raw,"full compatibility patch did not affect "+name)
+    # Label-only changes to an existing complete Companion are allowed
+    # to be idempotent; the installed app may already have the corrected
+    # label text. Never force a gratuitous edit to make a guard pass.
+    # For non-cosmetic changes, exact once() preconditions remain fail-closed.
+    # The full audit_runtime() below verifies all live paths.
+    LABEL_ONLY_IDEMPOTENT=(
+        "bboy_beta129_backup_ui.py",
+        "bboy_beta130_restore_ui.py",
+        "bboy_beta120_banks.py",
+        "bboy_projectui.py",
+        "bboy_beta123_bass_ui.py",
+    )
+    need(s!=raw or name in LABEL_ONLY_IDEMPOTENT,
+         "required compatibility change absent: "+name)
     ast.parse(s,filename=name)
     return s
 
