@@ -81,6 +81,14 @@ class CompleteFM818(unittest.TestCase):
         self.assertIn("originalasset.read_bytes()==oldasset.read_bytes()",src)
         self.assertIn("prior.prior.audit_runtime(rt)",src)
 
+    def test_owner_working_native_host_signing_route_is_resolvable(self):
+        # B154 adds one installer generation beyond B151. Verify the
+        # actual imported module chain resolves to callable codesign;
+        # merely grepping a string cannot catch a missing .prior level.
+        signer=(b.prior.prior.prior.prior.previous.previous.prior
+                .previous.previous.prior.base.codesign)
+        self.assertTrue(callable(signer))
+
     def test_expected_complete_live_transfer_modules_retained(self):
         self.assertEqual(set(b.LIVE),set(b.b149.ID_MODULES))
         self.assertIn("bboy_beta120_banks.py",b.PATCHED)
