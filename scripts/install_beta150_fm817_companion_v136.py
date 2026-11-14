@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
+import tokenize
 import hashlib
 import os
 from pathlib import Path
@@ -89,6 +91,51 @@ def once(text,old,new,name):
     need(text.count(old)==1,
          name+" changed before compatibility patch: "+old[:95].replace("\n","\\n"))
     return text.replace(old,new,1)
+
+
+def retag_legacy_project_ui_literals(source):
+    """Update display literals, never legacy project files or Python logic.
+
+    The installed full Projects module has passed through multiple older
+    app installers and can carry different FM751/752 HELP/STATUS wording.
+    Older exact-sentence substitutions miss those variants. Replace only
+    Python STRING tokens, not identifiers, imports, comments or filenames.
+    Keep actual project transport/identity safeguards checked below.
+    """
+    names=("FM-1_751","FM-1_752")
+    if not any(x in source for x in names):
+        return source
+    parsed=ast.parse(source,filename="bboy_projectui.py")
+    # An exact retired identity in a Python conditional is not a display
+    # label. Don't silently migrate a legacy protocol/feature branch.
+    for node in ast.walk(parsed):
+        if isinstance(node,ast.Compare):
+            if any(isinstance(part,ast.Constant) and
+                   isinstance(part.value,str) and
+                   any(v in part.value for v in names)
+                   for part in ast.walk(node)):
+                raise Stop("Projects contains old identity in logic comparison; "
+                           "manual backend review required")
+    changed=[]
+    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+        if tok.type==tokenize.STRING:
+            updated=tok.string
+            for old in names:
+                updated=updated.replace(old,NEW)
+            if updated!=tok.string:
+                tok=tok._replace(string=updated)
+        changed.append(tok)
+    result=tokenize.untokenize(changed)
+    ast.parse(result,filename="bboy_projectui.py")
+    return result
+
+
+def obsolete_project_ui_literals(source):
+    """Give bounded line-number diagnostics for any unhandled UI labels."""
+    return [tok.start[0] for tok in
+            tokenize.generate_tokens(io.StringIO(source).readline)
+            if tok.type==tokenize.STRING and
+            ("FM-1_751" in tok.string or "FM-1_752" in tok.string)]
 
 
 def patch_file(name,raw):
@@ -205,15 +252,20 @@ def patch_file(name,raw):
                     "Ports refreshed; select the FM-1_817 USB ports.")
         s=s.replace("FM-1_751 legacy projects or FM-1_752 complete ARP projects",
                     "FM817 project backup and restore")
+        # Catch ALL remaining legacy *display literals* regardless of
+        # earlier Companion installer caption revisions. Do not modify
+        # project file formats, actual code paths, or live identity checks.
+        s=retag_legacy_project_ui_literals(s)
         need("fm816_ram_restore.send_to_device(" in s and
              "future_project_backup.get_from_device(" in s and
              "bboy_usb.list_ports()" in s and
              'self.queue.put(("ports",ports))' in s and
              "threading.Thread(target=work,daemon=True).start()" in s,
              "FM817 project RAM upload, read-only save, or Tk-safe refresh missing")
-        need("FM-1_751" not in s and "FM-1_752" not in s and
-             ("FM-1_817" in s or "FM817" in s),
-             "project UI still advertises unsupported firmware identities")
+        remaining=obsolete_project_ui_literals(s)
+        need(not remaining and ("FM-1_817" in s or "FM817" in s),
+             "project UI still advertises retired firmware in display "
+             "literals; line(s): "+str(remaining[:8]))
     elif name=="bboy_beta123_bass_ui.py":
         # Historical bass data schema/seed stays unchanged, but the live
         # Bass bank UI must not claim physical FM812 is still required.
