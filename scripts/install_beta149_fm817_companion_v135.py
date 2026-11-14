@@ -55,7 +55,8 @@ PRESENTATION_MODULES=(
 )
 BANK="bboy_beta120_banks.py"
 WORKFLOW="bboy_beta127_workflow.py"
-PATCHED=ID_MODULES+PRESENTATION_MODULES+(BANK,WORKFLOW)
+USB="bboy_usb.py"
+PATCHED=ID_MODULES+PRESENTATION_MODULES+(BANK,WORKFLOW,USB)
 
 
 class Stop(RuntimeError):
@@ -194,6 +195,37 @@ def patch_project_ui(text):
     return text
 
 
+
+def patch_usb(text):
+    """Serialise simultaneous startup Project/Bank Transfer port refreshes.
+
+    This intentionally does not rewrite actual MIDI physical I/O paths.
+    """
+    text=once(text,
+              "import dataclasses\nimport time\n",
+              "import dataclasses\nimport time\nimport threading\n",
+              USB)
+    before="""def list_ports()->MidiPorts:
+    mido=_mido()
+    return MidiPorts(tuple(mido.get_input_names()),tuple(mido.get_output_names()))
+"""
+    after="""_PORT_SCAN_LOCK=threading.Lock()
+
+def list_ports()->MidiPorts:
+    # Two GUI pages refresh from workers on initial startup. RtMidi
+    # enumeration is serialised, and never driven from a Tk callback.
+    with _PORT_SCAN_LOCK:
+        mido=_mido()
+        return MidiPorts(tuple(mido.get_input_names()),
+                         tuple(mido.get_output_names()))
+"""
+    text=once(text,before,after,USB)
+    need(text.count("def list_ports()->MidiPorts:")==1 and
+         text.count("_PORT_SCAN_LOCK=threading.Lock()")==1,
+         "USB port enumerator changed unexpectedly")
+    return text
+
+
 def patch_file(name,content):
     need(name in PATCHED,"unapproved Companion source mutation: "+name)
     src=content
@@ -206,6 +238,8 @@ def patch_file(name,content):
         src=src.replace(OLD_ID,NEW_ID)
     elif name==BANK:
         src=patch_bank(src)
+    elif name==USB:
+        src=patch_usb(src)
         # Update old hard-coded warning strings, not the wire protocol.
         src=src.replace("FM-1_811",NEW_ID)
     elif name==WORKFLOW:
