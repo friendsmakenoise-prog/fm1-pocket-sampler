@@ -1,0 +1,94 @@
+# Beta147 — Timer 5 shared-input-helper inlining review (FM816)
+
+**14 November 2026 — OFF-DEVICE LINK FEASIBILITY ONLY, NOT SAFE TO FLASH**
+
+## Owner-Mac evidence driving this revision
+
+- Beta145 UI-only linked successfully: **344,800 B**, **11,184 B free static
+  RAM**, **7,168 B gap** to BBD1. It is not physically tested.
+- Beta146: **274/274 host tests passed**.
+- Beta146 `--source-only --variant irq`: **PASS**.
+- Beta146 `--link-review --variant irq`: **STOP**, native pi32v2 linker:
+  `(.text.fm1_input_scan+0x6): relocation truncated to fit:
+  R_PI32V2_LONG_JUMP_23M2 against fm1__led_lines`.
+- The link does not prove usable Timer5 IRQ functionality. Because the commands
+  used `&&`, the Beta146 `combined` candidate did **not** execute.
+- Separately, the `fm1_fault` internal declaration warning from the pinned
+  Sloop `fm1_irq.h` remains unresolved. Other existing unused-variable /
+  missing-braces warnings are not the native-link STOP.
+
+## Explanation
+
+Beta145 placed the IRQ entry in fast RAM, while `fm1_input_tick()` remained in
+XIP flash; the IRQ could not jump to it. Beta146 corrected the tick and helper
+placement but moved the shared GPIO helper `fm1__led_lines()` to fast RAM too.
+The *required* pre-IRQ `fm1_input_scan()` polling/boot fallback still lives in
+flash and calls that helper, producing the opposite-direction long-jump STOP.
+
+Removing the polling fallback just to make a build pass would change key and
+recovery behaviour. **Beta147 does not do that.**
+
+## Exact experimental change
+
+- NEW: `scripts/beta147_fm816_timer5_shared_inline_lab.py`, using independent
+  `hardware/ac791n/build/beta147_fm816_timer5_shared_inline_review/` outputs.
+- The ONLY explicitly relocated input function is
+  `fm1_input_tick()` in `.ram_text`. Shared GPIO/74HC595 and matrix key helpers
+  are annotated with `__attribute__((always_inline))` on forward declarations
+  immediately before the *unchanged*, locally pinned Sloop `fm1_input.h`.
+- Thus the same helper logic is expanded in both the foreground polling
+  scanner and RAM Timer5 tick, eliminating a cross-region call to shared
+  helpers without removing the boot/polling fallback.
+- Pinned ISR lookup tables keep their B146 `.data` declarations; pinned HAL
+  SHA/clean-check and all protected source, native memory and identity guards
+  remain.
+- The native ELF must have exactly one emitted `fm1_input_tick` in `.ram_text`.
+  The known shared helpers must have **no out-of-line symbol**; an emitted
+  helper is a STOP pending a full disassembly review. The 24KiB fast-RAM
+  ceiling, 4KiB code gap, 3KiB free static RAM minimum and 15,360B double-LCD
+  buffers are still mandatory.
+- An ordinary host Clang -O2 smoke test showed that forward-declaration
+  `always_inline` attributes can eliminate out-of-line shared functions.
+  **This is not a JieLi build test.**
+
+Beta145 and Beta146 scripts, native reports and user firmware are unmodified.
+No sound, sequencer, Companion, NOR, firmware updater or project code is changed.
+
+## Owner Mac commands
+
+First inspect worktree state and preserve local changes. Branch can be
+checked out directly from the new remote:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git fetch origin
+git switch --track origin/feature/fm816-b147-timer5-shared-helper-inline-review
+
+python3 -m unittest discover -s tests/beta124 -p 'test_beta147*' -q && \
+python3 scripts/beta147_fm816_timer5_shared_inline_lab.py --source-only --variant irq && \
+python3 scripts/beta147_fm816_timer5_shared_inline_lab.py --link-review --variant irq && \
+python3 scripts/beta147_fm816_timer5_shared_inline_lab.py --source-only --variant combined && \
+python3 scripts/beta147_fm816_timer5_shared_inline_lab.py --link-review --variant combined
+```
+
+If the branch is already checked out locally: `git switch
+feature/fm816-b147-timer5-shared-helper-inline-review`; then `git pull
+--ff-only origin feature/fm816-b147-timer5-shared-helper-inline-review`.
+Never force-reset a dirty tree. Stop on the first error; send the exact native
+compiler/linker output. If both link reviews pass, run the complete
+`python3 -m unittest discover -s tests/beta124 -q` regression suite.
+
+## Still blocking any hardware firmware candidate
+
+1. A full transitive disassembly proof must establish no XIP code/data access
+   from the 10kHz Timer5 ISR while NOR is busy (save/load, drum replacement,
+   updater/recovery). Function-symbol placement alone is **not proof**.
+2. Resolve Sloop `fm1_irq.h`'s `fm1_fault` requirement and check IRQ63
+   vector ownership against FM816's existing audio/exception/USB handlers.
+3. Establish worst-case IRQ timing, stack, timer resource ownership,
+   foreground/IRQ edge transfer, OCT-DOWN recovery and LED-frame publication.
+4. Only after independent recovery review should a separately approved FWSC
+   packaging/hardware A/B trial be proposed.
+
+**NO FWSC / NO MIDI / NO USB / NO NOR WRITES / NEVER FLASH Beta147.**
