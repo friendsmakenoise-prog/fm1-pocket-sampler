@@ -41,6 +41,7 @@ FILES=(
     "bboy_projectui.py",
     "bboy_beta128b_crate.py",
     "bboy_beta123_bass_ui.py",
+    "bboy_beta126_drum_ui.py",
 )
 ACTIVE_LIVE=(
     "beta100_sample_swap.py",
@@ -142,6 +143,17 @@ def patch_file(name,raw):
              'transport_abi="BBOY-FM816-EXACT-PAD-0x05"' in s and
              "portable.plan_portable_target(" in s,
              "portable planner's audited original ABI and FM817 hash missing")
+    elif name=="bboy_beta126_drum_ui.py":
+        # Preserve the Advanced original one-pad laboratory, but retarget
+        # its explicit user-confirmation phrase to the same FM817 sender.
+        s=once(s,'PHRASE="I ACCEPT FM816 APP FLASH RISK"',
+               'PHRASE="I ACCEPT FM817 APP FLASH RISK"',name)
+        s=s.replace("FM-1_816",NEW)
+        s=s.replace("FM816","FM817")
+        need("return live.send(current,port,typed," in s and
+             "plan.firmware_plain(" in s and
+             "PHRASE" in s,
+             "advanced drum physical-write flow no longer guarded")
     elif name=="bboy_beta127_drum_ui.py":
         s=once(s,'WRITER_CONSENT="I ACCEPT FM816 APP FLASH RISK"',
                'WRITER_CONSENT="I ACCEPT FM817 APP FLASH RISK"',name)
@@ -254,8 +266,10 @@ def audit_runtime(folder,patches=None):
     need("BBOY-FM816-PROFILE-BACKUP-V1" in profiles,
          "legacy snapshot schema changed")
     need('WRITER_CONSENT="I ACCEPT FM817 APP FLASH RISK"' in
-         get("bboy_beta127_drum_ui.py"),
-         "drum UI/client risk consent does not match")
+         get("bboy_beta127_drum_ui.py") and
+         'PHRASE="I ACCEPT FM817 APP FLASH RISK"' in
+         get("bboy_beta126_drum_ui.py"),
+         "main or advanced drum UI/client consent does not match")
     need('typed=="I ACCEPT FM817 APP FLASH RISK"' in
          get("beta126_drum_swap.py"),
          "drum real physical writer consent does not match")
