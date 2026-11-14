@@ -160,6 +160,18 @@ class CompleteFM818(unittest.TestCase):
         self.assertNotIn(b.prior.FW_SHA,s)
         self.assertNotIn('REPO_ROOT/"hardware/ac791n/build/',s)
 
+    def test_workflow_pins_both_asset_definition_and_discovery(self):
+        old=installed_137_fixture("bboy_beta127_workflow.py")
+        self.assertEqual(old.count("VERIFIED_FM817_FWSC"),2)
+        updated=b.patch_file("bboy_beta127_workflow.py",old)
+        self.assertEqual(updated.count("VERIFIED_FM818_FWSC"),2)
+        self.assertNotIn("VERIFIED_FM817_FWSC",updated)
+        self.assertIn("FIRMWARE_CANDIDATES=(VERIFIED_FM818_FWSC,)",updated)
+        with self.assertRaisesRegex(b.Stop,"definition/discovery drifted"):
+            b.patch_file("bboy_beta127_workflow.py",
+                         old.replace("FIRMWARE_CANDIDATES=(VERIFIED_FM817_FWSC,)",
+                                     "FIRMWARE_CANDIDATES=(unknown_candidate,)"))
+
     def test_separate_receipts_and_normal_drum_full_confirmations(self):
         sender=fm818("beta126_drum_swap.py")
         ui=fm818("bboy_beta127_drum_ui.py")
@@ -238,7 +250,8 @@ class CompleteFM818(unittest.TestCase):
         self.assertIn("sha(asset.read_bytes())==FW_SHA",source)
         self.assertIn("source must be complete installed 1.3.7 FM817",source)
         self.assertIn("must be complete",source)
-        self.assertIn("guard", "guard")  # do not invoke a real hardware gate
+        self.assertIn("prior.prior.audit_runtime(rt)",source)
+        self.assertIn("need(before==after,",source)
         self.assertIn("oldrt,newrt=runtime(source),runtime(dest)",source)
         self.assertIn("prior.resource_path(source)",source)
         self.assertIn("not asset.parent.is_symlink()",source)
