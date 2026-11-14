@@ -40,6 +40,7 @@ FILES=(
     "bboy_beta120_banks.py",
     "bboy_projectui.py",
     "bboy_beta128b_crate.py",
+    "bboy_beta123_bass_ui.py",
 )
 ACTIVE_LIVE=(
     "beta100_sample_swap.py",
@@ -177,6 +178,16 @@ def patch_file(name,raw):
              "bboy_usb.list_ports()" in s and
              'self.queue.put(("ports",ports))' in s,
              "FM817 RAM project writer or background refresh missing")
+    elif name=="bboy_beta123_bass_ui.py":
+        # Historical bass data schema/seed stays unchanged, but the live
+        # Bass bank UI must not claim physical FM812 is still required.
+        s=s.replace("FM812 BASS", "FM817 BASS")
+        s=s.replace("FM811 cannot accept BBS1; ", "")
+        s=s.replace("physical writes require FM812 and HOME+SELECT.",
+                    "physical writes require FM817 and HOME+SELECT.")
+        s=s.replace("FM812 Bass bank ready", "FM817 Bass bank ready")
+        need("bass.prepare_patch(" in s and "wire.inspect_bank(" in s,
+             "Bass patch preparation or BK11+BBS1 validation missing")
     elif name=="bboy_beta128b_crate.py":
         s=once(s,"Companion 1.3.5","Companion 1.3.6",name)
         need("import bboy_beta132_quick_ui as recovery" in s or
@@ -254,9 +265,19 @@ def audit_runtime(folder,patches=None):
     need('firmware_identity="FM-1_817"' in
          get("bboy_beta131_portable_ui.py"),
          "portable firmware capability target still FM816")
-    need('fm816_ram_restore.send_to_device(' in
-         get("bboy_projectui.py"),
-         "project RAM send route disabled")
+    project=get("bboy_projectui.py")
+    need('fm816_ram_restore.send_to_device(' in project and
+         'future_project_backup.get_from_device(' in project,
+         "FM817 project RAM upload or firmware-neutral read-only backup missing")
+    banks=get("bboy_beta120_banks.py")
+    need("def restore_abc_batch_archive(" in banks and
+         "BBOY_ABC_BATCH_RESTORE_V1" in banks and
+         "def send_sample(" in banks and "def send_dx7(" in banks,
+         "full original A/B/C batch + DX7/Sample transfer controls missing")
+    bass=get("bboy_beta123_bass_ui.py")
+    need("physical writes require FM817 and HOME+SELECT." in bass and
+         "bass.prepare_patch(" in bass,
+         "full Companion Bass edit flow still points to retired FM812")
     need('_PORT_SCAN_LOCK=threading.Lock()' in get("bboy_usb.py"),
          "threaded CoreMIDI scan serialisation removed")
     return {"runtime_python_modules_checked":checked,
