@@ -94,7 +94,10 @@ def source_with_irq(source: str)->str:
  * Only the tick body is explicitly placed in .ram_text.
  * Header/source checksum and linker ELF guards remain mandatory.
  * LINK FEASIBILITY ONLY: no NOR/XIP, IRQ ownership or timing approval. */
-#define BB147_FAST_FN __attribute__((section(".ram_text")))
+/* Keep the timer scanner as a real, inspectable out-of-line function.
+ * Otherwise -Os may inline it into the interrupt and garbage-collect
+ * its named symbol, making the ELF gate ambiguous. */
+#define BB147_FAST_FN __attribute__((section(".ram_text"),noinline,used))
 #define BB147_INLINE_FN __attribute__((always_inline))
 #define BB147_RAM_TABLE __attribute__((section(".data")))
 static void fm1__led_lines(uint32_t) BB147_INLINE_FN;
@@ -388,8 +391,13 @@ def build(which,link=False):
             # and RAM IRQ tick. No shared helper may survive as an out-of-line
             # symbol that could cause the B146 cross-section relocation.
             tick=[x for x in syms if x["symbol"]=="fm1_input_tick"]
-            need(len(tick)==1 and tick[0]["section"]==".ram_text",
-                 "required TIMER5 scanner missing from fast RAM")
+            need(len(tick)==1,
+                 "required TIMER5 scanner must be one emitted symbol; "
+                 "found "+str([(x["section"],x["vma"],x["bytes"])
+                               for x in tick]))
+            need(tick[0]["section"]==".ram_text",
+                 "TIMER5 scanner in wrong ELF section: "+
+                 tick[0]["section"]+" at "+tick[0]["vma"])
             for symbol in ("fm1__frame","fm1__keys","fm1__key",
                            "fm1__sr_word","fm1__sr_bit","fm1__sr_latch",
                            "fm1__led_lines","fm1__rows"):
