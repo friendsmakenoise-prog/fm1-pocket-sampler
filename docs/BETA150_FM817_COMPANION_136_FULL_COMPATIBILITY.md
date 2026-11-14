@@ -1,0 +1,141 @@
+# Beta150 — FM817 Complete Companion 1.3.6: Whole-app compatibility audit
+
+**Owner directive 14 November 2026:** stop shipping isolated FM817
+identity fixes that leave the rest of the complete desktop Companion broken.
+Audit all the inherited functionality and keep the working flicker-free
+FM817 firmware unchanged.
+
+## Failure explained — screenshot
+
+Owner selected their previously used sound-profile backup folder in the
+new Companion 1.3.5. The UI displayed:
+
+> STOP B-BOY sound backup: folder is not an FM816 sound-profile library
+
+The actual source defect is in
+`companion/bboy_beta129_profiles.py` (inherited by the installed app):
+
+`library()` checked `info.get("device_identity")==IDENTITY`.
+
+Companion 1.3.5 changed `IDENTITY` to FM-1_817 but **did not change the
+library marker reader**. Existing, fully valid FM816 libraries therefore
+fail *before* the app can inspect `profiles/` or the individual SHA-verified
+backups. This is a **host compatibility bug** and not a damaged backup,
+bad firmware or flash power-cut failure.
+
+Beta150 changes exactly that read-only compatibility check to accept
+original `FM-1_816` or current `FM-1_817`. It leaves the marker
+**unchanged**. New snapshots keep the exact live FM817 identity; old
+snapshots retain their original FM816 identity and per-file hashes.
+
+## Audit coverage and actual changes
+
+| Area | Compatibility check/result in 1.3.6 |
+|---|---|
+| Full application/Crate UI | Clone the complete installed 1.3.5 application; do not replace it with a small lab |
+| USB and MIDI | Retain both worker-thread Tk port refreshes and shared locked RtMidi enumeration |
+| A/B/C audio | Preserve editor, WAV/µ-law import, FM817 0x03 physical writers, per-slot confirmed replacement and readback |
+| A/B/C batch restore | Assert existing three-slot UI/physical sender still present in installed runtime |
+| DX7 and Bass | Preserve 50+10 BK11/BBS1 content, 0x04 writer, archive restore, fix FM812-era Bass UI labels |
+| Drum samples | Retain current WAV editor, 16 numbered pads, exact FM817 FWSC hash, app-tail sector planning and receipts |
+| Advanced drum lab | Retarget separate older physical-write lab consent to FM817; keep its offline planner and safety gates |
+| Backup library | Accept genuine FM816 and FM817 markers without altering or migrating the folder |
+| Historical snapshots | Read the existing immutable FM816 profile schema/manifest + file SHA-256 + encrypted/decrypted drum verification |
+| Live backups | Newly captured profiles require live FM817 and carry FM817 identity |
+| Quick Compare | Reuses the inherited FM817 read-only physical comparisons, including old verified snapshot validation |
+| Restore Profile | UI and controller share FM817 consent; old verified FM816 profile is input only; live FM817 identity and exact bank hash remain required |
+| Portable export | Keep legacy audio format marker `FM816-RAW-SAMPLE-ULAW-76800` for historical file validation |
+| Portable compatibility | Report the **FM817** target device with the exact reviewed firmware SHA; preserve the old protocol ABI string because the protocol is unchanged |
+| Projects | Check the firmware-neutral 0x10/0x11 BBP1 downloader and FM817-gated RAM uploader both remain linked in the full app |
+| Recording, storage, DX7 tools, legacy | Preserve all unaffected original runtime files byte-for-byte, audit syntax of all Python modules |
+| Firmware | **None changed.** Owner-confirmed LEDs still flicker-free |
+
+**Static compatibility audit:** new installer
+`scripts/install_beta150_fm817_companion_v136.py` enumerates every
+`*.py` module in the *actual installed full app*, runs AST syntax checks,
+verifies at least 40 modules and required active modules, checks the
+critical **FM817-only live identity gates**, cross-checks drum UI/main
+writer consent and binary/firmware hash policy, and checks the full
+historical library and project/ABC/DX7 routes. The scan reports every
+functional area with an explicit PASS.
+
+Existing older legacy code and historical format identifiers are
+NOT blindly changed into FM817: many refer to obsolete firmware
+protocols and must remain isolated; mass replacement would create
+false compatibility and could corrupt data. This audit checks the
+**active** current Companion paths separately from archival support.
+
+## Source changes
+
+- `scripts/install_beta150_fm817_companion_v136.py`: clones the
+  owner-installed complete 1.3.5 app to an independent signed
+  `~/Applications/B-Boy Companion Beta 1.3.6 FM817 Complete.app`.
+  An original app or backup is **never overwritten**.
+- `tests/beta124/test_beta150_fm817_companion_v136_full_compat.py`:
+  offline tests include invoking the **real patched library parser**
+  against a temporary FM816 marker (and FM817 marker) and rejecting
+  unfamiliar identities, plus drum/Bass/archive/Projects/portable/UI
+  compatibility and no-device-action tests.
+
+## Mac commands: first VERIFY, then install new full app
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git fetch origin
+git switch --track origin/feature/fm817-companion-v136-complete-compat
+
+python3 -m unittest discover -s tests/beta124 -p 'test_beta150_fm817_companion_v136_full_compat.py' -q && \
+python3 scripts/install_beta150_fm817_companion_v136.py --check
+```
+
+Use `git switch feature/fm817-companion-v136-complete-compat` and
+`git pull --ff-only origin feature/fm817-companion-v136-complete-compat`
+if the branch already exists locally; preserve uncommitted work.
+Do not proceed on any STOP or test failure. The check is **offline**,
+no USB/MIDI/NOR/firmware/device writes.
+
+After successful tests + full app check:
+
+```bash
+python3 scripts/install_beta150_fm817_companion_v136.py --install
+python3 scripts/install_beta150_fm817_companion_v136.py --check
+open "$HOME/Applications/B-Boy Companion Beta 1.3.6 FM817 Complete.app"
+```
+
+This installs only the separate Mac Companion. Existing 1.3.4 and
+1.3.5 versions, all backups and FM817 firmware remain unchanged.
+
+## First integrated owner test
+
+1. Close previous Companion apps. Open **1.3.6**, refresh MIDI ports,
+   and read-only probe device ID: expect **FM-1_817** without a Tk crash.
+2. In Restore Sounds, choose the **same existing FM816 profile library**
+   that previously showed the popup. Selecting it must work and show
+   the old profiles with no source marker rewrite. Test the nested
+   `profiles/Main/` folder as well if relevant.
+3. Open/view a backup first. Run Quick Compare (read-only). Existing
+   old-profile archives should be accepted and independently hash-checked.
+4. If you have only a historical A+B+C+DX7 four-bank backup rather than
+   a `.bboy-profile-library.json` folder, use the existing **Open
+   verified four-bank backup folder** action; the two file formats are
+   distinct and should not be conflated.
+5. After those checks, restore **one disposable A/B/C sample first**,
+   with original HOME+SELECT and byte-exact readback. Only then proceed
+   to a full profile restore with its Before Restore physical backup.
+6. Test Bass, drum and BBP1 Projects menus *without writing*, then test
+   physical writes with backup+confirmation individually.
+
+The uploaded Python 3.13 Tk/RtMidi SIGABRT prompted the separate 1.3.5
+background USB fix, which 1.3.6 inherits; that mitigation still needs
+physical-owner confirmation. Do not blindly repeat a partially finished
+transfer after a crash.
+
+Power-cut stress fault injection remains explicitly **deferred** for
+this reversible development trial. No new firmware flash is requested.
+The firmware BAR-shrink/DOUBLE project-save defect is separate and
+unfixed here.
+
+**Verification status:** static fixes and tests in GitHub; the new
+1.3.6 audit and physical integration checks have NOT yet been run on
+the owner's Mac. Do not represent the interface as hardware-tested yet.
