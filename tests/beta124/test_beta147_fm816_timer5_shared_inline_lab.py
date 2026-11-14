@@ -144,21 +144,25 @@ class SourceLab(unittest.TestCase):
     def test_all_variants_remain_source_only_and_writes_refused(self):
         path=ROOT/"scripts/beta147_fm816_timer5_shared_inline_lab.py"
         code=path.read_text()
-        for forbidden in ("mido.open_output(", "usb_write(", "ota_fwrite(",
-                          "nor_erase(", "fwsc_pack(", "M-UPGRADE("):
-            self.assertNotIn(forbidden,code)
-        self.assertIn("original.previous.stage_fm812_validator(",code)
-        self.assertIn("gap>=4096",code)
-        self.assertIn("free>=3072",code)
-        self.assertIn("strip[0][\"bytes\"]==15360",code)
-        self.assertIn("EXPECTED_B138_NATIVE=",code)
-        self.assertIn('required TIMER5 scanner symbol missing',code)
-        self.assertIn('B147_FAST_FN',code)
-        self.assertNotIn('#pragma clang section text=',code)
-        self.assertIn('fm1__sr_latch',code)
-        self.assertIn('shared input helper not fully inlined:',code)
-        self.assertIn('tick[0]["section"]==".ram_text"',code)
-        self.assertIn('fm1_input_scan(); /* fail-closed boot fallback */',code)
+        # Keep assertion output small even when the generated source grows.
+        # Testing source guards must not print the whole source on failure.
+        forbidden=("mido.open_output(", "usb_write(", "ota_fwrite(",
+                   "nor_erase(", "fwsc_pack(", "M-UPGRADE(",
+                   "#pragma clang section text=")
+        for marker in forbidden:
+            self.assertFalse(marker in code,
+                             "disallowed writer/compiler directive: "+marker)
+        required=("original.previous.stage_fm812_validator(",
+                  "gap>=4096", "free>=3072",
+                  'strip[0]["bytes"]==15360', "EXPECTED_B138_NATIVE=",
+                  "required TIMER5 scanner missing from fast RAM",
+                  "B147_FAST_FN", "fm1__sr_latch",
+                  "shared input helper not fully inlined:",
+                  'tick[0]["section"]==".ram_text"',
+                  "fm1_input_scan(); /* fail-closed boot fallback */")
+        for marker in required:
+            self.assertTrue(marker in code,
+                            "missing B147 link/safety gate: "+marker)
 
 if __name__=="__main__":
     unittest.main()
