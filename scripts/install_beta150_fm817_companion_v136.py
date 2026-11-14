@@ -396,6 +396,30 @@ def audit_runtime(folder,patches=None):
             "file_or_device_changes":False}
 
 
+def prepare_modules(runtime_folder):
+    """Validate ALL intended source patches before requesting an install.
+
+    Report all independent installed-app patch incompatibilities in one
+    bounded STOP rather than sending owner through a one-error-per-run loop.
+    This only reads Python files. No GUI, MIDI, device, FWSC or NOR action.
+    """
+    patched={}
+    errors=[]
+    for name in FILES:
+        path=runtime_folder/name
+        try:
+            need(path.is_file() and not path.is_symlink(),
+                 "original full Companion module missing: "+name)
+            patched[name]=patch_file(name,path.read_text(encoding="utf-8"))
+        except (Stop,UnicodeError,OSError,SyntaxError,ValueError) as exc:
+            errors.append(name+": "+str(exc).replace("\\n"," ")[:260])
+    need(not errors,
+         "source patch incompatibilities ("+str(len(errors))+"):\\n  - "+
+         "\\n  - ".join(errors[:len(FILES)]))
+    return patched
+
+
+
 def inspect(source=SOURCE,destination=DEST):
     source,destination=Path(source).expanduser(),Path(destination).expanduser()
     need(source.is_dir() and not source.is_symlink() and source!=destination,
@@ -417,12 +441,7 @@ def inspect(source=SOURCE,destination=DEST):
          (source/"Contents/MacOS"/executable).is_file(),
          "full native launcher missing")
     rt=runtime(source)
-    modifications={}
-    for name in FILES:
-        path=rt/name
-        need(path.is_file() and not path.is_symlink(),
-             "original full Companion module missing: "+name)
-        modifications[name]=patch_file(name,path.read_text(encoding="utf-8"))
+    modifications=prepare_modules(rt)
     # Validate all 40+ inherited modules and all active route invariants.
     report=audit_runtime(rt,modifications)
     return source,destination,meta,modifications,report
