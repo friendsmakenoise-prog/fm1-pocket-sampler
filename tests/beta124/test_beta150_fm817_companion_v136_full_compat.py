@@ -8,6 +8,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion")]
@@ -243,6 +244,31 @@ class FM817CompleteCompatibility(unittest.TestCase):
         suspicious=ready + "\nif 'FM-1_751' == 'FM-1_817': pass\n"
         with self.assertRaisesRegex(b.Stop,"logic comparison"):
             b.patch_file("bboy_projectui.py",suspicious)
+
+    def test_installed_app_reports_all_independent_module_patch_errors(self):
+        # The app on the owner's Mac may contain additional historical
+        # revisions that the repo's synthetic fixtures don't reproduce.
+        # Show ALL relevant installed-module differences in one read-only
+        # STOP instead of playing whack-a-mole across repeated pulls.
+        names=("bboy_projectui.py","bboy_beta129_profiles.py")
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            for name in names:
+                (root/name).write_text("unchanged original")
+            with (patch.object(b,"FILES",names),
+                  patch.object(b,"patch_file",side_effect=[
+                      b.Stop("unexpected project label"),
+                      b.Stop("unsupported profile marker")])):
+                with self.assertRaises(b.Stop) as context:
+                    b.prepare_modules(root)
+            message=str(context.exception)
+            for item in names:
+                self.assertIn(item,message)
+            self.assertIn("source patch incompatibilities (2)",message)
+            self.assertIn("unexpected project label",message)
+            self.assertIn("unsupported profile marker",message)
+            for name in names:
+                self.assertEqual((root/name).read_text(),"unchanged original")
 
     def test_idempotent_ui_exception_cannot_disable_fm817_runtime_audit(self):
         source=(ROOT/"scripts/install_beta150_fm817_companion_v136.py").read_text()
