@@ -163,13 +163,37 @@ class FM817CompleteCompatibility(unittest.TestCase):
         self.assertIn("future_project_backup.get_from_device(",project)
         self.assertIn("FM817 project backup",project)
         self.assertIn("threading.Thread(target=work",project)
-        self.assertIn("FM-1_817",banks)
+        # This was a genuine B149 installer bug: the FM811 version
+        # replacement accidentally lived under the USB helper branch
+        # instead of the Bank Transfer branch. The repository fixture
+        # preserves that mistake, so assert the real legacy strings are
+        # gone, not merely that a newly inserted title mentions FM817.
+        self.assertTrue("FM-1_817" in banks,
+                        "Bank Transfer still lacks FM817 version text")
+        self.assertTrue("FM-1_811" not in banks and "FM-1_816" not in banks,
+                        "Bank Transfer still advertises an obsolete firmware")
+        self.assertNotIn("Writing requires installed FM-1_811",banks)
+        self.assertNotIn("The device must be running FM-1_811",banks)
+        self.assertNotIn("Requires FM-1_811",banks)
         # The full installed 1.3.5 Bank Transfer was extended by the
         # Beta124 batch installer; the repository retains the pre-merge
         # Bank Transfer source, so this synthetic unit fixture does not
         # contain the installed app's dynamically injected ABC method.
         self.assertIn("def send_sample(self):",banks)
         self.assertIn("def send_dx7(self):",banks)
+
+    def test_original_bank_source_exercises_fm811_compatibility_regression(self):
+        # This is based on the real original BankTransferTab in the
+        # repository, before its 1.2.7 complete-app installer upgrades.
+        original=(ROOT/"companion/bboy_beta120_banks.py").read_text()
+        self.assertIn("FM-1_811",original)
+        patched=v136("bboy_beta120_banks.py")
+        self.assertIn("FM-1_817",patched)
+        self.assertNotIn("FM-1_811",patched)
+        self.assertNotIn("FM-1_816",patched)
+        self.assertIn("self.events.put((\"ports\", ports))",patched)
+        self.assertIn("def send_sample(",patched)
+        self.assertIn("def send_dx7(",patched)
 
     def test_Bass_ui_no_longer_advertises_retired_FM812_firmware(self):
         ui=v136("bboy_beta123_bass_ui.py")
