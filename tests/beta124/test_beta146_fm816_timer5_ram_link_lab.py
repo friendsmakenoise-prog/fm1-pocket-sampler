@@ -1,0 +1,136 @@
+"""B146 offline FM816 MPC UI / TIMER5 scanner source guard tests.
+
+Uses actual pinned FM793 ancestor in the repo to reconstruct B138 combined
+C from the original, then applies B146 review transforms. No MCU toolchain,
+no hardware, no firmware image and no changed musical source files.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import sys
+import unittest
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"hardware/ac791n/tools")]
+import beta146_fm816_timer5_ram_link_lab as b
+import beta136_fm816_mpc_review as parent
+import beta138_fm816_led_lcd_audit as audit
+
+
+class SourceLab(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        original=(ROOT/"hardware/ac791n/reference/FM793_verified_source.c").read_text()
+        cls.source=parent.variant_source(original,"combined")
+
+    def test_ui_is_exactly_three_header_color_changes_and_neutral_contrast(self):
+        candidate=b.variants(self.source,"ui")
+        self.assertIn("#define BB_DIM    0x528Au",candidate)
+        self.assertNotIn("#define BB_DIM    0x39E7u",candidate)
+        self.assertEqual(b.protected_functions(self.source,candidate,"ui"),12)
+        for name in ("bb52_render","bb430_render_seq","bb65_render_seq"):
+            original=audit.function_source(self.source,name)
+            updated=audit.function_source(candidate,name)
+            self.assertEqual(
+                updated,original.replace(
+                    "bb903_rect(px,sy,0,0,240,5,BB_GREEN);",
+                    "bb903_rect(px,sy,0,0,240,5,BB40_ORANGE);",1))
+        self.assertIn("bb903_render_wave",candidate)
+        self.assertIn("bb903_render_edit",candidate)
+        self.assertIn("bb136_map_dirty",candidate)
+        self.assertIn("if(sy==(BB903_STRIPS-1u)*BB903_STRIP_H){",candidate)
+
+    def test_timer_patch_uses_exact_pinned_scanner_once_not_two_gpio_writers(self):
+        candidate=b.variants(self.source,"irq")
+        self.assertEqual(b.protected_functions(self.source,candidate,"irq"),13)
+        self.assertEqual(candidate.count("fm1_input_tick();"),1)
+        self.assertEqual(candidate.count("fm1_input_scan(); /* fail-closed boot fallback */"),1)
+        self.assertNotIn("fm1__sr_word(",candidate)
+        self.assertEqual(candidate.count("bb145_timer5_begin();"),1)
+        self.assertEqual(candidate.count("bb145_led_publish();"),1)
+        self.assertIn("fm1_timer5_start(bb145_timer5_irq,5u);",candidate)
+        self.assertIn("fm1_irq_enable_all();",candidate)
+        self.assertIn('static volatile __typeof__(bb145_irq_in) fm1_in;',candidate)
+        self.assertIn("static uint8_t fm1_led[FM1_NCOL];",candidate)
+        self.assertIn("#define fm1_led_key bb145_stage_led_key",candidate)
+        self.assertIn('section(".ram_text"),interrupt("")',candidate)
+        self.assertNotIn("#pragma clang section",candidate)
+        for fn in ("fm1_input_tick", "fm1__frame", "fm1__keys",
+                   "fm1__key", "fm1__sr_word", "fm1__sr_bit",
+                   "fm1__sr_latch", "fm1__led_lines", "fm1__rows"):
+            self.assertIn(fn+"(",candidate)
+        self.assertIn("static void fm1_input_tick(void) BB146_FAST_FN;",candidate)
+        self.assertIn("static void fm1__sr_latch(void) BB146_FAST_FN;",candidate)
+        for table in ("FM1_KEYMAP[6][11]", "FM1_ENC[7][4]",
+                      "FM1_LED_PORT[6]", "FM1_LED_BIT[6]"):
+            self.assertIn(table+" BB146_RAM_TABLE;",candidate)
+        self.assertIn('fm1_in.pressed|=bb145_irq_in.pressed;',candidate)
+        self.assertIn('fm1_in.released|=bb145_irq_in.released;',candidate)
+        self.assertIn('fm1_in.enc_steps[e]=(int16_t)v;',candidate)
+        self.assertIn("bb145_irq_in.enc_steps[e]=0;",candidate)
+        self.assertIn("for(i=0u;i<FM1_NCOL;i++)bb145_irq_led[i]=fm1_led[i];",
+                      candidate)
+        self.assertIn("(bb145_irq_in.buttons & (1u<<FM1_BTN_OCT_DOWN))",
+                      candidate)
+        self.assertNotIn("(fm1_in.buttons & (1u<<FM1_BTN_OCT_DOWN))",
+                         audit.function_source(candidate,"boot_recovery_requested"))
+        self.assertEqual(candidate.count("bb_audio_init();\n    bb145_timer5_begin();\n    normal_loop();"),1)
+
+    def test_combined_preserves_audio_and_waveform_while_retargeting_led_input(self):
+        combined=b.variants(self.source,"combined")
+        self.assertEqual(b.protected_functions(self.source,combined,"combined"),10)
+        for f in (
+            "bb_audio_service","bb903_render_wave","bb903_render_edit",
+            "bb430_home_controls","bb903_lcd_ready","bb903_render_strip",
+            "bb430_set_leds","bb430_render_mixer","bb430_render_synth",
+            "bb430_render_drum"):
+            self.assertEqual(audit.function_source(self.source,f),
+                             audit.function_source(combined,f),f)
+        self.assertIn("static uint16_t bb903_strip[2][240u * BB903_STRIP_H]",combined)
+        self.assertIn("#define BB903_STRIP_H 16u",combined)
+        self.assertIn("#define BB903_STRIPS 15u",combined)
+        self.assertEqual(combined.count("b126_usb_service()"),
+                         self.source.count("b126_usb_service()"))
+        self.assertEqual(combined.count("b124_drum_boot_mount()"),
+                         self.source.count("b124_drum_boot_mount()"))
+
+    def test_fails_closed_on_original_input_scan_or_ui_anchor_drift(self):
+        altered=self.source.replace(
+            "fm1__sr_word(0xFFFFu^(1u<<p)",
+            "fm1__sr_word(0x0000u^(1u<<p)",1)
+        # An unrecognised 74HC595 scan must never be blindly patched.
+        with self.assertRaises(parent.Stop):
+            b.source_with_irq(altered.replace(
+                "fm1__sr_word(","other_column_drive(",1))
+        with self.assertRaises(parent.Stop):
+            b.source_with_irq(
+                self.source.replace(
+                    "    bb_audio_init();\n    normal_loop();",
+                    "    bb_audio_init();\n    boot_alternative();",1))
+        with self.assertRaises(parent.Stop):
+            b.source_with_ui(
+                self.source.replace(
+                    "bb903_rect(px,sy,0,0,240,5,BB_GREEN);",
+                    "bb903_rect(px,sy,0,0,240,5,BB_RED);",1))
+        with self.assertRaises(parent.Stop):
+            b.variants(self.source,"wrong")
+
+    def test_all_variants_remain_source_only_and_writes_refused(self):
+        path=ROOT/"scripts/beta146_fm816_timer5_ram_link_lab.py"
+        code=path.read_text()
+        for forbidden in ("mido.open_output(", "usb_write(", "ota_fwrite(",
+                          "nor_erase(", "fwsc_pack(", "M-UPGRADE("):
+            self.assertNotIn(forbidden,code)
+        self.assertIn("original.previous.stage_fm812_validator(",code)
+        self.assertIn("gap>=4096",code)
+        self.assertIn("free>=3072",code)
+        self.assertIn("strip[0][\"bytes\"]==15360",code)
+        self.assertIn("EXPECTED_B138_NATIVE=",code)
+        self.assertIn('required TIMER5 scanner symbol missing',code)
+        self.assertIn('B146_FAST_FN',code)
+        self.assertNotIn('#pragma clang section text=',code)
+        self.assertIn('fm1__sr_latch',code)
+
+if __name__=="__main__":
+    unittest.main()
