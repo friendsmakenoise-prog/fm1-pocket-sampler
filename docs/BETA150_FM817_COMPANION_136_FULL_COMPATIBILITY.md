@@ -77,6 +77,38 @@ false compatibility and could corrupt data. This audit checks the
   unfamiliar identities, plus drum/Bass/archive/Projects/portable/UI
   compatibility and no-device-action tests.
 
+## Owner Mac first preflight — one real Bank Transfer compatibility gap found
+
+Owner ran the initial Beta150 test suite on 14 November 2026 after
+switching to the complete-compat branch. **13/14 passed, one failed**:
+
+`test_both_gui_midi_refreshes_and_project_bbP1_ram_writer_preserved`
+asserted that the patched Bank Transfer tab included `FM-1_817`, but
+the source still advertised `FM-1_811` in legacy UI captions, sample
+transfer warnings and DX7 transfer warnings.
+
+Root cause: the previous Beta149 1.3.5 installer mistakenly put
+`src.replace("FM-1_811",NEW_ID)` inside the `bboy_usb.py` helper
+branch, not the `bboy_beta120_banks.py` GUI branch.
+The original repository Bank Transfer source preserved these strings
+and the Beta150 previous patch only replaced bare `FM811` /
+`FM-1_816`. This was a **real uncovered UI compatibility issue**,
+not corrupted user sound data or an on-device failure.
+
+**Corrected in the new Beta150 1.3.6 branch:** explicitly replace old
+`FM-1_811` UI identity captions with `FM-1_817` in Bank Transfer;
+update obsolete FM808/review-candidate messages; verify its existing
+worker-thread Tk/CoreMIDI refresh is retained. Add a *post-install*
+whole-app gate refusing surviving `FM-1_811` or `FM-1_816`
+in the Bank Transfer tab. Add a focused regression against the
+actual original repository Bank Transfer source, increasing the
+Beta150 suite from 14 to **15** tests.
+
+The owner's `--check` did **not run** because the shell correctly
+stopped on the test failure. The corrected source/tests must now be
+pulled and run; do not assume they have passed without a new owner Mac
+result. No firmware, sound, USB or NOR writes occurred.
+
 ## Mac commands: first VERIFY, then install new full app
 
 ```bash
