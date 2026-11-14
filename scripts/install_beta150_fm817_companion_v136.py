@@ -412,10 +412,10 @@ def prepare_modules(runtime_folder):
                  "original full Companion module missing: "+name)
             patched[name]=patch_file(name,path.read_text(encoding="utf-8"))
         except (Stop,UnicodeError,OSError,SyntaxError,ValueError) as exc:
-            errors.append(name+": "+str(exc).replace("\\n"," ")[:260])
+            errors.append(name+": "+str(exc).replace("\n"," ")[:260])
     need(not errors,
-         "source patch incompatibilities ("+str(len(errors))+"):\\n  - "+
-         "\\n  - ".join(errors[:len(FILES)]))
+         "source patch incompatibilities ("+str(len(errors))+"):\n  - "+
+         "\n  - ".join(errors[:len(FILES)]))
     return patched
 
 
