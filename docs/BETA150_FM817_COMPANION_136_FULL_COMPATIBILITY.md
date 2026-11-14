@@ -109,6 +109,44 @@ stopped on the test failure. The corrected source/tests must now be
 pulled and run; do not assume they have passed without a new owner Mac
 result. No firmware, sound, USB or NOR writes occurred.
 
+## Owner Mac second check — inherited Projects UI already compliant
+
+After the Bank Transfer fix, owner ran **15/15 Beta150 focused tests PASS**.
+The separate full installed-app `--check` then stopped:
+
+```text
+STOP FM817 Companion full compatibility:
+full compatibility patch did not affect bboy_projectui.py
+```
+
+This was **another false-positive no-op guard**, not a missing project
+upload/backup function or a failing firmware connection. The actual
+installed full 1.3.5 Projects module had already received its FM817 UI
+labels in the previous complete Companion chain, so the Beta150 patch's
+historical FM751/752 label replacements had no work left to do. The
+old Beta150 guard incorrectly demanded that *every* UI module must
+change textual bytes even when already compatible.
+
+Fixed in the **same Beta150 branch**: previously compliant
+label-only GUI files (Projects, Bank Transfer, Bass and restore/backup
+presentation) may remain byte-identical. The true project safety
+invariants are now explicitly checked on both the patched UI source
+and the installed runtime: FM817 project capability, read-only
+`future_project_backup.get_from_device`, live FM817-gated
+`fm816_ram_restore.send_to_device`, and the existing background
+MIDI port refresh/queue. Transfer protocol, CRC, firmware hashes,
+backup schema, and exact `FM-1_817` live identity restrictions are
+unchanged.
+
+Two additional regressions include an already-correct Projects UI
+being patched twice with identical output, and rejection when
+either its backup or Tk-worker path disappears. Tests grow from
+15 to **17**. The new 17-test suite and installed-runtime
+`--check` are **not yet owner-Mac verified**; rerun both before
+installing the independent 1.3.6 app.
+
+No device/MIDI/NOR write and no backup migration occurred.
+
 ## Mac commands: first VERIFY, then install new full app
 
 ```bash
