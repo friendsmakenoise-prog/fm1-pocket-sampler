@@ -50,7 +50,11 @@ The scoped, AST-checked patches:
    worker and queue; main Tk callback consumes results and updates UI.
    Bank Transfer port selection uses its cached list. Identity probing
    and the actual transfer remain existing background worker operations.
-5. The old unmodified 1.3.4 app, its firmware compatibility, and all
+5. The shared USB port-list helper serialises background enumeration
+   with a mutex, so the two initial app refresh timers cannot make
+   simultaneous RtMidi port-enumeration calls. No physical write protocol
+   has been altered by this GUI lock.
+6. The old unmodified 1.3.4 app, its firmware compatibility, and all
    backup files remain intact.
 
 This crash mitigation still needs Mac device verification. It cannot be
