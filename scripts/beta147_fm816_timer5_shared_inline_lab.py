@@ -329,6 +329,20 @@ def _pin_hal():
         need(word in (t+i),"Sloop TIMER5 IRQ HAL lacks required anchor "+word)
 
 
+def review_output_dir(which, candidate):
+    """Content-address each generated C revision; never reuse stale B147 source.
+
+    Old, unversioned Beta147 evidence remains untouched in DEST/which.
+    A repeated run of identical source uses the same path and still goes
+    through parent.safe_write, which refuses differing content.
+    """
+    need(which in VARIANTS, "invalid review variant")
+    digest=parent.sha(candidate.encode("utf-8"))
+    need(re.fullmatch(r"[0-9a-f]{64}",digest) is not None,
+         "invalid review source digest")
+    return DEST/which/("source-"+digest)
+
+
 def build(which,link=False):
     import beta126_fm816_drum_writer as original
     import stagebk9_factory_free as linker
@@ -339,8 +353,9 @@ def build(which,link=False):
     if which in ("irq","combined"): _pin_hal()
     candidate=variants(source,which)
     kept=protected_functions(source,candidate,which)
-    out=DEST/which
-    need(not out.is_symlink(),"unsafe output directory")
+    out=review_output_dir(which,candidate)
+    need(not any(p.is_symlink() for p in (DEST,DEST/which,out)),
+         "unsafe output directory or revision parent")
     out.mkdir(parents=True,exist_ok=True)
     cfile=out/SOURCE_TEMPLATE.format(variant=which)
     parent.safe_write(cfile,candidate.encode())
