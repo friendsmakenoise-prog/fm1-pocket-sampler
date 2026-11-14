@@ -180,6 +180,43 @@ and then `--link-review --variant combined`; if both pass, run the full
 `python3 -m unittest discover -s tests/beta124 -q` regression suite.
 Do not flash any Beta147 review output.
 
+## Owner-Mac combined UI + Timer5 link — PASS, full regression PASS
+
+Latest owner-reported results (14 November 2026):
+
+| Review | Native app bytes | Delta vs Beta138 | Linked static RAM free | Gap to BBD1 |
+|---|---:|---:|---:|---:|
+| Beta138 combined baseline | 344,784 | 0 | 11,184 | 7,184 |
+| Beta147 IRQ-only | 345,848 | +1,064 | 10,928 | 6,120 |
+| **Beta147 UI + IRQ combined** | **345,864** | **+1,080** | **10,928** | **6,104** |
+
+- Beta147 `combined --source-only`: **PASS**.
+- Beta147 `combined --link-review`: **PASS** (JieLi linker, existing
+  memory reserve checks, and current fast-RAM symbol/section checks).
+- Complete `python3 -m unittest discover -s tests/beta124 -q`:
+  **281/281 PASS**, 37.555 seconds.
+- Content-addressed combined review source:
+  `combined/source-a03ca801dd61dc2cd4690f53ba93aa15fdff07b7372b05e8fe15535df39184bd/`.
+- 12 compiler warnings persist, including the material `fm1_fault`
+  internal declaration with no definition reported by Clang.
+- No firmware package, flash, MIDI or NOR device write was performed.
+
+The original FM816 native static-RAM-free figure was 3,504 B.
+Thus the combined Beta147 still shows a **net +7,424 B linked free static
+RAM** compared with original FM816, after the display-buffer optimisation
+and the Timer5 scanner experiment. These bytes are NOT an approved runtime
+stack/heap/audio memory allocation or persistent flash capacity.
+
+**Link pass is not operational or safety proof.** Before hardware approval
+the outstanding checks remain: transitive RAM-only IRQ instruction and data
+access during NOR/XIP suspension; interrupt vector/IRQ63 ownership and
+`fm1_fault`; ISR execution/stack/latency at 10kHz; timer ownership; button
+edge persistence and recovery gesture; flash journal and audio continuity.
+
+The next engineering work is a **read-only ELF disassembly/relocation and
+FM816 IRQ/NOR control-flow audit** rather than creating a flashable Beta147
+binary. No hardware testing is authorised by this result.
+
 ## Still blocking any hardware firmware candidate
 
 1. A full transitive disassembly proof must establish no XIP code/data access
