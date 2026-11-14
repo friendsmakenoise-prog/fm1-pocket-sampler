@@ -287,6 +287,16 @@ def _pin_hal():
     need(got.returncode==0 and got.stdout.strip()
          =="d691ba7b2d922f1a1f41a3622cffe29ce41c5506",
          "Sloop HAL no longer pinned to original FM816 build")
+    # The git HEAD pin alone does not detect edited tracked HAL files.
+    # An altered scanner or timer header must fail before source generation.
+    scanned=("fm1_input.h","fm1_timer.h","fm1_irq.h",
+             "fm1_time.h","fm1_gpio.h","fm1_cc.h")
+    dirty=subprocess.run(
+        ["git","-C",str(dep),"status","--porcelain","--",
+         *(str(Path("firmware/hal")/p) for p in scanned)],
+        capture_output=True,text=True,check=False,timeout=8)
+    need(dirty.returncode==0 and not dirty.stdout.strip(),
+         "pinned Sloop scanner/time/irq HAL has local modifications")
     h,t,i=[p.read_text() for p in paths]
     for word in ("static void fm1_input_tick(void)",
                  "static void fm1__led_lines(uint32_t rowmask)",
