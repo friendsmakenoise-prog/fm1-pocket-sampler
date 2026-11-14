@@ -216,6 +216,34 @@ class FM817CompleteCompatibility(unittest.TestCase):
                          ready.replace('self.queue.put(("ports",ports))',
                                        'pass # disabled worker refresh'))
 
+    def test_installed_projects_with_extra_old_version_labels_are_normalised(self):
+        # 17/17 owner tests passed, but the real installed 1.3.5 module
+        # contained legacy FM751/752 text not covered by earlier exact
+        # full-sentence substitutions. Simulate an extra caption that
+        # appears only in an installed-app revision, not the repo fixture.
+        ready=v136("bboy_projectui.py")
+        unexpected=ready + (
+            "\\n# Historic doc: FM-1_751 is a previous hardware identity.\\n"
+            "_legacy_project_help = 'Choose FM-1_751 or FM-1_752 for legacy USB.'\\n"
+        )
+        corrected=b.patch_file("bboy_projectui.py",unexpected)
+        self.assertTrue(b.obsolete_project_ui_literals(unexpected))
+        self.assertEqual(b.obsolete_project_ui_literals(corrected),[])
+        self.assertIn("Choose FM-1_817 or FM-1_817",corrected)
+        # No source-comment, transport, or project-archive mutation.
+        self.assertIn("# Historic doc: FM-1_751",corrected)
+        self.assertIn("fm816_ram_restore.send_to_device(",corrected)
+        self.assertIn("future_project_backup.get_from_device(",corrected)
+        self.assertIn('self.queue.put(("ports",ports))',corrected)
+        self.assertEqual(b.patch_file("bboy_projectui.py",corrected),corrected)
+        ast.parse(corrected)
+
+    def test_project_legacy_id_in_live_comparison_requires_manual_review(self):
+        ready=v136("bboy_projectui.py")
+        suspicious=ready + "\\nif 'FM-1_751' == 'FM-1_817': pass\\n"
+        with self.assertRaisesRegex(b.Stop,"logic comparison"):
+            b.patch_file("bboy_projectui.py",suspicious)
+
     def test_idempotent_ui_exception_cannot_disable_fm817_runtime_audit(self):
         source=(ROOT/"scripts/install_beta150_fm817_companion_v136.py").read_text()
         self.assertIn("LABEL_ONLY_IDEMPOTENT=(",source)
