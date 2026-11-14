@@ -88,6 +88,21 @@ class FM817FullCompanion(unittest.TestCase):
         self.assertIn('threading.Thread(target=work, daemon=True).start()',result)
         self.assertIn('if kind in ("ports", "ports_error"):',result)
 
+    def test_project_ui_refresh_also_never_probes_core_midi_inside_tk(self):
+        # The owner's 1.3.4 has a second independent Tk port refresher:
+        # Projects > Refresh USB ports (plus the 180ms startup timer).
+        src=(ROOT/"companion/bboy_projectui.py").read_text()
+        result=b.patch_file("bboy_projectui.py",src)
+        ast.parse(result)
+        self.assertEqual(result.count("bboy_usb.list_ports()"),1)
+        self.assertIn('self.queue.put(("ports",ports))',result)
+        self.assertIn('self._port_refreshing=True',result)
+        self.assertIn('if kind in ("ports","ports_error"):',result)
+        self.assertIn('threading.Thread(target=work,daemon=True).start()',result)
+        self.assertNotIn("ports=bboy_usb.list_ports();self.inbox",result)
+        self.assertIn('def upload(self):',result)
+        self.assertIn("messagebox.askyesno('Replace FM-1 RAM song?'",result)
+
     def test_unknown_or_stale_paths_fail_closed(self):
         with self.assertRaises(b.Stop):
             b.patch_file("bboy_usbsomething.py","FM-1_816")
