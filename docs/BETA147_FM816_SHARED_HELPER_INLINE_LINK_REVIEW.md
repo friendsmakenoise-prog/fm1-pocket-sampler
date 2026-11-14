@@ -217,6 +217,43 @@ The next engineering work is a **read-only ELF disassembly/relocation and
 FM816 IRQ/NOR control-flow audit** rather than creating a flashable Beta147
 binary. No hardware testing is authorised by this result.
 
+## Next audit: pinned, read-only native ELF inspection
+
+A new **read-only** utility uses the successful, content-addressed native
+ELF + app binary + source and report from the owner Mac. It performs
+no compilation, no file writes and no device access.
+
+`scripts/beta147_timer5_elf_readonly_audit.py`
+
+Verification before inspection:
+
+- Required exact Beta147 IRQ/combined source-directory SHA-256.
+- C source hash agrees with directory name and linked report.
+- Native app hash and bytes match linked report; ELF magic is present.
+- Report remains explicitly non-flash, with the linked static-RAM and
+  app-slot reserves in place.
+- JieLi `objdump -h`, `-t`, and `-d -j .ram_text` only.
+- The Timer 5 IRQ and input tick have one surviving RAM symbol each;
+  shared helpers have no out-of-line symbols; RAM section size agrees
+  with the linked report. Bounded 85-line disassembly excerpts per
+  named function and fault/IRQ symbol inventory are printed as JSON.
+
+Owner Mac next steps (stop after any error; do not run firmware updater):
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/fm816-b147-timer5-shared-helper-inline-review
+
+python3 -m unittest discover -s tests/beta124 -p 'test_beta147_timer5_elf_readonly_audit.py' -q && \
+python3 scripts/beta147_timer5_elf_readonly_audit.py --variant combined
+```
+
+**Important:** These results are inspection leads, not a transitive callgraph
+proof. The full disassembly, memory references, ISR entry/exit, IRQ63 vector,
+fault handling and flash busy windows still need manual engineering review
+before a separate hardware trial can be contemplated.
+
 ## Still blocking any hardware firmware candidate
 
 1. A full transitive disassembly proof must establish no XIP code/data access
