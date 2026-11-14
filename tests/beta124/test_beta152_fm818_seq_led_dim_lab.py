@@ -6,6 +6,7 @@ no native link, no device, no USB, no firmware package, no flash.
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"hardware/ac791n/tools")]
@@ -23,13 +24,38 @@ class SourceReview(unittest.TestCase):
         cls.previous=prior.variants(cls.base,"combined")
         cls.new=b.candidate_source(cls.previous)
 
-    def test_exact_user_linked_B147_source_is_preserved_as_parent(self):
-        self.assertEqual(b.parent.sha(self.previous.encode()),b.EXPECTED_B147_SOURCE)
+    def test_fixture_provenance_distinct_from_owner_linked_source(self):
+        # This offline fixture starts at FM793_verified_source.c so its
+        # bytes are NOT the native B147 link source! The real B147 native
+        # path starts at the verified Beta126 generated source, then B138.
+        # Never modify EXPECTED_B147_SOURCE to satisfy this fixture.
+        self.assertEqual(b.parent.sha(self.previous.encode()),
+          "841d23b724add054e5df298040eb75086cc5a6db92f8f6ed974aaf4aa371882b")
+        self.assertEqual(b.EXPECTED_B147_SOURCE,
+          "a03ca801dd61dc2cd4690f53ba93aa15fdff07b7372b05e8fe15535df39184bd")
+        self.assertNotEqual(b.parent.sha(self.previous.encode()),
+                            b.EXPECTED_B147_SOURCE)
         self.assertEqual(b.EXPECTED_B147_NATIVE,
           "fdfe12a7946fc50a6973408b009f26c4a9badf86cbf3d34bb02993071e6b628c")
         self.assertEqual(b.BASE_NATIVE_BYTES,345864)
         self.assertEqual(b.BASE_RAM_FREE,10928)
         self.assertEqual(b.BASE_GAP,6104)
+
+    def test_production_provenance_gate_rejects_wrong_native_parent(self):
+        # Unit-test the production source-hash gate without requiring
+        # the Mac's already linked Beta126/B138 review artifacts.
+        fixture_sha=b.parent.sha(self.previous.encode())
+        with (patch.object(b.b147,"verified_parent",
+                           return_value=(None,None,self.base)),
+              patch.object(b.b147,"_pin_hal"),
+              patch.object(b,"EXPECTED_B147_SOURCE",fixture_sha)):
+            self.assertEqual(b.parent_source(),self.previous)
+        with (patch.object(b.b147,"verified_parent",
+                           return_value=(None,None,self.base)),
+              patch.object(b.b147,"_pin_hal")):
+            with self.assertRaisesRegex(b.parent.Stop,
+                                        "owner-proven B147 combined source changed"):
+                b.parent_source()
 
     def test_16_pixel_row29_nav_is_rendered_in_both_intersecting_strips(self):
         # Physical strip y16..31 covers top 3 glyph rows; y32..47
