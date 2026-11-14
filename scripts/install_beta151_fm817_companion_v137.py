@@ -93,6 +93,7 @@ def patch_workflow(raw):
         "# do not load ~/Documents/GitHub or a user firmware build tree by default.\n"
         "VERIFIED_FM817_FWSC=(Path(__file__).resolve().parent/"
         +repr(ASSET_DIR)+"/"+repr(FW_NAME)+")\n"
+        "VERIFIED_FM817_SHA256="+repr(FW_SHA)+"\n"
         "FIRMWARE_CANDIDATES=(VERIFIED_FM817_FWSC,)"
     )
     result=raw[:a]+replacement+raw[b:]
