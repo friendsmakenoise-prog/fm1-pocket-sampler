@@ -249,8 +249,13 @@ def main(argv=None):
     parser.add_argument("--destination-app",type=Path,default=DEST)
     args=parser.parse_args(argv)
     try:
+        # A fully installed 1.3.7 app must be independently verifiable
+        # without continued access to the developer's Documents folder.
+        fw_input=args.firmware
+        if args.check and args.firmware==FW_DEFAULT and args.destination_app.is_dir():
+            fw_input=resource_path(args.destination_app)
         source,dest,meta,changes,firmware_bytes=inspect(
-            args.source_app,args.destination_app,args.firmware)
+            args.source_app,args.destination_app,fw_input)
         if args.install:
             install(source,dest,meta,changes,firmware_bytes)
             print("PASS: complete FM817 Companion 1.3.7 installed:",dest)
