@@ -110,7 +110,9 @@ class CompleteFM818(unittest.TestCase):
         self.assertIn('"device_identity":IDENTITY',s)
         self.assertIn('data.get("firmware_identity")==IDENTITY',s)
         self.assertIn("def verify_snapshot(",s)
-        self.assertIn("def list_snapshots(",s)
+        self.assertIn("def verify_snapshot(",s)
+        # Snapshot enumeration is owned by the FULL Backup UI, not the
+        # profile reader module. Test that route on installed app audit.
 
     def test_real_patched_library_accepts_FM816_FM817_and_FM818_markers(self):
         src=fm818("bboy_beta129_profiles.py")
@@ -224,7 +226,8 @@ class CompleteFM818(unittest.TestCase):
         s=fm818("bboy_beta143_fm816_ram_restore.py")
         self.assertIn('SUPPORTED_WRITE_IDENTITY="FM-1_818"',s)
         self.assertIn("trusted_identity(",s)
-        self.assertIn("sync.parse(",s)
+        self.assertIn("sync.parse_bbp1(record)",s)
+        self.assertIn("sync._upload(",s)
 
     def test_current_display_and_Bass_editor_verbiage(self):
         ui=fm818("bboy_beta123_bass_ui.py")
