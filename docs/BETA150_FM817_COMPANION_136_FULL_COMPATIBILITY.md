@@ -147,6 +147,52 @@ installing the independent 1.3.6 app.
 
 No device/MIDI/NOR write and no backup migration occurred.
 
+## Owner Mac third audit — 17/17 PASS, remaining historical Projects labels
+
+On 14 November 2026, owner reran the **17-test** suite: all PASS.
+The installed-app `--check` progressed further but stopped at:
+
+```text
+STOP FM817 Companion full compatibility:
+project UI still advertises unsupported firmware identities
+```
+
+The previous change correctly allowed *already-updated* Projects modules
+to be no-ops, but its label normalisation still relied on **three exact
+historic FM751/752 sentences**. The real installed Companion has been
+modified by many incremental installer generations; any **additional or
+differently worded** FM-1_751 / FM-1_752 string caused this guard to fail.
+
+Fixed in the same Beta150 branch:
+
+- The Project Sync compatibility patch now scans **Python string
+  literal tokens** and retags any remaining deprecated display
+  `FM-1_751` / `FM-1_752` labels to the actual FM-1_817 firmware.
+  Comments, code identifiers, import statements, filenames and the
+  project's physical transfer functions are not wholesale rewritten.
+- A legacy identity used in a Python `Compare` expression is a
+  **hard STOP**, since changing it would be a behaviour/transport
+  modification rather than a safe presentation fix.
+- Source AST reparsing, preserved
+  `future_project_backup.get_from_device`,
+  `fm816_ram_restore.send_to_device`, and Tk-safe MIDI background
+  worker/queue checks remain mandatory.
+- The remaining-old-label diagnostic now lists bounded actual source
+  line numbers rather than only saying the Projects screen is wrong.
+- The `--check` pass first gathers **all independently failing
+  installed Python module patches** into one bounded read-only error
+  report, instead of stopping at the first module. It does not
+  modify the installed app.
+- Added three further offline tests for unanticipated installed-only
+  Projects help strings, rejection of old identity comparisons, and
+  multi-error collection without modifying any originals. The
+  Beta150 targeted suite now has **20 tests**.
+
+The **20-test** suite and installed-runtime check have not yet
+run on the owner's Mac. This is not a verified installation or
+hardware-restore result. Keep the existing FM817 firmware and all
+historic backup libraries intact.
+
 ## Mac commands: first VERIFY, then install new full app
 
 ```bash
