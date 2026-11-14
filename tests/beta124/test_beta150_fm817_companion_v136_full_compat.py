@@ -195,6 +195,40 @@ class FM817CompleteCompatibility(unittest.TestCase):
         self.assertIn("def send_sample(",patched)
         self.assertIn("def send_dx7(",patched)
 
+    def test_installed_project_ui_already_updated_is_valid_noop(self):
+        # Regression from the real owner's 15/15 Mac test PASS followed
+        # by --check STOP: the installed 1.3.5 project page had already
+        # received its FM817 captions from earlier Companion installers.
+        # The patch must accept an already-correct page without changing
+        # its byte contents, but reject missing read/write/MIDI routes.
+        ready=v136("bboy_projectui.py")
+        self.assertIn("FM817",ready)
+        self.assertIn("fm816_ram_restore.send_to_device(",ready)
+        self.assertIn("future_project_backup.get_from_device(",ready)
+        self.assertIn('self.queue.put(("ports",ports))',ready)
+        self.assertEqual(b.patch_file("bboy_projectui.py",ready),ready)
+        with self.assertRaises(b.Stop):
+            b.patch_file("bboy_projectui.py",
+                         ready.replace("future_project_backup.get_from_device(",
+                                       "legacy_broken_backup("))
+        with self.assertRaises(b.Stop):
+            b.patch_file("bboy_projectui.py",
+                         ready.replace('self.queue.put(("ports",ports))',
+                                       'pass # disabled worker refresh'))
+
+    def test_idempotent_ui_exception_cannot_disable_fm817_runtime_audit(self):
+        source=(ROOT/"scripts/install_beta150_fm817_companion_v136.py").read_text()
+        self.assertIn("LABEL_ONLY_IDEMPOTENT=(",source)
+        self.assertIn('name in LABEL_ONLY_IDEMPOTENT',source)
+        self.assertIn("full original A/B/C batch + DX7/Sample transfer controls missing",
+                      source)
+        self.assertIn('FM817 project RAM upload or firmware-neutral read-only backup missing',
+                      source)
+        self.assertIn('FM817 project RAM upload, read-only save, or Tk-safe refresh missing',
+                      source)
+        self.assertIn('complete installed Bank Transfer retains obsolete firmware identity',
+                      source)
+
     def test_Bass_ui_no_longer_advertises_retired_FM812_firmware(self):
         ui=v136("bboy_beta123_bass_ui.py")
         ast.parse(ui)
