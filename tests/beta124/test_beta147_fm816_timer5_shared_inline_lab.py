@@ -144,6 +144,24 @@ class SourceLab(unittest.TestCase):
         with self.assertRaises(parent.Stop):
             b.source_with_irq(altered)
 
+    def test_review_output_is_source_addressed_and_preserves_old_evidence(self):
+        original=b.variants(self.source,"irq")
+        updated=original.replace("noinline,used", "noinline,used,optnone", 1)
+        self.assertNotEqual(original,updated)
+        first=b.review_output_dir("irq",original)
+        repeated=b.review_output_dir("irq",original)
+        revised=b.review_output_dir("irq",updated)
+        self.assertEqual(first,repeated)
+        self.assertNotEqual(first,revised)
+        self.assertEqual(first.parent,b.DEST/"irq")
+        self.assertEqual(revised.parent,b.DEST/"irq")
+        self.assertEqual(first.name,"source-"+parent.sha(original.encode("utf-8")))
+        self.assertEqual(revised.name,"source-"+parent.sha(updated.encode("utf-8")))
+        self.assertNotEqual(first,b.DEST/"irq")
+        self.assertTrue(first.name.startswith("source-"))
+        with self.assertRaises(parent.Stop):
+            b.review_output_dir("../unsafe",original)
+
     def test_all_variants_remain_source_only_and_writes_refused(self):
         path=ROOT/"scripts/beta147_fm816_timer5_shared_inline_lab.py"
         code=path.read_text()
@@ -163,7 +181,10 @@ class SourceLab(unittest.TestCase):
                   "B147_FAST_FN", "fm1__sr_latch",
                   "shared input helper not fully inlined:",
                   'tick[0]["section"]==".ram_text"',
-                  "fm1_input_scan(); /* fail-closed boot fallback */")
+                  "fm1_input_scan(); /* fail-closed boot fallback */",
+                  "def review_output_dir(which, candidate):",
+                  'return DEST/which/("source-"+digest)',
+                  "out=review_output_dir(which,candidate)")
         for marker in required:
             self.assertTrue(marker in code,
                             "missing B147 link/safety gate: "+marker)
