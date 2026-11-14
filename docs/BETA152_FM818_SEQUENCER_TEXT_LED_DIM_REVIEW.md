@@ -73,6 +73,34 @@ brightness. The perceived ratio depends on the LED, ambient light and
 actual scan load. Physical stability and visible dimness **must be
 confirmed** on hardware, not inferred from the source alone.
 
+## First owner Mac test — offline fixture hash versus native baseline
+
+Owner's first Beta152 Mac attempt ran **11 tests, one failure**.
+The failed test incorrectly asserted that its *synthetic* B147 source
+reconstructed from `hardware/ac791n/reference/FM793_verified_source.c`
+would hash identically to the **actual user-linked B147** source.
+
+- FM793-based synthetic fixture SHA-256:
+  `841d23b724add054e5df298040eb75086cc5a6db92f8f6ed974aaf4aa371882b`
+- Owner-linked B147 `combined` source SHA-256:
+  `a03ca801dd61dc2cd4690f53ba93aa15fdff07b7372b05e8fe15535df39184bd`
+- Owner-linked B147 native app SHA-256:
+  `fdfe12a7946fc50a6973408b009f26c4a9badf86cbf3d34bb02993071e6b628c`
+
+These two generated C files are **not identical**. The fixture begins
+at the saved FM793 reference; the production linker path starts with
+`beta136_fm816_mpc_review.validated_baseline()` at the independently
+verified Beta126 generated firmware source, then reconstructs Beta138
+and B147. The production `parent_source()` still verifies the exact
+**a03ca8** SHA and the exact B138/native artifacts before proceeding.
+
+**Corrected only the test**, NOT the build fingerprint or source.
+The suite now has **12 tests**: it verifies the FM793 fixture hash
+separately and exercises the real `parent_source()` SHA gate under a
+mocked fixture input, including an explicit fail-closed rejection of
+an unmatched native parent. The 12-test suite and Mac native link are
+not yet rerun by the owner. No actual firmware or sound files changed.
+
 ## Current source and native build arrangement
 
 Branch: `feature/fm818-b152-seq-text-led-dim-review`, based
