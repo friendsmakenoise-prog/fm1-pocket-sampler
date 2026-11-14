@@ -1,0 +1,127 @@
+# Beta152 — FM818 SEQ text recovery + real dim page LEDs
+
+**Owner evidence, 14 November 2026:** FM817 Beta148 firmware booted,
+sound-profile restore completed with **all changed components passing
+physical readback**, and the **buttons no longer flicker**. Restore UI
+generated a verified *Before Restore* physical backup and instructed
+the owner to reboot before playback. Do not alter the current FM817
+firmware, app's sound-transfer protocol, drum-bank bank contents,
+sample/project storage or known-good backup.
+
+Owner photograph (Drum Sequence / RIM): the **BAR / STEP** navigation
+caption on the second row is half-height. The user requests dimly
+illuminated *available* controls on each page, with focused/active
+controls full brightness, without reintroducing LED strobe/flicker.
+
+## Confirmed text-clipping root cause
+
+- Beta136's combined MPC display changed **24px × 10** LCD strips
+  to **16px × 15** strips for lower display-buffer RAM.
+- The Drum sequencer `bb52_render()` still gates **both** its
+  navigation line and grid with `sy + BB903_STRIP_H > 44u`.
+- The nav glyphs start at **y=29** and occupy rows **29..35**.
+  A 16px strip `sy=16` (rows 16..31) fails the old
+  `16+16>44` condition. The next strip `sy=32` draws
+  rows 32..35. That drops the first **3 of 7** glyph rows, matching
+  the user's photograph.
+- Change **only** this Drum sequence visibility condition to
+  `sy + BB903_STRIP_H > 29u`. Keep the actual 4×16 sequencer
+  grid starting at y44 unchanged. At `sy=16`, the caption's top
+  3 rows are rendered; at `sy=32`, the bottom 4.
+- A/B/C/FM and Bass sequencing functions are **byte-identical**.
+
+## Physical LED dimming — native pinned Sloop capability
+
+Pinned source:
+`isod89/sloop-fm1` HAL at
+`d691ba7b2d922f1a1f41a3622cffe29ce41c5506`,
+`firmware/hal/fm1_input.h`.
+
+This exact original HAL already has two physical brightness layers:
+
+- `fm1_led[col]`: **bright**, kept lit through the column's regular
+  ~95us matrix tick;
+- `fm1_led_dim[col]`: **dim**, ~4us (`FM1_GLOW_NS=4000`)
+  short pulse **every** 11-column frame (~910Hz); full brightness
+  automatically wins over dim where masks overlap.
+- Optional `fm1_led_bg` background isn't used by this change.
+
+Beta147/148 FM817 already uses one successful **10kHz Timer5**
+matrix/key/LED scanner. Beta152 retains the **same** ISR, scan function,
+key matrix, boot polling fallback and atomic full-bright publication.
+It adds a corresponding **foreground dim staging array**, an IRQ-owned
+`bb152_irq_dim` array, a foreground-only dim-key mapping helper, and
+publishes both bright and dim masks in **one** existing CLI-protected
+`bb145_led_publish()`. No extra interrupts, duplicate 595 writes,
+new flash/NOR protocol, or software low-frequency PWM.
+
+### Page-by-page lighting classification
+
+| Page / context | Full brightness | Dim glow for available actions |
+|---|---|---|
+| HOME | HOME selected, existing selected/active states | PLAY, SEL, SAVE and other already available controls |
+| SAMPLER / EDIT | EDIT when active; current A/B/C track; live PLAY/REC | other A/B/C tracks, SEQ, GLO and page action controls |
+| SEQ A/B/C | SEQ; selected A/B/C track; active PLAY/REC / selected mode | other A/B/C tracks, FX apply-quantise, ARP click, GLO tools, SEL, EDIT, OCT± |
+| SEQ FM | SEQ; active FM note edit, PLAY/REC | FX, ARP, GLO, SEL, OCT± and other actual page controls |
+| SEQ DRUM | SEQ; the selected unmuted drum pad; active PLAY/REC | all other 16 pads, FX/ARP/GLO/SEL/EDIT/OCT± |
+| BASS SEQ | SEQ; active PLAY/REC, mute/timing state | real FX, ARP, GLO, SEL, OCT± buttons (older mask lit only SEQ/REC) |
+| DRUM pads | selected unmuted drum | other sample pads as landmarks |
+| MIXER / SYNTH / BASS | existing active state lighting and track status | pages' existing available button mask without forcing every button full |
+
+"Dim" is a real HAL pulse layer, not blinking or simulated reduced
+brightness. The perceived ratio depends on the LED, ambient light and
+actual scan load. Physical stability and visible dimness **must be
+confirmed** on hardware, not inferred from the source alone.
+
+## Current source and native build arrangement
+
+Branch: `feature/fm818-b152-seq-text-led-dim-review`, based
+on the owner-successful FM817/B148 firmware branch (not Companion).
+New:
+`scripts/beta152_fm818_seq_led_dim_lab.py`.
+Tests:
+`tests/beta124/test_beta152_fm818_seq_led_dim_lab.py`.
+
+These reconstruct the exact B147 combined source, pinned SHA-256
+`a03ca801dd61dc2cd4690f53ba93aa15fdff07b7372b05e8fe15535df39184bd`;
+the owner's B147 native SHA-256 was
+`fdfe12a7946fc50a6973408b009f26c4a9badf86cbf3d34bb02993071e6b628c`.
+The revised native link is separate and content-addressed.
+
+**Next Mac commands** (development review only):
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git fetch origin
+git switch --track origin/feature/fm818-b152-seq-text-led-dim-review
+
+python3 -m unittest discover -s tests/beta124 -p 'test_beta152_fm818_seq_led_dim_lab.py' -q && \
+python3 scripts/beta152_fm818_seq_led_dim_lab.py --source-only && \
+python3 scripts/beta152_fm818_seq_led_dim_lab.py --link-review
+```
+
+A successful source-only review **doesn't yet prove** the extra dim
+layer links or meets RAM/flash reserves. The Mac-native review must
+confirm Timer5 `bb145_timer5_irq` and `fm1_input_tick` in SRAM,
+`bb152_irq_dim` in .bss/.data, 15,360-byte double LCD strips,
+≥3KiB free static RAM and ≥4KiB code-to-BBD1 gap.
+It preserves full USB/dx7/drum markers, audio and project code.
+
+This script does **not package or flash a FWSC**. When the revised
+JieLi link passes, prepare a **separate versioned FM818 experimental
+package** with the reviewed FM817 drum-bank bytes and independent
+CRC/SHA verification. This is a manual, owner-controlled development
+step, not an automatic firmware install. Preserve the current working
+FM817 firmware and archive and avoid unique songs during first tests.
+
+Owner-directed deliberate power-cut fault injection remains
+**deferred**. Real normal-operation checks (especially dimming
+impact on audio latency, refresh, keys and project loading) are
+still needed before calling an experimental build stable.
+
+## Status
+
+Source implementation and regression tests committed; **new Mac tests,
+new native link, and physical LED dimness are not yet verified**.
+No USB/MIDI/NOR/firmware writes have been executed by this work.
