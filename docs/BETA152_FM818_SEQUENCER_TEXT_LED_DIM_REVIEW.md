@@ -101,6 +101,45 @@ mocked fixture input, including an explicit fail-closed rejection of
 an unmatched native parent. The 12-test suite and Mac native link are
 not yet rerun by the owner. No actual firmware or sound files changed.
 
+## Owner Mac native linker failure — TIMER4 helper distance
+
+Owner ran the corrected Beta152 checks on 14 November 2026:
+
+- **12/12 offline tests passed.**
+- **Source-only review passed**, output SHA-256
+  `dc0e09ca8e5abb275576c089fb1cdc67909f7ff0c9d2aee44e45a0fad14fca79`
+  (pre-fix source, kept immutable in the content-addressed review folder).
+- First Mac-native JieLi link failed specifically with
+  `R_PI32V2_LONG_JUMP_23M2 against fm1_ticks` in
+  `fm1_input_tick` at `.ram_text+0xca`.
+- No binary link success, no FWSC, no firmware flash or physical
+  LED test resulted from this attempt.
+
+**Actual cause:** In pinned Sloop `firmware/hal/fm1_time.h`,
+`fm1_ticks()` is `static inline uint32_t fm1_ticks(void)`, a helper
+that simply returns the *volatile* `FM1_T4_CNT` TIMER4 peripheral
+register at `0x10804`. It is not a RAM data variable.
+With the new dim glow branch, `-Os` chose an **out-of-line call**
+to this flash-resident helper from the fast-RAM
+`fm1_input_tick()`. The Pi32v2 long-jump relocation cannot reach
+across the RAM/flash address gap. The proven non-dim B147 binary did
+not hit this branch.
+
+**Targeted native fix in B152:** Immediately before including the
+pinned Sloop `fm1_input.h`, define the *function-like* macro
+`#define fm1_ticks() FM1_T4_CNT`. The already included pinned
+`fm1_time.h` defines `FM1_T4_CNT` as the same volatile MMIO read.
+`#undef fm1_ticks` immediately after that input HAL include. This
+forces each tick timestamp inside the RAM IRQ scanner to read TIMER4
+directly, with no XIP function call, while leaving all foreground
+uses of `fm1_ticks()` unchanged. There is no second timer, no
+modified Timer5 IRQ rate and no changed dim pulse duration.
+
+New regression tests check the exact HAL-only definition/undef
+ordering and fail closed if `fm1_time.h` moves. Focused Beta152
+tests now **14** and the revised native link have **NOT YET been
+run on the owner's Mac**.
+
 ## Current source and native build arrangement
 
 Branch: `feature/fm818-b152-seq-text-led-dim-review`, based
