@@ -48,6 +48,23 @@ attributes can place a function in `.ram_text` and a const table in
 `.data`. **No Beta146 Mac JieLi native link, timing test or hardware test
 has yet been performed.**
 
+## Owner's first Beta146 test and guard repair
+
+The first owner Mac `python3 -m unittest discover -s tests/beta124 -q`
+returned `Ran 273 tests`, `FAILED (errors=2)`. Both new Beta146
+tests stopped in source generation before any B146 native-link run.
+The source guard searched for zero occurrences of `fm1__sr_word(`,
+but B146 deliberately introduces exactly one forward declaration
+`static void fm1__sr_word(uint32_t) BB146_FAST_FN;` while removing
+the original foreground GPIO writer. This was a false positive.
+
+The guard now requires that exact one declaration and rejects a second
+scanner call. The test suite mirrors the distinction and includes a new
+negative test for a genuinely extra foreground shift-register call.
+
+These are source/test corrections only; **the corrected B146 test suite and
+native-link results are not yet verified on the owner's Mac**.
+
 ## Next owner Mac commands (no firmware, NOR, USB or MIDI writes)
 
 Inspect the current checkout first; preserve uncommitted changes.
