@@ -151,6 +151,35 @@ Next step: pull the latest B147 branch and rerun focused tests, source-only
 IRQ and native-link IRQ in that order. Stop and report the output on any
 error. Neither manual directory deletion nor force reset is required.
 
+## Owner-Mac native link milestone — IRQ-only PASS
+
+The owner's revised Beta147 `irq` review from 14 November 2026 produced:
+
+- **7/7 focused tests PASS**.
+- **IRQ source-only generation PASS**.
+- **IRQ JieLi native link + post-link symbol/section gates PASS**.
+- **Native application 345,848 B** (Beta138 344,784 B; +1,064 B).
+- **Free linked static RAM 10,928 B** (Beta138 11,184 B; −256 B).
+- **Gap to BBD1 6,120 B** (Beta138 7,184 B; −1,064 B).
+- Immutable owner output:
+  `irq/source-5c19efe73b289ba0b01ac61a825eab3856097f129b2e49bfb820d269311a20ac/Beta147_irq_Link_Review.json`
+  inside `hardware/ac791n/build/beta147_fm816_timer5_shared_inline_review/`.
+
+The native compiler emitted 12 warnings. Most are older unused-variable or
+missing-braces warnings; **the undefined internal `fm1_fault` reference
+remains an explicit unresolved IRQ integration concern**. This success does
+not approve firmware packaging or physical flashing.
+
+The IRQ-only build establishes link feasibility and section-symbol checks,
+**not LED flicker improvement, real-time IRQ safety, XIP/NOR isolation or
+hardware behaviour**. The `combined` variant and complete regression suite
+have not yet been reported by the owner.
+
+Next: use the unchanged Beta147 script with `--source-only --variant combined`
+and then `--link-review --variant combined`; if both pass, run the full
+`python3 -m unittest discover -s tests/beta124 -q` regression suite.
+Do not flash any Beta147 review output.
+
 ## Still blocking any hardware firmware candidate
 
 1. A full transitive disassembly proof must establish no XIP code/data access
