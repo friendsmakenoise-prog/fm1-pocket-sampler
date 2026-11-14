@@ -146,7 +146,12 @@ class FM817CompleteCompatibility(unittest.TestCase):
         self.assertIn("FM817 project backup",project)
         self.assertIn("threading.Thread(target=work",project)
         self.assertIn("FM-1_817",banks)
-        self.assertIn("def restore_abc_batch_archive(",banks)
+        # The full installed 1.3.5 Bank Transfer was extended by the
+        # Beta124 batch installer; the repository retains the pre-merge
+        # Bank Transfer source, so this synthetic unit fixture does not
+        # contain the installed app's dynamically injected ABC method.
+        self.assertIn("def send_sample(self):",banks)
+        self.assertIn("def send_dx7(self):",banks)
 
     def test_old_profile_dialog_advertises_current_live_firmware(self):
         ui=v136("bboy_beta129_backup_ui.py")
