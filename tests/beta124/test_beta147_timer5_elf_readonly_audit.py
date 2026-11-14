@@ -77,7 +77,7 @@ class OfflineAudit(unittest.TestCase):
             }
             paths["source"].write_bytes(b"not actual linked B147 source")
             paths["binary"].write_bytes(b"fake")
-            paths["elf"].write_bytes(b"\\x7fELF")
+            paths["elf"].write_bytes(b"\x7fELF")
             # Reject mismatched digest even if a JSON record pretends to pass.
             import json
             info = {
