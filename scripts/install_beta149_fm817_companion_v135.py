@@ -138,6 +138,62 @@ def patch_bank(text):
     return text
 
 
+
+def patch_project_ui(text):
+    """Move Project Sync CoreMIDI enumeration off Tk callbacks as well.
+
+    Full Companion has TWO independent refresh buttons/timers. Fixing Bank
+    Transfer alone does not remove this second Tk->RtMidi reentrancy.
+    """
+    text=once(text,
+              "self.queue=queue.Queue();self.working=False",
+              "self.queue=queue.Queue();self.working=False;self._port_refreshing=False",
+              "bboy_projectui.py")
+    a=text.index("    def refresh(self):")
+    b=text.index("    def _begin(self,action,worker):",a)
+    old=text[a:b]
+    need("bboy_usb.list_ports()" in old and
+         "self.inbox['values']=ports.inputs" in old,
+         "old synchronous Project Sync MIDI refresh differs")
+    replacement='''    def refresh(self):
+        if self.working or self._port_refreshing:
+            return
+        self._port_refreshing=True
+        self.status.set("Checking FM-1 MIDI ports in background…")
+        def work():
+            try:
+                ports=bboy_usb.list_ports()
+                self.queue.put(("ports",ports))
+            except Exception as exc:
+                self.queue.put(("ports_error",str(exc)))
+        threading.Thread(target=work,daemon=True).start()
+
+'''
+    text=text[:a]+replacement+text[b:]
+    marker="                if kind=='progress':\n"
+    revised='''                if kind in ("ports","ports_error"):
+                    self._port_refreshing=False
+                    if kind=="ports":
+                        ports=payload
+                        self.inbox["values"]=ports.inputs
+                        self.outbox["values"]=ports.outputs
+                        pair=bboy_usb.likely_pair(ports)
+                        if self.in_var.get() not in ports.inputs:
+                            self.in_var.set(pair[0] if pair else "")
+                        if self.out_var.get() not in ports.outputs:
+                            self.out_var.set(pair[1] if pair else "")
+                        self.status.set("FM817 MIDI ports refreshed; choose FM-1 IN/OUT.")
+                    else:
+                        self.status.set("MIDI port refresh failed: "+str(payload))
+                elif kind=='progress':
+'''
+    text=once(text,marker,revised,"bboy_projectui.py")
+    need(text.count("bboy_usb.list_ports()")==1 and
+         'threading.Thread(target=work,daemon=True).start()' in text,
+         "Project Sync MIDI enumeration still unsafe on main Tk thread")
+    return text
+
+
 def patch_file(name,content):
     need(name in PATCHED,"unapproved Companion source mutation: "+name)
     src=content
@@ -188,6 +244,7 @@ def patch_file(name,content):
         need('PHRASE="RESTORE VERIFIED FM816 PROFILE"' in src,
              "profile restore consent contract changed")
     if name=="bboy_projectui.py":
+        src=patch_project_ui(src)
         src=src.replace("FM816 project recalled to RAM.",
                         "FM817 project recalled to RAM.")
     if name=="bboy_beta128b_crate.py":
