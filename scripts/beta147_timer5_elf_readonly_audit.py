@@ -26,7 +26,7 @@ EXTRA = ("fm1_fault", "fm1_fault_c", "fm1_irq_init", "fm1_irq_attach",
          "fm1_input_scan", "fm1_timer5_start", "fm1_timer5_ack")
 DANGER = ("fm1__frame", "fm1__keys", "fm1__key", "fm1__sr_word",
           "fm1__sr_bit", "fm1__sr_latch", "fm1__led_lines", "fm1__rows")
-LABEL = re.compile(r"^\\s*[0-9a-fA-F]+\\s+<([^>]+)>:\\s*$")
+LABEL = re.compile(r"^\s*[0-9a-fA-F]+\s+<([^>]+)>:\s*$")
 
 
 class Stop(RuntimeError):
@@ -80,7 +80,7 @@ def provenance(which: str, paths):
          info.get("gap_to_BBD1", 0) >= 4096,
          "review memory reserve gate not met")
     with paths["elf"].open("rb") as f:
-        need(f.read(4) == b"\\x7fELF", "linked ELF has invalid signature")
+        need(f.read(4) == b"\x7fELF", "linked ELF has invalid signature")
     return info
 
 
