@@ -103,6 +103,18 @@ class FM817FullCompanion(unittest.TestCase):
         self.assertIn('def upload(self):',result)
         self.assertIn("messagebox.askyesno('Replace FM-1 RAM song?'",result)
 
+    def test_port_refreshes_are_serialised_in_shared_usb_helper(self):
+        original=(ROOT/"companion/bboy_usb.py").read_text()
+        updated=b.patch_file("bboy_usb.py",original)
+        ast.parse(updated)
+        self.assertIn("_PORT_SCAN_LOCK=threading.Lock()",updated)
+        self.assertIn("with _PORT_SCAN_LOCK:",updated)
+        self.assertIn("mido.get_input_names()",updated)
+        self.assertIn("mido.get_output_names()",updated)
+        self.assertIn("def probe_identity(",updated)
+        self.assertIn("_ID_REQ=",updated)
+        self.assertEqual(updated.count("def list_ports()->MidiPorts:"),1)
+
     def test_unknown_or_stale_paths_fail_closed(self):
         with self.assertRaises(b.Stop):
             b.patch_file("bboy_usbsomething.py","FM-1_816")
