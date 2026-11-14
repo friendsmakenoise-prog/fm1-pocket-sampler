@@ -26,7 +26,7 @@ import beta136_fm816_mpc_review as parent
 import beta138_fm816_led_lcd_audit as audit
 
 B138=ROOT/"hardware/ac791n/build/beta138_fm816_mpc_ui_review/combined"
-DEST=ROOT/"hardware/ac791n/build/beta147_fm816_timer5_ram_link_review"
+DEST=ROOT/"hardware/ac791n/build/beta147_fm816_timer5_shared_inline_review"
 VARIANTS=("ui","irq","combined")
 EXPECTED_B138_NATIVE="220c3ce6dba6512e12baaca9151b623ff9d8ceec1ccd805119b1bca84576ac14"
 SOURCE_TEMPLATE="B147_FM816_{variant}_REVIEW_ONLY_DO_NOT_FLASH.c"
