@@ -80,11 +80,34 @@ def patch_led_driver(src):
         "#define fm1_led bb145_irq_led\n"
         "#define fm1_led_dim bb152_irq_dim\n",
         "Sloop dim layer aliases IRQ SRAM")
+    # The pinned fm1_time.h defines fm1_ticks() as a merely
+    # 'static inline' TIMER4 register accessor. The new glow branch of
+    # fm1_input_tick() causes JieLi -Os to emit an OUT-OF-LINE flash call.
+    # A RAM tick cannot use that 23-bit long jump across XIP/RAM space.
+    # For the HAL include ONLY, read the exact same volatile TIMER4 CNT
+    # register directly; no function call, no changed clock/timer state.
+    # fm1_time.h is already included earlier in the verified C source.
+    need(src.count('#include "fm1_time.h"')==1,
+         "pinned TIMER4 register definition/header not present")
+    src=once(src,
+        "#define fm1_led_dim bb152_irq_dim\n",
+        "#define fm1_led_dim bb152_irq_dim\n"
+        "/* Only while importing the Sloop input HAL. Keep TIMER4 reads\n"
+        " * directly in the RAM timer ISR; do not out-line fm1_ticks(). */\n"
+        "#define fm1_ticks() FM1_T4_CNT\n",
+        "inline TIMER4 counter access in ISR; no XIP helper call")
     src=once(src,
         "#undef fm1_led\nstatic volatile __typeof__(bb145_irq_in) fm1_in;",
-        "#undef fm1_led\n#undef fm1_led_dim\n"
+        "#undef fm1_led\n#undef fm1_led_dim\n#undef fm1_ticks\n"
         "static volatile __typeof__(bb145_irq_in) fm1_in;",
-        "restore foreground dim alias")
+        "restore foreground aliases after Sloop header")
+    need(src.count("#define fm1_ticks() FM1_T4_CNT")==1
+         and src.count("#undef fm1_ticks")==1
+         and src.index('#include "fm1_time.h"')<
+             src.index("#define fm1_ticks() FM1_T4_CNT")<
+             src.index('#include "fm1_input.h"')<
+             src.index("#undef fm1_ticks"),
+         "TIMER4 accessor alias escaped its HAL-only boundary")
     src=once(src,
         "static uint8_t fm1_led[FM1_NCOL];               /* foreground LED staging */",
         "static uint8_t fm1_led[FM1_NCOL];               /* foreground LED staging */\n"
