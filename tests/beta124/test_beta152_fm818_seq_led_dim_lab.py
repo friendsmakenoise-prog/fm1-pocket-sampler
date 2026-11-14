@@ -101,6 +101,36 @@ class SourceReview(unittest.TestCase):
         self.assertNotIn("PWM_PHASE",s)
         self.assertNotIn("for(i=0u;i<FM1_NCOL;i++)bb145_irq_led[i]=fm1_led[i];",s)
 
+    def test_glow_tick_uses_direct_timer4_mmio_no_xip_long_jump(self):
+        # B152 owner's Mac native link initially STOPped in .ram_text:
+        # R_PI32V2_LONG_JUMP_23M2 against fm1_ticks. The pinned
+        # fm1_time.h has static-inline (NOT always_inline) fm1_ticks(),
+        # so -Os put its out-of-line helper in flash. An IRQ RAM scanner
+        # must read that exact volatile TIMER4 CNT directly.
+        src=self.new
+        self.assertEqual(src.count("#define fm1_ticks() FM1_T4_CNT"),1)
+        self.assertEqual(src.count("#undef fm1_ticks"),1)
+        self.assertEqual(src.count('#include "fm1_time.h"'),1)
+        self.assertLess(src.index('#include "fm1_time.h"'),
+                        src.index("#define fm1_ticks() FM1_T4_CNT"))
+        self.assertLess(src.index("#define fm1_ticks() FM1_T4_CNT"),
+                        src.index('#include "fm1_input.h"'))
+        self.assertLess(src.index('#include "fm1_input.h"'),
+                        src.index("#undef fm1_ticks"))
+        self.assertIn("static void fm1_input_tick(void) BB147_FAST_FN;",src)
+        self.assertIn("fm1_input_tick();",src)
+        self.assertEqual(self.previous.count("#define fm1_ticks() FM1_T4_CNT"),0)
+        # The macro is temporarily scoped to the Sloop HAL, not the
+        # foreground audio/timeline timebase in remaining app functions.
+        self.assertIn("#undef fm1_ticks\nstatic volatile",src)
+
+    def test_reject_non_pinned_timer4_accessor_header(self):
+        bad=self.previous.replace('#include "fm1_time.h"',
+                                  '#include "fm1_other_time.h"',1)
+        with self.assertRaisesRegex(b.parent.Stop,
+                                    "pinned TIMER4 register definition"):
+            b.patch_led_driver(bad)
+
     def test_led_pub_is_atomic_for_both_full_and_dim(self):
         s=self.new
         start=s.index("static void bb145_led_publish(void)")
