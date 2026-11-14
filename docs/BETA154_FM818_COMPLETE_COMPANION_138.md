@@ -141,5 +141,5 @@ these reversible experiments. Ordinary physical play, recovery,
 sample integrity and boot checks remain relevant.
 
 **Status:** uploaded FM818 binary independently inspected;
-1.3.8 full installer and 18 focused offline tests committed.
+1.3.8 full installer and 19 focused offline tests committed.
 **Mac installer/test PASS and physical FM818 trial still pending**.
