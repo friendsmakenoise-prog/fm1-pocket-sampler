@@ -264,7 +264,7 @@ class CompleteFM818(unittest.TestCase):
                        "ota_fwrite(","M-UPGRADE(","send_firmware("):
             self.assertNotIn(marker,s)
         self.assertIn("os.rename(staged,dest)",s)
-        self.assertIn("prior.prior.prior.previous.previous",s)
+        self.assertIn("prior.prior.prior.prior.previous.previous",s)
         self.assertIn("NO USB / NO MIDI / NO NOR",s)
 
 
