@@ -254,6 +254,63 @@ proof. The full disassembly, memory references, ISR entry/exit, IRQ63 vector,
 fault handling and flash busy windows still need manual engineering review
 before a separate hardware trial can be contemplated.
 
+## Owner-Mac read-only ELF audit — symbol provenance PASS, instruction parsing incomplete
+
+The owner ran `test_beta147_timer5_elf_readonly_audit.py` on 14 November
+2026: **5/5 PASS**. The read-only audit of the exact combined native build
+confirmed the C/source hash, native SHA-256
+`fdfe12a7946fc50a6973408b009f26c4a9badf86cbf3d34bb02993071e6b628c`,
+binary size and non-flash report. Actual `objdump -h/-t` findings:
+
+| ELF section | Address | Size |
+|---|---|---:|
+| `.text` (flash XIP) | `0x02000120` | 335,088 B |
+| `.ram_text` | `0x01C00000` | 10,308 B |
+| `.data` | `0x01C08000` | 468 B |
+| `.bss` | `0x01C081E0` | 86,896 B |
+
+The symbol table contains unique fast-RAM functions:
+
+- `fm1_input_tick` at `0x01C00000`, 784 B.
+- `bb145_timer5_irq` at `0x01C0282C`, 24 B.
+- Eight shared input/LED helper symbols are absent (consistent with
+  intentional inlining, **not a full transitive safety proof**).
+- `fm1_input_scan` remains in flash at `0x020114D6`, 804 B,
+  consistent with retained foreground boot fallback.
+- **No `fm1_fault`, `fm1_fault_c` or `fm1_irq_init` symbols survived
+  the linked ELF.** Some functions may be inlined/garbage collected, so a
+  missing symbol is not proof that there is no other interrupt mechanism.
+  Nonetheless, the pinned Sloop HAL's expected exception/fatal-vector
+  setup is **not established** in this build.
+
+The vendor `objdump -d -j .ram_text` returned 3,299 lines, but the
+first version of the parser located **zero named-function labels**.
+Consequently, despite the earlier command's exit code 0, **no actual
+interrupt instructions were reviewed**, and no NOR/XIP safety conclusion
+can be drawn.
+
+The read-only utility has now been changed to locate the two RAM routines
+using the actual symbol table's **start VMAs and byte sizes**, not only
+text labels. It refuses to proceed if no instruction is found at those exact
+addresses and prints no more than 12 raw disassembly lines as a format
+diagnostic. Added regression fixtures for vendor-style address-only
+disassembly, missing addresses, incorrect symbol sections and output bounds.
+This change is an inspection fix, **not** a firmware or ISR change.
+
+The pinned Sloop HAL `fm1_irq.h` declares application-provided `fm1_fault`,
+has `fm1_irq_init()` to initialise and own all 128 IRQ vectors, and
+`fm1_irq_attach()` to write the vector for IRQ 63; `crt0.S` merely
+disables interrupts and calls the application's C start routine.
+Whether FM816 already owns those vectors or has an alternate fault path
+must be established before any Timer5 interrupt is enabled in hardware.
+Do not blindly call `fm1_irq_init()`, since it resets **all** vectors and
+can destroy existing audio, USB, or exception ownership.
+
+Next owner Mac run: pull the current Beta147 branch, run the focused
+`test_beta147_timer5_elf_readonly_audit.py` tests, then invoke the read-only
+audit with `--variant combined`. Return its bounded instruction excerpts
+or the compact unrecognised-disassembly diagnostic.
+
 ## Still blocking any hardware firmware candidate
 
 1. A full transitive disassembly proof must establish no XIP code/data access
