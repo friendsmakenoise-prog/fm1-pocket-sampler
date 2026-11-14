@@ -207,7 +207,10 @@ static void bb64_input_scan(void)
     need(source.count("bb145_timer5_begin();")==1
          and source.count("bb145_led_publish();")==1
          and source.count("fm1_input_tick();")==1
-         and source.count("fm1__sr_word(")==0,
+         # The B146 fast-RAM *declaration* is expected once, but the
+         # original foreground column-drive call must be absent.
+         and source.count("static void fm1__sr_word(uint32_t) BB146_FAST_FN;")==1
+         and source.count("fm1__sr_word(")==1,
          "second GPIO column scanner or missing timer bridge")
     # All save/load/NOR/USB code is kept byte-for-byte; this is a compile
     # experiment, not permission to run IRQs during flash operations.
