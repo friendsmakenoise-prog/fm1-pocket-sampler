@@ -119,6 +119,18 @@ class SourceLab(unittest.TestCase):
         with self.assertRaises(parent.Stop):
             b.variants(self.source,"wrong")
 
+    def test_rejects_second_foreground_column_drive_after_placing_ram_prototype(self):
+        # A RAM forward-declaration is permitted; an extra actual
+        # foreground shift-register call must still fail closed.
+        before="    bb_audio_init();\n    normal_loop();"
+        self.assertEqual(self.source.count(before),1)
+        altered=self.source.replace(
+            before,
+            "    fm1__sr_word(0x1234u); /* unintended second GPIO writer */\n"+before,
+            1)
+        with self.assertRaises(parent.Stop):
+            b.source_with_irq(altered)
+
     def test_all_variants_remain_source_only_and_writes_refused(self):
         path=ROOT/"scripts/beta146_fm816_timer5_ram_link_lab.py"
         code=path.read_text()
