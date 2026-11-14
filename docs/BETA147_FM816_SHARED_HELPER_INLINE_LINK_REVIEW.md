@@ -79,6 +79,42 @@ Never force-reset a dirty tree. Stop on the first error; send the exact native
 compiler/linker output. If both link reviews pass, run the complete
 `python3 -m unittest discover -s tests/beta124 -q` regression suite.
 
+## Second owner-Mac B147 attempt — post-link scanner symbol STOP
+
+Owner results: 6/6 focused tests **PASS**; `--source-only --variant irq`
+**PASS**. The JieLi native link progressed beyond the B145/B146 relocation
+failures and the source wrapper entered its **post-link ELF audit**:
+
+```text
+STOP: STOP B147 UI/LED review: required TIMER5 scanner missing from fast RAM
+```
+
+The old audit combined two different causes: a missing `fm1_input_tick`
+symbol, or the symbol in the wrong ELF section. We have not received the
+owner ELF symbol table, so **the exact cause of this STOP is unproven**.
+
+The scanner is a `static` source function compiled with `-Os`, so it may
+have been inlined into the Timer5 IRQ and garbage-collected as a separate
+symbol. The narrow follow-up changes **only** `BB147_FAST_FN` to
+`__attribute__((section(".ram_text"),noinline,used))`. That forces an
+inspectable, out-of-line scanner symbol while leaving the eight shared
+GPIO/key helpers explicitly `always_inline`.
+
+The native ELF audit now reports separately:
+- No unique emitted `fm1_input_tick` symbol (with observed matches).
+- Emitted `fm1_input_tick` in a section other than `.ram_text` (with
+  observed VMA).
+- A surviving out-of-line shared helper, or an existing resource STOP.
+
+A local host-Clang (`-Os -ffunction-sections`) smoke compile confirms this
+declaration style emits a local `fm1_input_tick`-style function symbol in
+`.ram_text` while inlining a shared helper. **It is not a native JieLi
+link or safety test.**
+
+No combined candidate was run because the commands used `&&`. After the
+next clean `irq` review, run the `combined` variant and then full tests.
+No firmware generation or physical access is permitted.
+
 ## Still blocking any hardware firmware candidate
 
 1. A full transitive disassembly proof must establish no XIP code/data access
