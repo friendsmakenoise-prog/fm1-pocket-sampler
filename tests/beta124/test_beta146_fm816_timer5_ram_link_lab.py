@@ -46,7 +46,10 @@ class SourceLab(unittest.TestCase):
         self.assertEqual(b.protected_functions(self.source,candidate,"irq"),13)
         self.assertEqual(candidate.count("fm1_input_tick();"),1)
         self.assertEqual(candidate.count("fm1_input_scan(); /* fail-closed boot fallback */"),1)
-        self.assertNotIn("fm1__sr_word(",candidate)
+        # The B146 RAM placement forward-declaration is not a scan call.
+        self.assertIn("static void fm1__sr_word(uint32_t) BB146_FAST_FN;",candidate)
+        self.assertEqual(candidate.count("fm1__sr_word("),1)
+        self.assertNotIn("fm1__sr_word(0xFFFFu^(1u<<p)",candidate)
         self.assertEqual(candidate.count("bb145_timer5_begin();"),1)
         self.assertEqual(candidate.count("bb145_led_publish();"),1)
         self.assertIn("fm1_timer5_start(bb145_timer5_irq,5u);",candidate)
