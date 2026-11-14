@@ -119,8 +119,12 @@ class BundledFM817Reference(unittest.TestCase):
         updated=b.patch_workflow(raw)
         self.assertIn(repr(b.ASSET_DIR),updated)
         self.assertIn(repr(b.FW_NAME),updated)
-        self.assertEqual(b.resource_path(b.DEST).name,b.FW_NAME)
-        self.assertEqual(b.resource_path(b.DEST).parent.name,b.ASSET_DIR)
+        # Real full-app runtime detection requires an installed .app.
+        # Unit tests must not assume the new 1.3.7 destination exists.
+        with patch.object(b,"runtime",
+                          return_value=Path("/tmp/fixture.app/Contents/Resources")):
+            self.assertEqual(b.resource_path(b.DEST).name,b.FW_NAME)
+            self.assertEqual(b.resource_path(b.DEST).parent.name,b.ASSET_DIR)
 
 
 if __name__=="__main__":
