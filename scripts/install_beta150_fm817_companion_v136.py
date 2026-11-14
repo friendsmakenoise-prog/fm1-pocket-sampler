@@ -171,10 +171,25 @@ def patch_file(name,raw):
              and "source_reads" in s,
              "FM817 drum physical-write gates changed")
     elif name=="bboy_beta120_banks.py":
-        # This is the full inherited Bank Transfer UI, not a protocol file.
+        # Real B149 regression: v1.3.5 accidentally rewrote FM-1_811
+        # labels in bboy_usb.py, NOT here. The complete inherited bank
+        # screen may therefore still warn that FM-1_811 is required.
+        # Retag UI strings only: actual transport clients remain the
+        # separately pinned, identity-checked FM817 implementations.
         s=s.replace("FM-1_816",NEW)
+        s=s.replace("FM-1_811",NEW)
         s=s.replace("FM816","FM817")
         s=s.replace("FM811","FM817")
+        s=s.replace(
+            "FM808: read-only identity / existing Companion remains usable. ",
+            "FM817: verified sample, DX7/Bass and drum transfers available. ")
+        s=s.replace("No firmware updater runs from Bank Transfer. FM817 is a review candidate ",
+                    "FM817 is installed; this panel handles verified sound transfers only. ")
+        s=s.replace("until separately approved and installed.",
+                    "Firmware updates remain a separate owner-operated action.")
+        need('FM-1_811' not in s and 'FM-1_816' not in s and
+             'FM-1_817' in s,
+             "retired FM811/FM816 UI permission text still present")
         need("_port_refreshing" in s and
              "self.events.put((\"ports\", ports))" in s and
              "bboy_usb.list_ports()" in s,
@@ -288,6 +303,9 @@ def audit_runtime(folder,patches=None):
          "BBOY_ABC_BATCH_RESTORE_V1" in banks and
          "def send_sample(" in banks and "def send_dx7(" in banks,
          "full original A/B/C batch + DX7/Sample transfer controls missing")
+    need("FM-1_811" not in banks and "FM-1_816" not in banks and
+         "FM-1_817" in banks,
+         "complete installed Bank Transfer retains obsolete firmware identity")
     bass=get("bboy_beta123_bass_ui.py")
     need("physical writes require FM817 and HOME+SELECT." in bass and
          "bass.prepare_patch(" in bass,
