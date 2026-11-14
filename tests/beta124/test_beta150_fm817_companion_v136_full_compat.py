@@ -133,6 +133,16 @@ class FM817CompleteCompatibility(unittest.TestCase):
         self.assertNotIn("Select previously audited FM816 FWSC",ui)
         self.assertNotIn("I ACCEPT FM816 APP FLASH RISK",ui+sender)
 
+    def test_advanced_original_drum_lab_uses_same_FM817_consent(self):
+        ui=v136("bboy_beta126_drum_ui.py")
+        ast.parse(ui)
+        self.assertIn('PHRASE="I ACCEPT FM817 APP FLASH RISK"',ui)
+        self.assertIn("return live.send(current,port,typed,",ui)
+        self.assertIn("plan.firmware_plain(",ui)
+        self.assertIn("Select exact reviewed FM817 FWSC",ui)
+        self.assertNotIn("I ACCEPT FM816 APP FLASH RISK",ui)
+        self.assertNotIn("TRANSFER one drum to FM816",ui)
+
     def test_portable_preview_uses_FM817_hash_and_retains_original_codec(self):
         panel=v136("bboy_beta131_portable_ui.py")
         self.assertIn('firmware_identity="FM-1_817"',panel)
