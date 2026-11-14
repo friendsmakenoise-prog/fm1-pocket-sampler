@@ -28,6 +28,13 @@ def v135(name):
             source=source.replace("FM-1_811","FM-1_816")
         if name=="bboy_projectui.py":
             source=source.replace(
+                "rec,_=sync.get_from_device(inp,out,lambda a,b:self.queue.put(('progress',(a,b))))",
+                "rec,_=future_project_backup.get_from_device(inp,out,lambda a,b:self.queue.put(('progress',(a,b))))")
+            source=source.replace(
+                "import bboy_projectfile as projects\n",
+                "import bboy_projectfile as projects\n"
+                "import bboy_beta137_project_backup as future_project_backup\n")
+            source=source.replace(
                 "sync.send_to_device(inp,out,record,lambda a,b:self.queue.put(('progress',(a,b))))",
                 "fm816_ram_restore.send_to_device(inp,out,record,lambda a,b:self.queue.put(('progress',(a,b))))")
             source=source.replace(
@@ -143,6 +150,7 @@ class FM817CompleteCompatibility(unittest.TestCase):
         self.assertIn("self.events.put((\"ports\", ports))",banks)
         self.assertIn('self.queue.put(("ports",ports))',project)
         self.assertIn("fm816_ram_restore.send_to_device(",project)
+        self.assertIn("future_project_backup.get_from_device(",project)
         self.assertIn("FM817 project backup",project)
         self.assertIn("threading.Thread(target=work",project)
         self.assertIn("FM-1_817",banks)
@@ -152,6 +160,16 @@ class FM817CompleteCompatibility(unittest.TestCase):
         # contain the installed app's dynamically injected ABC method.
         self.assertIn("def send_sample(self):",banks)
         self.assertIn("def send_dx7(self):",banks)
+
+    def test_Bass_ui_no_longer_advertises_retired_FM812_firmware(self):
+        ui=v136("bboy_beta123_bass_ui.py")
+        ast.parse(ui)
+        self.assertIn("FM817 BASS",ui)
+        self.assertIn("physical writes require FM817 and HOME+SELECT.",ui)
+        self.assertIn("bass.prepare_patch(",ui)
+        self.assertIn("wire.inspect_bank(",ui)
+        self.assertNotIn("FM811 cannot accept BBS1",ui)
+        self.assertNotIn("physical writes require FM812",ui)
 
     def test_old_profile_dialog_advertises_current_live_firmware(self):
         ui=v136("bboy_beta129_backup_ui.py")
