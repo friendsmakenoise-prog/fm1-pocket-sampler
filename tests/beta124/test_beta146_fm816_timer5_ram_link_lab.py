@@ -58,7 +58,11 @@ class SourceLab(unittest.TestCase):
         self.assertIn("static uint8_t fm1_led[FM1_NCOL];",candidate)
         self.assertIn("#define fm1_led_key bb145_stage_led_key",candidate)
         self.assertIn('section(".ram_text"),interrupt("")',candidate)
-        self.assertNotIn("#pragma clang section",candidate)
+        # Only reject active directives; the C comment explaining the
+        # original unsupported pragma is intentionally retained.
+        # Avoid unittest dumping the multi-megabyte generated C on failure.
+        self.assertFalse(re.search(r"(?m)^\\s*#pragma\\s+clang\\s+section\\b", candidate),
+                         "unsupported active Clang section pragma in generated source")
         for fn in ("fm1_input_tick", "fm1__frame", "fm1__keys",
                    "fm1__key", "fm1__sr_word", "fm1__sr_bit",
                    "fm1__sr_latch", "fm1__led_lines", "fm1__rows"):
