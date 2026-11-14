@@ -26,7 +26,10 @@ EXTRA = ("fm1_fault", "fm1_fault_c", "fm1_irq_init", "fm1_irq_attach",
          "fm1_input_scan", "fm1_timer5_start", "fm1_timer5_ack")
 DANGER = ("fm1__frame", "fm1__keys", "fm1__key", "fm1__sr_word",
           "fm1__sr_bit", "fm1__sr_latch", "fm1__led_lines", "fm1__rows")
-LABEL = re.compile(r"^\s*[0-9a-fA-F]+\s+<([^>]+)>:\s*$")
+# JieLi can disassemble RAM instructions with addresses but no C-function labels.
+# Use linked symbol VMAs and byte sizes for native instruction boundaries.
+LABEL = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]+)\s+<([^>]+)>:\s*$")
+INSN_ADDR = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{6,16})\s*:\s")
 
 
 class Stop(RuntimeError):
@@ -91,26 +94,73 @@ def symbol_rows(rows, names):
     ] for name in names}
 
 
-def windows(disassembly: str, names, limit: int = 85):
-    """Get bounded native disassembly excerpts around named function labels."""
+def windows(disassembly: str, names, limit: int = 85, symbols=None):
+    """Bounded ELF-symbol-VMA windows; tolerate address-only JieLi disassembly.
+
+    A matched symbol-table VMA is required. Function labels are optional:
+    some pi32v2 objdump variants emit only instruction addresses. The output
+    remains read-only inspection evidence, NOT a transitive XIP safety proof.
+    """
     need(10 <= limit <= 250, "invalid disassembly excerpt limit")
     lines = disassembly.splitlines()
-    loc = [(i, LABEL.match(line).group(1)) for i, line in enumerate(lines)
-           if LABEL.match(line)]
+    labels = {}
+    instructions = []
+    for i, line in enumerate(lines):
+        lm = LABEL.match(line)
+        if lm:
+            labels.setdefault(lm.group(2), []).append((i, int(lm.group(1), 16)))
+        im = INSN_ADDR.match(line)
+        if im:
+            instructions.append((i, int(im.group(1), 16)))
     result = {}
     for name in names:
-        matches = [j for j, (_, sym) in enumerate(loc) if sym == name]
-        if not matches:
-            result[name] = {"found": False, "lines": [], "truncated": False}
-            continue
-        at, _ = loc[matches[0]]
-        end = loc[matches[0]+1][0] if matches[0]+1 < len(loc) else len(lines)
-        segment = lines[at:end]
-        result[name] = {"found": True, "lines": segment[:limit],
-                        "truncated": len(segment) > limit,
-                        "total_lines": len(segment)}
+        sym = (symbols or {}).get(name, [])
+        if sym:
+            need(len(sym) == 1 and sym[0]["section"] == ".ram_text",
+                 "expected unique RAM symbol for " + name)
+            start = int(sym[0]["vma"], 16)
+            size = sym[0]["bytes"]
+            need(type(size) is int and size > 0,
+                 "invalid ELF symbol byte size for " + name)
+            at_matches = [i for i, address in instructions if address == start]
+            if at_matches:
+                at = at_matches[0]
+                end_addr = start + size
+                later = [i for i, address in instructions
+                         if i > at and address >= end_addr]
+                end = min(later) if later else len(lines)
+                segment = lines[at:end]
+                result[name] = {
+                    "found": True, "method": "ELF VMA+size / instruction address",
+                    "start_vma": sym[0]["vma"], "symbol_bytes": size,
+                    "lines": segment[:limit],
+                    "truncated": len(segment) > limit,
+                    "total_lines": len(segment),
+                }
+                continue
+        else:
+            # Compatibility only for synthetic label-based tests. Production
+            # inspects always pass verified ELF symbol rows.
+            matches = labels.get(name, [])
+            if matches:
+                at = matches[0][0]
+                later_labels = [i for group in labels.values() for i, _ in group
+                                if i > at]
+                end = min(later_labels) if later_labels else len(lines)
+                segment = lines[at:end]
+                result[name] = {
+                    "found": True, "method": "label-only fixture",
+                    "lines": segment[:limit],
+                    "truncated": len(segment) > limit,
+                    "total_lines": len(segment),
+                }
+                continue
+        result[name] = {
+            "found": False, "method": "no instruction at verified ELF VMA",
+            "expected_vma": sym[0]["vma"] if sym else None,
+            "lines": [], "truncated": False,
+        }
     return result
-
 
 def inspect(which: str, max_lines: int):
     # Import only the existing read-only ELF parsers and JieLi objdump wrapper.
@@ -136,6 +186,16 @@ def inspect(which: str, max_lines: int):
          sections[".ram_text"]["bytes"],
          "RAM section disagrees with native review report")
 
+    excerpts = windows(disassembly, (ISR, TICK), max_lines, sel)
+    missing = [name for name in (ISR, TICK) if not excerpts[name]["found"]]
+    # An ELF symbol placed in RAM is not proof the disassembler returned
+    # inspectable native instructions. Fail with bounded raw diagnostics.
+    need(not missing,
+         "cannot identify native instructions at RAM ELF symbol VMAs: "+
+         ", ".join(missing) +
+         "; raw disassembly head (12 lines): " +
+         repr(disassembly.splitlines()[:12]))
+
     return {
         "scope": "read-only native ELF inventory, NOT transitive safety proof",
         "variant": which,
@@ -147,7 +207,8 @@ def inspect(which: str, max_lines: int):
                      if k in (".text", ".ram_text", ".data", ".bss")},
         "symbols": sel,
         "ramtext_disassembly_lines": len(disassembly.splitlines()),
-        "function_excerpts": windows(disassembly, (ISR, TICK), max_lines),
+        "function_excerpts": excerpts,
+        "disassembly_mapping": "symbol VMA and byte-size anchors",
         "warnings": [
             "Function placement alone does NOT prove NOR/XIP-safe transitive calls or data reads",
             "Inspect full disassembly, IRQ63 vector ownership, fault handler and 10kHz worst case before any firmware candidate",
