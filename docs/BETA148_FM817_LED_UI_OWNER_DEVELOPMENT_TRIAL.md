@@ -86,6 +86,56 @@ fetch arbitrary third-party firmware for this purpose.
 Send the PASS/STOP output and SHA-256 of the created candidate. This
 step does **not** launch an updater or modify the hardware.
 
+## Owner-uploaded FM817 candidate: independent offline package verification PASS
+
+On 14 November 2026 the owner uploaded a ZIP holding precisely one
+`FM817_Beta148_LED_UI_OWNER_MANUAL_TRIAL_CANDIDATE.fwsc` and its
+`Beta148_FM817_Manual_Trial_Review.json`; the ZIP had no rollback firmware.
+The candidate's SHA-256 was independently recalculated from the uploaded
+**firmware bytes** rather than accepting the report at face value:
+
+`d6b9f2ea38d4061d6c703129841b036af50c7f70017f826018e48864dcbd1b19`
+
+The review JSON claims **699,956 firmware bytes** and this exact hash.
+An independent offline decoder implementing the pinned
+`stageaz_fwsc.py` UFW/JLFS algorithm produced:
+
+- Wrapper identity `FM-1_817`, target `AC791N`, 8 UFW members,
+  UFW header and list CRCs PASS.
+- First member `flash.bin` size exactly **602,112 B** (0x93000);
+  member CRC and both JLFS `app.bin` and `app_area_head` CRCs PASS.
+- Original app entry `04 81 80 00` and expected app.bin position
+  0x4120, length 581,564 B. Fixed `cfg_tool.bin` descriptor at
+  0x920DC; `VM` descriptor at 0x93000 unchanged in geometry.
+- Exactly two native `FM-1_817` strings, zero `FM-1_816` strings
+  in the 345,864-byte linked-application window.
+- Replacing exactly those two 8-byte identities with `FM-1_994` in
+  the decrypted linked app reproduces **exactly** the owner's Beta147
+  combined native SHA-256:
+  `fdfe12a7946fc50a6973408b009f26c4a9badf86cbf3d34bb02993071e6b628c`.
+  This independently verifies that the native application is the
+  reviewed Beta147 code, with only the two intended identity changes.
+- BBD1 region 0x5A000..0x91FFF SHA-256
+  `93aa1902440805e70aeb40d41ceec128175833ecaae325c05bc3958daa4f54db`
+  exactly matches the reviewed FM814 16-pad image.
+- Exactly **6,104 bytes** of 0xFF padding between linked native code
+  and the BBD1 bank, with no overlap; remaining app tail also 0xFF.
+- The package reports previously measured **10,928 B linked free static
+  RAM**, not measured hardware/runtime free memory.
+
+**RESULT: PASS — firmware package integrity and exact reviewed code match.**
+No physical installation, LED/button/audio observation, or updater operation
+has occurred. The original ZIP includes **no owner-working FM816 rollback
+FWSC**, so that separate artifact must be retained before any manual
+M-UPGRADE trial. A packaging PASS does not prove runtime/IRQ stability.
+
+The experimental owner risk decision is unchanged: deliberate power-cut
+recovery stress testing is **deferred**, not reinstated as a blocker.
+For the first on-device A/B, prioritise boot, LEDs, controls, audio, normal
+project SAVE/LOAD with a disposable beat, and practical rollback readiness.
+The known BAR resize/DOUBLE save corruption remains a real ordinary-use
+bug, not a power-cut failure, and is not fixed by this image.
+
 ## First owner-operated physical trial — only after reviewing candidate
 
 Before any actual FM817 manual update, keep a copy of the exact **working
