@@ -100,12 +100,27 @@ class FXContextRepair(unittest.TestCase):
         self.assertIn("case BB430_PAGE_SEQ:",leds)
         self.assertIn("case BB65_PAGE_BASS_SEQ:",leds)
         self.assertIn("(1u<<BB430_BTN_FX)",leds)
-        self.assertIn("if((bb430_page==BB430_PAGE_SEQ && bb440_tools_open) ||",leds)
-        self.assertIn("(bb430_page==BB65_PAGE_BASS_SEQ && bb66_tools_open))",leds)
+        self.assertIn("if((bb430_page==BB430_PAGE_SEQ &&",leds)
+        self.assertIn("(bb440_tools_open || bb440_recording_active || bb440_countin_active)) ||",leds)
+        self.assertIn("(bb430_page==BB65_PAGE_BASS_SEQ &&",leds)
+        self.assertIn("(bb66_tools_open || bb66_recording || bb440_countin_active)))",leds)
         self.assertIn("avail&=~(1u<<BB430_BTN_FX);",leds)
         self.assertLess(leds.index("avail&=~(1u<<BB430_BTN_FX);"),
                         leds.index("for(k=0u;k<14u;k++)if(avail&(1u<<k))"))
         self.assertEqual(leds.count("avail&=~(1u<<BB430_BTN_FX);"),1)
+
+    def test_fx_quantize_must_not_be_glowing_during_active_recording_or_countin(self):
+        original=self.previous
+        current=self.current
+        for marker in (
+          "if (t>=BB430_SEQ_TRACKS || bb440_recording_active || bb440_countin_active) return;",
+          "if(bb66_recording || bb440_countin_active || !per)return;",
+        ):
+            self.assertIn(marker,original)
+            self.assertIn(marker,current)
+        led=audit.function_source(current,"bb430_set_leds")
+        self.assertIn("bb440_recording_active || bb440_countin_active",led)
+        self.assertIn("bb66_recording || bb440_countin_active",led)
 
     def test_nonseq_fx_glow_and_quick_fx_bright_remain(self):
         leds=audit.function_source(self.current,"bb430_set_leds")
@@ -122,11 +137,13 @@ class FXContextRepair(unittest.TestCase):
         self.assertEqual(new,
             prior.replace(
                 "        for(k=0u;k<14u;k++)if(avail&(1u<<k))bb152_stage_led_dim_key(k,1u);",
-                "        /* Sequencer FX=APPLY QUANTIZE, not Open Effects. Both main\n"
-                "         * and Bass SEQ handlers ignore FX while GLO Tools is open;\n"
-                "         * suppress its dim landmark there to match actual behaviour. */\n"
-                "        if((bb430_page==BB430_PAGE_SEQ && bb440_tools_open) ||\n"
-                "           (bb430_page==BB65_PAGE_BASS_SEQ && bb66_tools_open))\n"
+                "        /* FX=APPLY QUANTIZE on SEQ, not an Effects shortcut.\n"
+                "         * Quantize is unavailable during Tools, recording or count-in:\n"
+                "         * mirror both lane handlers' early-return conditions exactly. */\n"
+                "        if((bb430_page==BB430_PAGE_SEQ &&\n"
+                "            (bb440_tools_open || bb440_recording_active || bb440_countin_active)) ||\n"
+                "           (bb430_page==BB65_PAGE_BASS_SEQ &&\n"
+                "            (bb66_tools_open || bb66_recording || bb440_countin_active)))\n"
                 "            avail&=~(1u<<BB430_BTN_FX);\n"
                 "        for(k=0u;k<14u;k++)if(avail&(1u<<k))bb152_stage_led_dim_key(k,1u);",
             1))
