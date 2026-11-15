@@ -156,10 +156,10 @@ class CompleteFM820(unittest.TestCase):
         impl=(ROOT/"scripts/install_beta160_fm820_complete_companion_v1310.py").read_text()
         for marker in ("def restore_abc_batch_archive(",
                        "def send_dx7(", "def send_sample(",
-                       'self.events.put((\\"ports\\", ports))',
+                       'self.events.put(("ports", ports))',
                        "fm816_ram_restore.send_to_device(",
                        "future_project_backup.get_from_device(",
-                       'self.queue.put((\\"ports\\",ports))'):
+                       'self.queue.put(("ports",ports))'):
             self.assertIn(marker,impl)
 
     def test_bass_ui_and_midi_threading_remain_operational(self):
