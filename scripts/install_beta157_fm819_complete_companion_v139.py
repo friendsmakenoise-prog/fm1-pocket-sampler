@@ -108,7 +108,7 @@ def verified_firmware(path):
     try:
         raw=p.read_bytes()
     except PermissionError as exc:
-        raise Stop("macOS denied Terminal reading FM818 firmware at "+
+        raise Stop("macOS denied Terminal reading FM819 firmware at "+
                    str(p)+"; pass an accessible verified copy with --firmware") from exc
     need(len(raw)==FW_BYTES and sha(raw)==FW_SHA,
          "FM819 B156 FWSC length or SHA-256 mismatch")
@@ -388,7 +388,7 @@ def inspect(source=SOURCE,dest=DEST,firmware=FW_DEFAULT):
          meta.get("CFBundleDisplayName")==prior.DISPLAY and
          isinstance(meta.get("CFBundleIdentifier"),str) and
          meta["CFBundleIdentifier"].endswith(prior.SUFFIX),
-         "source must be complete installed 1.3.8 FM817, not older/partial lab")
+         "source must be complete installed 1.3.8 FM818, not older/partial lab")
     exe=meta.get("CFBundleExecutable")
     need(type(exe) is str and bool(exe) and
          (source/"Contents/MacOS"/exe).is_file(),
@@ -398,12 +398,12 @@ def inspect(source=SOURCE,dest=DEST,firmware=FW_DEFAULT):
     need(old["current_physical_identity"]==OLD_ID and
          old["historical_sound_library_IDs"]==["FM-1_816","FM-1_817"] and
          old["current_drum_fwsc_sha256"]==prior.FW_SHA,
-         "installed complete 1.3.8 full-runtime FM817 audit failed")
+         "installed complete 1.3.8 full-runtime FM818 audit failed")
     asset=prior.resource_path(source)
     need(asset.is_file() and not asset.is_symlink() and
          len(asset.read_bytes())==prior.FW_BYTES and
          sha(asset.read_bytes())==prior.FW_SHA,
-         "full 1.3.8 lacks its verified original B156 firmware resource")
+         "full 1.3.8 lacks its verified original B153 firmware resource")
     changes=prepare_modules(rt)
     report=audit_runtime(rt,changes)
     raw=verified_firmware(firmware)
@@ -514,7 +514,7 @@ def main(argv=None):
             report=verify(src,dst,meta,changes,firmware)
             print("PASS: complete installed 1.3.9 and bundled FM819 FWSC verified")
         else:
-            print("PASS: complete FM817 1.3.8 source + FM819 1.3.9 compatibility PRECHECK")
+            print("PASS: complete FM818 1.3.8 source + FM819 1.3.9 compatibility PRECHECK")
         print("SOURCE PYTHON MODULES AST-AUDITED:",report["full_python_modules_ast_checked"])
         print("LIVE WRITE MODULES PINNED TO FM-1_819:",report["live_transfer_modules"])
         print("HISTORICAL LIBRARIES ACCEPTED: FM-1_816, FM-1_817, FM-1_818 and FM-1_819")
