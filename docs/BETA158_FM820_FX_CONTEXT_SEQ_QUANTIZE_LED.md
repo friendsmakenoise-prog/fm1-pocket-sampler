@@ -33,8 +33,11 @@ FX handling routes:
 
 Both main and Bass sequencer key handlers explicitly `return` before
 handling FX when their respective GLO Tools overlay is open
-(`bb440_tools_open`, `bb66_tools_open`). **Therefore FX glows while
-the normal sequencer can Apply Quantize, but should be off during Tools.**
+(`bb440_tools_open`, `bb66_tools_open`). Their actual quantizers also
+return immediately during **recording** or **count-in**
+(`bb440_recording_active`, `bb66_recording`, `bb440_countin_active`).
+**Therefore FX glows only when Apply Quantize is available, and is dark
+when Tools, recording or count-in makes that action unavailable.**
 
 A previous B155 change incorrectly introduced:
 
@@ -71,9 +74,10 @@ native app SHA
    - **Synth/Bass/Sampler -> Delay -> Crush -> their respective origin**.
 
 2. **`bb430_set_leds`**: on the main Sequencer or Bass Sequencer
-   only, remove FX from the dim available-button mask while
-   `bb440_tools_open` or `bb66_tools_open` is active. Keep FX
-   **dim** when its actual Apply Quantize handler is reachable.
+   only, remove FX from the dim available-button mask while the corresponding Tools overlay is open, or while recording
+   or count-in is active (exactly matching the quantize handler's
+   early-return conditions). Keep FX **dim** when Apply Quantize can
+   really run.
    Do **not** reassign quantize to an effects navigation shortcut.
    Existing bright FX quick-layer buttons and nonseq FX dim markers
    remain unaffected.
@@ -122,6 +126,6 @@ by owner.
 
 ## Status
 
-Source patch and 13 regression tests committed. **GitHub CI,
+Source patch and 14 regression tests committed. **GitHub CI,
 owner Mac tests and native JieLi link have not yet been reported.**
 No new firmware package, device flash or sound transfer performed.
