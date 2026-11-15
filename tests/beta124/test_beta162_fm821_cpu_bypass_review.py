@@ -232,6 +232,9 @@ class FM821CPUSourceReview(unittest.TestCase):
             '"device_access":False','"cpu_cycle_reduction_measured":False',
             'report["native_app_bytes"]','gap>=4096','free>=3072',
             'found[0]["section"]==".ram_text"',
+            '"Beta162_FM821_CPU_Native_Link_Review_Bundle.zip"',
+            'z.namelist()==[p.name for p in entries]',
+            'all(z.read(p.name)==p.read_bytes() for p in entries)',
         ):
             self.assertIn(marker,script)
 
