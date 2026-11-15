@@ -129,10 +129,14 @@ If branch exists locally, run git switch and git pull --ff-only.
 A STOP means source, code budget, legacy sound ownership or compiler
 conditions differ; report exact console output, never bypass.
 
-After a link PASS, share the SHA-addressed
-hardware/ac791n/build/beta162_fm821_cpu_bypass_review/source-*/
-Beta162_FM821_CPU_Link_Review.json result for independent audit.
-No audio-performance claim until controlled hardware test.
+After a link PASS, upload the newly created
+`Beta162_FM821_CPU_Native_Link_Review_Bundle.zip` from the
+SHA-addressed `hardware/ac791n/build/beta162_fm821_cpu_bypass_review/source-*/`
+directory. It includes the exact generated C source, real PI32v2 linked
+application binary, real ELF and JSON link receipt for independent audit;
+it deliberately contains **NO .fwsc firmware**. If the native link
+or review ZIP gate fails, do not bypass it. No audio-performance claim
+until controlled hardware measurement.
 
 ## Sidechain follow-up
 
