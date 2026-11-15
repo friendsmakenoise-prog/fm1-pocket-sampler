@@ -205,7 +205,7 @@ class CompleteCompanionFM819(unittest.TestCase):
         ui=(ROOT/"scripts/install_beta157_fm819_complete_companion_v139.py").read_text()
         self.assertIn("fm816_ram_restore.send_to_device(",ui)
         self.assertIn("future_project_backup.get_from_device(",ui)
-        self.assertIn('self.queue.put((\\"ports\\",ports))',ui)
+        self.assertIn('self.queue.put(("ports",ports))',ui)
 
     def test_portable_abi_codec_remains_historic_but_live_target_is_new(self):
         ui=fm819("bboy_beta131_portable_ui.py")
