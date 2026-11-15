@@ -19,8 +19,10 @@ after a later, separately authorised candidate and repeatable project.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 from pathlib import Path
+import zipfile
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -255,6 +257,24 @@ def build(link=False):
     name="Beta162_FM821_CPU_"+("Link" if link else "Source")+"_Review.json"
     receipt=out/name
     base.safe_write(receipt,(json.dumps(report,sort_keys=True,indent=2)+"\n").encode())
+    if link:
+        # A complete audit bundle of actual source, linked PI32v2 image and
+        # ELF, but NEVER an FWSC: this is not a flashable release candidate.
+        entries=(path,out/origin.LINKED,elf,receipt)
+        need(all(p.is_file() and not p.is_symlink() for p in entries),
+             "real Mac source/native/ELF/receipt missing or unsafe")
+        archive=out/"Beta162_FM821_CPU_Native_Link_Review_Bundle.zip"
+        need(not archive.is_symlink(),"link-review ZIP path is a symlink")
+        memory=io.BytesIO()
+        with zipfile.ZipFile(memory,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            for p in entries:
+                z.writestr(p.name,p.read_bytes())
+        base.safe_write(archive,memory.getvalue())
+        with zipfile.ZipFile(io.BytesIO(archive.read_bytes())) as z:
+            need(z.namelist()==[p.name for p in entries] and
+                 all(z.read(p.name)==p.read_bytes() for p in entries),
+                 "native audit ZIP did not roundtrip actual linked bytes")
+        print("NATIVE SOURCE / ELF / BINARY REVIEW ZIP:",archive.relative_to(ROOT))
     return report,receipt
 
 def main(argv=None):
