@@ -87,11 +87,13 @@ def sync_sequencer_fx_glow(src):
     """Dim FX=QUANTIZE only when its real sequencer handler is reachable."""
     leds=audit.function_source(src,"bb430_set_leds")
     old="""        for(k=0u;k<14u;k++)if(avail&(1u<<k))bb152_stage_led_dim_key(k,1u);"""
-    new="""        /* Sequencer FX=APPLY QUANTIZE, not Open Effects. Both main
-         * and Bass SEQ handlers ignore FX while GLO Tools is open;
-         * suppress its dim landmark there to match actual behaviour. */
-        if((bb430_page==BB430_PAGE_SEQ && bb440_tools_open) ||
-           (bb430_page==BB65_PAGE_BASS_SEQ && bb66_tools_open))
+    new="""        /* FX=APPLY QUANTIZE on SEQ, not an Effects shortcut.
+         * Quantize is unavailable during Tools, recording or count-in:
+         * mirror both lane handlers' early-return conditions exactly. */
+        if((bb430_page==BB430_PAGE_SEQ &&
+            (bb440_tools_open || bb440_recording_active || bb440_countin_active)) ||
+           (bb430_page==BB65_PAGE_BASS_SEQ &&
+            (bb66_tools_open || bb66_recording || bb440_countin_active)))
             avail&=~(1u<<BB430_BTN_FX);
         for(k=0u;k<14u;k++)if(avail&(1u<<k))bb152_stage_led_dim_key(k,1u);"""
     repaired=once(leds,old,new,"page availability mask publication")
@@ -107,7 +109,9 @@ def sync_sequencer_fx_glow(src):
     need('if (p&(1u<<BB430_BTN_FX)) { bb440_quantize_current(); return; }' in src and
          'if(p&(1u<<BB430_BTN_FX)){bb66_quantise();return;}' in src and
          "if (bb440_tools_open) return;" in src and
-         "if(bb66_tools_open)return;" in src,
+         "if(bb66_tools_open)return;" in src and
+         "if (t>=BB430_SEQ_TRACKS || bb440_recording_active || bb440_countin_active) return;" in src and
+         "if(bb66_recording || bb440_countin_active || !per)return;" in src,
          "quantize behaviour or Tools-shortcut guards unexpectedly modified")
     return src.replace(leds,repaired,1)
 
@@ -173,6 +177,7 @@ def build(link=False):
         "sequencer_fx_button":"APPLY QUANTIZE (not effects shortcut)",
         "bass_sequencer_fx_button":"APPLY QUANTIZE (not effects shortcut)",
         "sequencer_fx_dark_when_tools_open":True,
+        "sequencer_fx_dark_when_recording_or_countin":True,
         "glow_ns_unchanged":6000,
         "native_timer5_single_scanner_unchanged":True,
         "audio_save_load_usb_project_unchanged":True,
