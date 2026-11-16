@@ -117,16 +117,8 @@ static uint32_t bb164_velocity_full_q15[BB_SAMPLE_PAD_COUNT];
          source.count("bb164_velocity_full_q15[pad]=")==1,
          "bounded per-hit cache read/write or fade expression ambiguous")
 
-    # Every other DSP and device function remains EXACT B162 source.
-    for name in audit.PROTECTED:
-        need(audit.function_source(source,name)==audit.function_source(
-            source.replace(after,before,1).replace(
-                "    /* Identical to steady sample: (32767 * velocity) / 127.\n"
-                "     * Even velocity 255 remains within uint32_t/int32_t. */\n"
-                "    bb164_velocity_full_q15[pad]=\n"
-                "        (32767u*(uint32_t)bb52_pad_velocity[pad])/127u;","",1),
-            name),
-            "protected LCD/Timer5/audio service unexpectedly changed: "+name)
+    # Compare all protected C functions against parent B162 in
+    # source_guards(), without constructing any synthetic undo candidate.
     return source
 
 def source_guards(old,new):
