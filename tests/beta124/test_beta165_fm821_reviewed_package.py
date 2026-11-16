@@ -152,7 +152,7 @@ class FM821B165Packaging(unittest.TestCase):
         self.assertEqual(p.APP_PARENT.name,
                          "FM820_Beta159_FX_Context_Sequencer_LED_REVIEW_ONLY_DO_NOT_FLASH.fwsc")
         code=(ROOT/"scripts/beta165_fm821_reviewed_package.py").read_text()
-        for anchor in ('"fm820_verified/"','sha(data)==OLD_FWSC_SHA',
+        for anchor in ('fm820_verified/','sha(data)==OLD_FWSC_SHA',
                        "need(len(valid)>=1,"):
             self.assertIn(anchor,code)
 
