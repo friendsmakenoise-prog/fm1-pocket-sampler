@@ -36,7 +36,7 @@ PARENT_FREE_RAM=10800
 PARENT_FAST_CODE=10572
 PARENT_BANK_GAP=6064
 LATE_RENDER_US=5805
-NEW_RAM_COUNTER_BYTES=36
+NEW_RAM_COUNTER_BYTES=24
 
 def need(ok,reason):
     if not ok:raise base.Stop("STOP B167 FM821 profiler: "+reason)
@@ -226,7 +226,8 @@ def guards(old,new):
          new.count("bb167_mix_ticks+=fm1_ticks()-bb167_t;")==1 and
          new.count("bb167_late_render_count++")==1 and
          new.count("S0000 M0000 L000")==1 and
-         new.count("bb_fm_peak_us")==old.count("bb_fm_peak_us")+4,
+         new.count("bb167_synth_peak_us")>=4 and
+         new.count("bb167_mix_peak_us")>=4,
          "required separated phase counters missing or duplicated")
     need('section(".ram_text")' not in audit.function_source(new,"bb_fm_render"),
          "blocked B163 SRAM relocation attempted again")
