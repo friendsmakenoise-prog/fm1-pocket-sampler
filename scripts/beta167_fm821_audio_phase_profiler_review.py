@@ -171,8 +171,8 @@ def add_display(source):
      bb903_text(px,sy,8u,201u,status,BB_GREEN,1);}
 """,
         "synth performance diagnostic line")
-    ui=once(ui,"             bb591_drawn_us=bb_fm_peak_us;",
-        """             bb591_drawn_us=bb_fm_peak_us;
+    ui=once(ui,"            bb591_drawn_us=bb_fm_peak_us;",
+        """            bb591_drawn_us=bb_fm_peak_us;
              bb167_drawn_synth=bb167_synth_peak_us;
              bb167_drawn_mix=bb167_mix_peak_us;
              bb167_drawn_late=bb167_late_render_count;""",
