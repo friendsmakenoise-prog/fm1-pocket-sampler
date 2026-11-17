@@ -135,7 +135,7 @@ class B167FM821ProfilerReview(unittest.TestCase):
             "uint8_t quiet=(uint8_t)(!fm1_in.notes && bb40_audio_idle());",
             "if(quiet &&",
             "!(bb903_dirty_mask&BB903_STATUS_MASK)",
-            "!(bb903_prepared && bb903_prepared_strip==9u)",
+            "!(bb903_prepared && bb903_prepared_strip>=13u)",
         ):
             self.assertIn(marker,n)
 
