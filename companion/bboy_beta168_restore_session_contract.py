@@ -213,15 +213,12 @@ class ReviewLease:
         return self.state=="COMPLETE" and self.index==len(self.plan.items)
 
 def device_requires_per_begin_confirmation(device_capabilities):
-    """Safety gate for CURRENT installed FM821; don't fake capability.
+    """Fail-closed policy for CURRENT real FM821.
 
-    This purposely answers True unless a future *real device* reports
-    both version and protocol on an independently audited route.
-    No connection or live query is performed by this contract model.
+    Do not mistake a host-supplied capability dict for a live authenticated
+    device handshake. FM821 has no audited one-gesture restore protocol.
+    This helper MUST keep independent HOME+SELECT on every original BEGIN
+    regardless of caller-controlled flags. A future implementation needs a
+    separate audited firmware+receiver implementation, not a dict toggle.
     """
-    if not isinstance(device_capabilities,dict):
-        return True
-    return not (
-        device_capabilities.get("identity")==CURRENT_FIRMWARE and
-        device_capabilities.get("restore_session_contract")==FEATURE and
-        device_capabilities.get("device_side_implementation_audited") is True)
+    return True
