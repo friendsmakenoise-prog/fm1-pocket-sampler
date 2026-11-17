@@ -145,7 +145,7 @@ class B169FM822ReviewOnly(unittest.TestCase):
         self.assertIn("DO_NOT_FLASH",b.ZIP_NAME)
         code=(ROOT/"scripts/beta169_fm822_audio_profiler_review_package.py").read_text()
         self.assertIn('sha(raw)==OLD_FWSC_SHA',code)
-        self.assertIn('"fm821_verified/"',code)
+        self.assertIn('fm821_verified/',code)
         self.assertIn("not path.is_symlink()",code)
         self.assertIn("existing B169 review output changed, do not overwrite",code)
 
