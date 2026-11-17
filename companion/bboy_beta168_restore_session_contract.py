@@ -192,8 +192,8 @@ class ReviewLease:
         need(self.state=="IN_FLIGHT" and nonce==self._inflight_nonce,
              "completion without matching active transaction")
         expected=self.plan.items[self.index]
-        if physically_readback_verified is not True or
-           expected_after_sha256!=expected.after_sha256:
+        if (physically_readback_verified is not True or
+            expected_after_sha256!=expected.after_sha256):
             self._revoke("post-write full physical readback/hash mismatch")
         self.index+=1
         self._last_activity=now
