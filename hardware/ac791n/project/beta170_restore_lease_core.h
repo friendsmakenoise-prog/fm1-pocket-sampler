@@ -193,7 +193,8 @@ static void b170_observe_commit(b170_lease*r,uint8_t service,
                                 uint8_t hw_verified){
     if(!r||r->phase!=B170_ACTIVE||r->plan[r->index].service!=service ||
        r->write_nonce!=nonce||!hw_verified||b170_expired(r,now)){
-        if(r&&r->phase==B170_ACTIVE)b170_revoke(r);return;
+        if(r&&r->phase==B170_ACTIVE)b170_revoke(r);
+        return;
     }
     r->last_ms=now;
     r->phase=(service==B170_S05)?B170_VERIFIED:B170_COMMITTED;
@@ -203,7 +204,8 @@ static void b170_observe_readback(b170_lease*r,uint8_t service,
     if(!r||r->phase!=B170_COMMITTED||
        r->plan[r->index].service!=service || !hw_verified||
        b170_expired(r,now)){
-        if(r&&r->phase==B170_COMMITTED)b170_revoke(r);return;
+        if(r&&r->phase==B170_COMMITTED)b170_revoke(r);
+        return;
     }
     r->phase=B170_VERIFIED;r->last_ms=now;
 }
