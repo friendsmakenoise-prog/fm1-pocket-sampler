@@ -190,6 +190,27 @@ def included_core_guards():
             else:
                 need(marker in s,"original protected NOR validation missing: "+marker)
 
+def budget_status(free,gap,native_bytes):
+    """Separate hard gates; never infer safety from aggregate free space."""
+    need(type(free) is int and type(gap) is int and type(native_bytes) is int,
+         "invalid native linker memory budget")
+    ram_short=max(0,MIN_STATIC_RAM-free)
+    gap_short=max(0,MIN_BANK_GAP-gap)
+    return {
+        "actual_static_RAM_free_bytes":free,
+        "required_static_RAM_free_bytes":MIN_STATIC_RAM,
+        "static_RAM_shortfall_bytes":ram_short,
+        "actual_gap_to_original_BBD1_bytes":gap,
+        "required_gap_to_original_BBD1_bytes":MIN_BANK_GAP,
+        "drum_bank_gap_shortfall_bytes":gap_short,
+        "linked_native_app_bytes":native_bytes,
+        "linked_native_delta_vs_B164_bytes":native_bytes-PARENT_NATIVE_BYTES,
+        "passes_both_hard_gates":ram_short==0 and gap_short==0,
+        "flash_approved":False,
+        "physical_writes":False,
+    }
+
+
 def output_folder(src):
     return DEST/("source-"+base.sha(src.encode()))
 
@@ -267,9 +288,34 @@ def build(link=False):
              "B164 pad velocity cache or bank layout drifted")
         free=linked.get("ram_remaining")
         gap=origin.BASE-origin.APP-len(binary)
-        need(type(free) is int and free>=MIN_STATIC_RAM and
-             gap>=MIN_BANK_GAP,
-             "reserve exhausted: free RAM >=3072B, bank gap >=4096B required")
+        budget=budget_status(free,gap,len(binary))
+        report["native_budget"]=budget
+        print("B170 NATIVE MEMORY (bytes):",json.dumps(budget,sort_keys=True))
+        if not budget["passes_both_hard_gates"]:
+            # Keep actual failed Mac ELF, native binary and source for
+            # independent forensics. NEVER generate a flashable .fwsc.
+            report["status"]="STOP NATIVE MEMORY BUDGET — REVIEW ONLY — NO FLASH"
+            blocked=out/"Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.json"
+            base.safe_write(blocked,
+                (json.dumps(report,sort_keys=True,indent=2)+"\n").encode())
+            files=(src,binarypath,elf,blocked)
+            archive=out/"Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.zip"
+            encoded=io.BytesIO()
+            with zipfile.ZipFile(encoded,"w",compression=zipfile.ZIP_DEFLATED) as z:
+                for item in files:z.writestr(item.name,item.read_bytes())
+            base.safe_write(archive,encoded.getvalue())
+            with zipfile.ZipFile(io.BytesIO(archive.read_bytes())) as z:
+                need(z.namelist()==[p.name for p in files] and
+                     all(z.read(p.name)==p.read_bytes() for p in files),
+                     "native STOP diagnostics failed independent byte readback")
+            print("UPLOAD RESOURCE STOP ZIP:",archive.relative_to(ROOT))
+            need(False,"reserve exhausted: RAM free "+str(free)+
+                 "B (minimum "+str(MIN_STATIC_RAM)+
+                 "B), gap before BBD1 "+str(gap)+
+                 "B (minimum "+str(MIN_BANK_GAP)+
+                 "B); shortfalls RAM="+str(budget["static_RAM_shortfall_bytes"])+
+                 "B, BBD1 gap="+str(budget["drum_bank_gap_shortfall_bytes"])+
+                 "B. NO FWSC / DO NOT FLASH.")
         report.update({
             "status":"JIELI LINK PASS — B170 DEVICE RESTORE REVIEW ONLY — NO FWSC",
             "native_app_sha256":base.sha(binary),
