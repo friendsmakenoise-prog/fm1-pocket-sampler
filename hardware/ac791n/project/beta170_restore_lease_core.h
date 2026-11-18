@@ -134,7 +134,12 @@ static uint8_t b170_append(b170_lease*r,uint16_t nonce,uint8_t index,
     x.service=data[0];x.slot=data[1];x.begin_op=data[2];x.reserved=data[3];
     x.begin_crc=b170_u32(data+4u);x.after_crc=b170_u32(data+8u);
     if(!b170_item_ok(&x)||
-       (index>0u&&!b170_order_ok(&r->plan[index-1u],&x))){
+       (index>0u&&!b170_order_ok(&r->plan[index-1u],&x))||
+       /* All changed pads share a SINGLE physical BBD1. An earlier
+        * pad's verified new bank CRC must be the next pad's old CRC. */
+       (index>0u&&x.service==B170_S05 &&
+        r->plan[index-1u].service==B170_S05 &&
+        x.begin_crc!=r->plan[index-1u].after_crc)){
         b170_revoke(r);return B170_INVALID;
     }
     r->plan[index]=x;r->loaded++;
