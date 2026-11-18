@@ -53,7 +53,7 @@ def run():
     need(ram>=0 and ram<=98304 and len(native)>0 and gap>=0,
          "ELF RAM/APP structure invalid: not the B170 native output")
     summary=review.budget_status(free,gap,len(native))
-    need(" .ram_text " in syms and "bb145_timer5_irq" in syms and
+    need(".ram_text" in syms and "bb145_timer5_irq" in syms and
          "bb_fm_render" in syms and ".ram_text" in sections and
          "b170_usb_service" in syms,
          "original audio/Timer5/B170 native symbols absent")
