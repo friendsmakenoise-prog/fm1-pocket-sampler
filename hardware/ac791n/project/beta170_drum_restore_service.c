@@ -156,11 +156,11 @@ static __attribute__((noinline,used)) uint32_t b126_usb_service(void){
     idle=flash_ok&&!bb430_seq_running&&!bb40_preview.active&&
          !fm1_in.notes&&bb40_audio_idle()&&bb71_snapshot_allowed(fm1_in.notes);
     op=n>=5u?frame[4]:0u;
+    wire_nonce=n>=7u?(uint16_t)((frame[5]&127u)|
+                ((uint16_t)(frame[6]&127u)<<7u)):0u;
     now=bb_ms();
     if(idle&&b170_home())confirmed=b170_physical_chord();
     if(op==B126_BEGIN&&n==20u&&frame[7]>=1u&&frame[7]<=16u){
-        wire_nonce=(uint16_t)(frame[5]&127u)|
-                  ((uint16_t)(frame[6]&127u)<<7u);
         old_bank_crc=(uint32_t)((frame[11]<<4u)|frame[12]) |
            ((uint32_t)((frame[13]<<4u)|frame[14])<<8u) |
            ((uint32_t)((frame[15]<<4u)|frame[16])<<16u) |
@@ -185,12 +185,12 @@ static __attribute__((noinline,used)) uint32_t b126_usb_service(void){
              b170_restore_lease.plan[b170_restore_lease.index].service==B170_S05){
         if(op==B126_VERIFY){
             b170_observe_commit(&b170_restore_lease,B170_S05,
-                  b170_restore_lease.write_nonce,now,
+                  wire_nonce,now,
                   reply.status==B126_VERIFIED);
         }else if(op==B126_ABORT)b170_revoke(&b170_restore_lease);
         else if(reply.status==B126_ACCEPT||reply.status==B126_VERIFIED)
             b170_activity(&b170_restore_lease,B170_S05,
-                  b170_restore_lease.write_nonce,now,idle,b170_home());
+                  wire_nonce,now,idle,b170_home());
         else b170_revoke(&b170_restore_lease);
     }
     ota_frame_done();
