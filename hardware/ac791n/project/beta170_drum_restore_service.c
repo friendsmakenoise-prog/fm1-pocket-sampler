@@ -192,6 +192,14 @@ static __attribute__((noinline,used)) uint32_t b126_usb_service(void){
             b170_activity(&b170_restore_lease,B170_S05,
                   wire_nonce,now,idle,b170_home());
         else b170_revoke(&b170_restore_lease);
+    }else if(b170_restore_lease.phase==B170_VERIFIED&&
+             b170_restore_lease.plan[b170_restore_lease.index].service==B170_S05){
+        /* After BBD1's native verify/remount, the Mac physically
+         * reads the bank. Each real 32B READ ACK can refresh the idle
+         * deadline, but never a host-declared "still working" flag. */
+        if(op==B126_READ&&reply.status==B126_ACCEPT)
+            b170_drum_read_progress(&b170_restore_lease,now,idle,b170_home());
+        else if(op==B126_ABORT)b170_revoke(&b170_restore_lease);
     }
     ota_frame_done();
     out_len=b126_reply(&reply,out,sizeof(out));
