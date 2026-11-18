@@ -31,6 +31,8 @@ static __attribute__((noinline,used)) uint32_t stagebi_usb_service(void)
        frame[2]!=0x42u||frame[3]!=0x03u)return 0u;
     op=n>=5u?frame[4]:0u;
     slot=n>=8u?frame[7]:255u;
+    wire_nonce=n>=7u?(uint16_t)((frame[5]&127u)|
+                ((uint16_t)(frame[6]&127u)<<7u)):0u;
     store=stagebi_store();
     /* FM808's original factory audio cannot be used as a swap fallback.
      * Prevent any active playback from reading NOR during erase/program. */
@@ -45,8 +47,6 @@ static __attribute__((noinline,used)) uint32_t stagebi_usb_service(void)
         perm.device_confirmed=(bb430_page==BB430_PAGE_HOME)&&
              ((fm1_in.buttons&chord)==chord);
         now=bb_ms();
-        wire_nonce=(uint16_t)(frame[5]&127u)|
-                   ((uint16_t)(frame[6]&127u)<<7u);
         begin_crc=(uint32_t)((frame[11]<<4u)|frame[12]) |
               ((uint32_t)((frame[13]<<4u)|frame[14])<<8u) |
               ((uint32_t)((frame[15]<<4u)|frame[16])<<16u) |
@@ -106,18 +106,22 @@ static __attribute__((noinline,used)) uint32_t stagebi_usb_service(void)
         now=bb_ms();
         if(op==BG_COMMIT)
             b170_observe_commit(&b170_restore_lease,B170_S03,
-                b170_restore_lease.write_nonce,now,ack.status==BG_VERIFIED);
+                wire_nonce,now,ack.status==BG_VERIFIED);
         else if(op==BG_ABORT)b170_revoke(&b170_restore_lease);
         else if(ack.status==BG_ACCEPT||ack.status==BG_VERIFIED)
             b170_activity(&b170_restore_lease,B170_S03,
-                b170_restore_lease.write_nonce,now,perm.idle,b170_home());
+                wire_nonce,now,perm.idle,b170_home());
         else b170_revoke(&b170_restore_lease);
     }else if(b170_restore_lease.phase==B170_COMMITTED&&
              b170_restore_lease.plan[b170_restore_lease.index].service==B170_S03){
         now=bb_ms();
-        if(op==BG_READ_END)
-            b170_observe_readback(&b170_restore_lease,B170_S03,
-                                  now,ack.status==BG_VERIFIED);
+        if(op==BG_READ_END){
+            if(slot!=b170_restore_lease.plan[b170_restore_lease.index].slot)
+                b170_revoke(&b170_restore_lease);
+            else
+                b170_observe_readback(&b170_restore_lease,B170_S03,
+                                      now,ack.status==BG_VERIFIED);
+        }
         else if(ack.status==BG_ACCEPT)
             b170_activity(&b170_restore_lease,B170_S03,
                 b170_restore_lease.write_nonce,now,perm.idle,b170_home());
