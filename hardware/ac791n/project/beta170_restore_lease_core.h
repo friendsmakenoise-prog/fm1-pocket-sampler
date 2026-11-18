@@ -113,7 +113,10 @@ static int b170_order_ok(const b170_item*a,const b170_item*b){
 static uint8_t b170_start(b170_lease*r,uint16_t nonce,uint8_t count,
                           uint32_t manifest_crc,uint32_t now,uint8_t idle){
     if(!r||!idle||!nonce||count==0u||count>B170_ITEMS)return B170_LOCKED;
-    /* Cannot reset an active physical lease via unauthorised host frames. */
+    /* Expired sessions must be reusable after a fresh physical ARM,
+     * but no START may reset a *currently* active transaction. */
+    if(r->phase>=B170_ARMED&&r->phase<=B170_VERIFIED)
+        (void)b170_expired(r,now);
     if(r->phase>=B170_ARMED&&r->phase<=B170_VERIFIED)return B170_BUSY;
     if(r->phase==B170_DONE||r->phase==B170_PREPARE||r->phase==B170_REVOKED)
         {unsigned i;for(i=0;i<B170_ITEMS;i++)r->plan[i]=(b170_item){0};}
@@ -208,6 +211,18 @@ static void b170_observe_readback(b170_lease*r,uint8_t service,
         return;
     }
     r->phase=B170_VERIFIED;r->last_ms=now;
+}
+/* Drum post-VERIFY host readback can involve thousands of 32B frames.
+ * Refresh ONLY while the device itself accepts physical READ packets;
+ * an unverified host progress/status claim never extends this lease. */
+static void b170_drum_read_progress(b170_lease*r,uint32_t now,
+                                   uint8_t idle,uint8_t home){
+    if(!r||r->phase!=B170_VERIFIED||
+       r->plan[r->index].service!=B170_S05)return;
+    if(!idle||!home||b170_expired(r,now)){
+        b170_revoke(r);return;
+    }
+    r->last_ms=now;
 }
 static uint8_t b170_next(b170_lease*r,uint16_t nonce,
                          uint32_t after_crc,uint32_t now,
