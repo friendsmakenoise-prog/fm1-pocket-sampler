@@ -52,3 +52,17 @@ Never `git clean` or `git reset` ignored original firmware/native builds or rest
 2. Real Mac source/link/ELF and independent read-only full FWSC parent/recovery check for a *separately identified* future device image; optionally combine with the already reviewed FM822 audio profiler **only if** memory/CPU reserves and live UI are safe.
 3. Ask owner for approval of the **specific** image after a complete working FM821 rollback and sound/project backups. Hardware rollout must verify voice/FX audio deadline, 16 drum + A/B/C + DX7/Bass restore, interrupted links and partial write failure without repeated restore of user data.
 4. After the single gesture workflow is truly functional, measure actual 32-byte chunk ACK RTT, redundant bank double-read/identity/reopen costs and progress UI stalls; optimise protocol speed without skipping physical CRC/readback.
+
+## B170 pure Companion-side wire codec (also added)
+
+`companion/bboy_beta170_restore_lease_wire.py` now builds/checks 7-bit 0x06 SysEx packets for START/ITEM/ARM/NEXT/STATUS and validates decoded reply nonce, operation, status, phase, cursor and checksum. It computes the exact same 12-byte per-item CRC32 manifest as the C firmware, enforces consecutive drum whole-bank CRC chaining, and deliberately emits **no automatic ARM packet** as part of `plan_packets`. It performs zero MIDI/USB/installer calls and is NOT wired to the existing 1.3.11 restore UI. Its 11 offline protocol tests pass independently.
+
+## Additional release blockers discovered during source review
+
+- A physical batch-authorisation screen should show the **number of bank targets** and require an unambiguous owner gesture for this exact manifest, not silently broaden a routine HOME+SELECT action into 20-bank consent. The prototype checks a real chord but does **not yet display the plan**.
+- The C device lease uses per-item CRC32, not the host B168 model's SHA-256 before/after snapshot and unique hardware ID. A full Companion scheduler must bind trusted device identity, original complete backup and authentic on-wire challenge before enabling live use. Host-controlled flags never authorise NOR.
+- USB06 ABORT revokes **permission for further planned BEGINs**, but an already-erased one-copy NOR sector cannot be rolled back atomically. The current firmware receiver may still be completing the already-accepted in-flight transaction. Do not call this a recoverable/cancellable write mid-erase; actual power-cut and transfer-interruption recovery MUST be independently proven. Keep per-item irreversible-write UI warnings.
+- A complete full-app Companion 1.3.12 restore scheduler is still to be implemented and linked against a real-device capability handshake. The current source-only 0x06 codec is not one-click restoration.
+- Absolute timeout and physical proof are validated in a HAL-free C harness. Real Mac native link, actual port enumeration, simultaneous 0x03/04/05 ownership, USB disconnection semantics and bank-gap budget are **not yet independently verified**. Until those gates pass, treat the entire branch as a hazardous research build, **NEVER FLASH**.
+
+After the C source/link review, the next engineering choice is whether the 1,968B available code reserve can accommodate this 0x06 receiver intact. We should **not** reduce the 4KiB protected BBD1 bank gap to make the build pass.
