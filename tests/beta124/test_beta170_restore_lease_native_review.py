@@ -304,6 +304,25 @@ class B170DeviceRestoreLease(unittest.TestCase):
         ):
             self.assertIn(marker,script)
 
+    def test_existing_native_budget_uses_linked_ELF_without_relink(self):
+        p=(ROOT/"scripts/beta170_inspect_existing_native_budget.py").read_text()
+        for marker in (
+            "review.output_folder(source)",
+            "review.budget_status(free,gap,len(native))",
+            'compiler.symval(syms,"_bss_end")-compiler.RAM_ORIGIN',
+            "origin.BASE-origin.APP-len(native)",
+            "Beta170_Existing_Link_Resource_Diagnostic_ONLY.zip",
+            '"full_native_safety_audit_completed":False',
+            '"flash_approved":False',
+        ):
+            self.assertIn(marker,p)
+        for forbidden in (
+            "linker.actual_link(","subprocess.run(",
+            "mido.open_input(","mido.open_output(",
+            "fw.rewrap(","ota_fwrite(","M-UPGRADE(","fl_erase(",
+        ):
+            self.assertNotIn(forbidden,p)
+
     def test_no_fwsc_device_hardware_access_or_native_claim_before_mac(self):
         script=(ROOT/"scripts/beta170_fm821_restore_lease_native_review.py").read_text()
         for forbidden in (
