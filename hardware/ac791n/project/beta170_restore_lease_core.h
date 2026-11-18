@@ -176,7 +176,7 @@ static uint8_t b170_accepted(b170_lease*r,uint8_t service,uint8_t slot,
 }
 static void b170_activity(b170_lease*r,uint8_t service,uint16_t nonce,
                           uint32_t now,uint8_t idle,uint8_t home){
-    if(!r||r->phase!=B170_ACTIVE&&r->phase!=B170_COMMITTED)return;
+    if(!r||(r->phase!=B170_ACTIVE&&r->phase!=B170_COMMITTED))return;
     if(!idle||!home||b170_expired(r,now)||
        r->plan[r->index].service!=service||r->write_nonce!=nonce){
         b170_revoke(r);return;
