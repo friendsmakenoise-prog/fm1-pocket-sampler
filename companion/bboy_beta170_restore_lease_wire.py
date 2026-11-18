@@ -112,7 +112,7 @@ def packet(op:int,nonce:int,*,slot:int=0,payload:bytes=b""):
         need(slot==0 and not payload,"only START, ITEM, NEXT carry payload")
     body=bytearray(PFX+bytes((op,nonce&127,(nonce>>7)&127,slot,0,0,len(payload))))
     for b in payload:
-        body+=(b>>4,b&15)
+        body.extend((b>>4,b&15))
     body.append((127-(sum(body)&127))&127)
     need(all(x<128 for x in body) and
          (sum(body)&127)==127 and len(body)==12+len(payload)*2,
