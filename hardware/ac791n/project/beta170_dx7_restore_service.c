@@ -19,6 +19,8 @@ static __attribute__((noinline,used)) uint32_t bk11j_usb_service(void){
  if(n<4u||frame[0]!=0x7du||frame[1]!=0x42u||
     frame[2]!=0x42u||frame[3]!=0x04u)return 0u;
  f=bk11k_flash();
+ wire_nonce=n>=7u?(uint16_t)((frame[5]&127u)|
+                ((uint16_t)(frame[6]&127u)<<7u)):0u;
  permission.idle=flash_ok&&!bb430_seq_running&&!bb40_preview.active&&
        !fm1_in.notes&&bb40_audio_idle()&&bb71_snapshot_allowed(fm1_in.notes);
  /* Read-only CAPS/READ operations are available with validated bank,
@@ -30,8 +32,6 @@ static __attribute__((noinline,used)) uint32_t bk11j_usb_service(void){
        ((fm1_in.buttons&chord)==chord) && state>=0;
    now=bb_ms();op=frame[4];
    if(n==20u&&state>=0){
-     wire_nonce=(uint16_t)(frame[5]&127u)|
-           ((uint16_t)(frame[6]&127u)<<7u);
      begin_crc=(uint32_t)((frame[11]<<4u)|frame[12]) |
            ((uint32_t)((frame[13]<<4u)|frame[14])<<8u) |
            ((uint32_t)((frame[15]<<4u)|frame[16])<<16u) |
@@ -62,12 +62,12 @@ static __attribute__((noinline,used)) uint32_t bk11j_usb_service(void){
    now=bb_ms();op=n>=5u?frame[4]:0u;
    if(op==BK11J_VERIFY)
      b170_observe_commit(&b170_restore_lease,B170_S04,
-         b170_restore_lease.write_nonce,now,
+         wire_nonce,now,
          ack.status==BK11J_VERIFIED);
    else if(op==BK11J_ABORT)b170_revoke(&b170_restore_lease);
    else if(ack.status==BK11J_ACCEPT)
      b170_activity(&b170_restore_lease,B170_S04,
-         b170_restore_lease.write_nonce,now,permission.idle,b170_home());
+         wire_nonce,now,permission.idle,b170_home());
    else b170_revoke(&b170_restore_lease);
  }else if(b170_restore_lease.phase==B170_COMMITTED&&
           b170_restore_lease.plan[b170_restore_lease.index].service==B170_S04){
