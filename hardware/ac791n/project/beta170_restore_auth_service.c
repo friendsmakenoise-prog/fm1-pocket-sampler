@@ -59,8 +59,12 @@ static __attribute__((noinline,used)) uint32_t b170_usb_service(void){
                      * caller-supplied "already approved" flags. */
                     if(op==B170_CAPS&&count==0u)
                         status=B170_OK;
-                    else if(op==B170_STATUS&&count==0u)
+                    else if(op==B170_STATUS&&count==0u){
+                        /* STATUS reports ACTUAL lease timeout, not
+                         * cached host-reported progress. */
+                        (void)b170_expired(&b170_restore_lease,now);
                         status=B170_OK;
+                    }
                     else if(op==B170_START&&count==4u)
                         status=b170_start(&b170_restore_lease,nonce,slot,
                              b170_u32(decoded),now,b170_idle());
