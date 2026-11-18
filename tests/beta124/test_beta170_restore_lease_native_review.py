@@ -339,8 +339,10 @@ class B170DeviceRestoreLease(unittest.TestCase):
             'linker.actual_link(',
             'unique("b170_usb_service",".text")',
             'unique("bb145_timer5_irq",".ram_text")',
-            'free>=MIN_STATIC_RAM',
-            'gap>=MIN_BANK_GAP',
+            'budget=budget_status(free,gap,len(binary))',
+            'if not budget["passes_both_hard_gates"]:',
+            'ram_short=max(0,MIN_STATIC_RAM-free)',
+            'gap_short=max(0,MIN_BANK_GAP-gap)',
             "Beta170_FM821_One_Gesture_Restore_Native_Link_Review_Bundle.zip",
         ):
             self.assertIn(required,script)
