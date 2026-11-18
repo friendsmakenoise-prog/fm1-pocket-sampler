@@ -270,6 +270,40 @@ class B170DeviceRestoreLease(unittest.TestCase):
         self.assertNotIn("BB170_RESTORE",old)
         self.assertNotIn("beta170_restore_auth_service.c",old)
 
+    def test_budget_reports_exact_shortfall_but_never_weakens_guard(self):
+        parent=b.budget_status(10800,6064,345904)
+        self.assertTrue(parent["passes_both_hard_gates"])
+        self.assertEqual(parent["static_RAM_shortfall_bytes"],0)
+        self.assertEqual(parent["drum_bank_gap_shortfall_bytes"],0)
+        ram=b.budget_status(2000,5000,347000)
+        self.assertFalse(ram["passes_both_hard_gates"])
+        self.assertEqual(ram["static_RAM_shortfall_bytes"],1072)
+        self.assertEqual(ram["drum_bank_gap_shortfall_bytes"],0)
+        flash=b.budget_status(8500,4000,348000)
+        self.assertFalse(flash["passes_both_hard_gates"])
+        self.assertEqual(flash["drum_bank_gap_shortfall_bytes"],96)
+        self.assertEqual(flash["linked_native_delta_vs_B164_bytes"],2096)
+        both=b.budget_status(3071,4095,348000)
+        self.assertFalse(both["passes_both_hard_gates"])
+        self.assertEqual(both["static_RAM_shortfall_bytes"],1)
+        self.assertEqual(both["drum_bank_gap_shortfall_bytes"],1)
+        edge=b.budget_status(3072,4096,347872)
+        self.assertTrue(edge["passes_both_hard_gates"])
+        for wrong in (None,3.0,"1000",True):
+            with self.subTest(wrong=wrong),self.assertRaises(base.Stop):
+                b.budget_status(wrong,4096,347872)
+        script=(ROOT/"scripts/beta170_fm821_restore_lease_native_review.py").read_text()
+        for marker in (
+            "Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.zip",
+            "Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.json",
+            '"flash_approved":False',
+            'budget=budget_status(free,gap,len(binary))',
+            'if not budget["passes_both_hard_gates"]:',
+            'need(False,"reserve exhausted:',
+            'NO FWSC / DO NOT FLASH.',
+        ):
+            self.assertIn(marker,script)
+
     def test_no_fwsc_device_hardware_access_or_native_claim_before_mac(self):
         script=(ROOT/"scripts/beta170_fm821_restore_lease_native_review.py").read_text()
         for forbidden in (
