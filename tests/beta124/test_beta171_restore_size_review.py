@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"hardware/ac791n/tools")]
@@ -89,10 +90,22 @@ class B171SizeRefinement(unittest.TestCase):
     def test_parent_safety_guards_and_unchanged_non_usb_source(self):
         with configured():
             b171.included_core_guards()
-            original=b170.parent_source()
-            candidate=b171.candidate_source(original)
-            self.assertEqual(b171.restore_original(candidate),original)
-            self.assertEqual(base.sha(original.encode()),b170.PARENT_C_SHA)
+            # GitHub CI lacks owner's ignored B126/B164 native link files.
+            # Prove reversible four-edit dispatch independently on a pinned
+            # synthetic source; production B171 --source-only/--link-review
+            # still require the REAL B164 source SHA on the owner's Mac.
+            stub=(
+                '#include "beta126_drum_firmware.c"\\n'
+                '#include "beta101_abc_swap_service.c"\\n'
+                '#include "bk11k_firmware_service.c"\\n'
+                'if (!(b126_usb_service() || bk11j_usb_service())'
+            )
+            with patch.object(b170,"PARENT_C_SHA",base.sha(stub.encode())), \\
+                 patch.object(b170,"guards",return_value=None):
+                candidate=b171.candidate_source(stub)
+                self.assertEqual(b171.restore_original(candidate),stub)
+            self.assertEqual(b170.PARENT_C_SHA,
+                "37c9b63aae15b249e9391582832760f2f62f9938c4ff0fa6a70ec3a615c37b12")
             self.assertEqual(candidate.count('#include "'+b171.USB06+'"'),1)
             for n in b171.NEW_ADAPTERS:
                 self.assertEqual(candidate.count('#include "'+n+'"'),1)
