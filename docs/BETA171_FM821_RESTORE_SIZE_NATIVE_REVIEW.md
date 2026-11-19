@@ -35,3 +35,20 @@ If the reserve still fails, the inherited B170 fail-closed linker writes a `Beta
 All 20 distinct ordered restore targets, physical HOME+SELECT consent, manifest CRC, old-bank proof, one-bank-at-a-time write/verify/readback, timeout/abort, original drum sector whitelist, original six-voice FM/DSP/Timer5, original bank gap, FM821/Companion 1.3.11 installation and rollback are unchanged.
 
 **Not implemented:** complete Companion 1.3.12 live scheduler, device plan display/meaningful batch authorisation UI, atomic power-loss recovery, FMUS performance fix, new firmware packaging or actual hardware writes. Real B171 size saving remains **UNMEASURED** until the owner's native link result is inspected. Never claim this passes the 4KB margin from C-source line count alone.
+
+
+## Owner Mac native-link result — 19 November 2026
+
+Owner ran B171 `--source-only` successfully, then resolved a Docker-daemon startup issue and executed the **genuine PI32V2 native link**. The existing B170 inherited resource gate stopped, correctly, before creating any firmware image:
+
+| Metric | B170 baseline | B171 native | Change / requirement |
+| --- | ---: | ---: | --- |
+| Linked application | 349,568 B | **348,992 B** | **576 B recovered** |
+| Free static RAM | 10,528 B | **10,528 B** | 3,072 B minimum, passes |
+| Gap to BBD1 | 2,400 B | **2,976 B** | 4,096 B minimum, fails |
+| Gap shortfall | 1,696 B | **1,120 B** | additional reduction required |
+
+The source SHA-derived review folder starts with `source-67fee96ccffd68379473076b343d10c2bd26bfe2cac480b6792cbda7f43650ae`.
+The inherited reporting label says `B170 NATIVE MEMORY` even though the link uses the **B171** source and the `beta171_fm821_restore_size_review` build folder. The STOP diagnostic archive is named `Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.zip` for the same reason.
+
+**Status: SOURCE PASS; Mac native link completed, resource gate BLOCKED; NO FWSC; NO FLASH.** The linked ELF diagnostic ZIP has not yet been independently uploaded/reviewed in this continuation. Do not claim complete independent binary verification from terminal output alone. Next: inspect B171 ELF function/section contributions and target at least 1,120 B further savings without reducing reserves or dropping CRC, readback, original NOR ownership or physical consent.
