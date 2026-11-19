@@ -40,3 +40,23 @@ If the RAM or BBD1 budget gate fails, the inherited B170 native budget assessor 
 
 ## Remaining release blockers
 Even if a future size target succeeds: this is a destructive, one-copy NOR protocol. On-device clear batch consent, real Companion 1.3.12 scheduler, capability/identity binding, interrupted-write recovery and independent FWSC/rollback audit still have to pass before asking the owner for firmware trial approval. The physically working FM821/Companion 1.3.11 must stay installed.
+
+
+## Actual owner B172 Mac-native diagnostic — 19 November 2026
+
+Owner uploaded the B172 failed-budget ZIP with source, linked BIN, ELF and the original fail-closed receipt. Independent local ELF32 and SHA-256 validation found:
+
+| Resource | B170 | B171 | B172 |
+| --- | ---: | ---: | ---: |
+| App length | 349,568 B | 348,992 B | **348,752 B** |
+| App-to-BBD1 gap | 2,400 B | 2,976 B | **3,216 B** |
+| Shortfall to hard 4,096 B reserve | 1,696 B | 1,120 B | **880 B** |
+| Free static RAM | 10,528 B | 10,528 B | **10,528 B** |
+| .ram_text | 10,572 B | 10,572 B | **10,572 B** |
+| .data / .bss | 468 / 87,296 B | 468 / 87,296 B | **468 / 87,296 B** |
+
+B172's linked source SHA-256 `39ea88d9cfffdc2f925237dbde292ae7e42a6b432073e5b5c1d9ede94f8a7643`, linked native BIN SHA-256 `0c242939bfa7df01d91fad4b69505f59e89b6fab7d48f6a3a77f2e207ac65278`, linked ELF SHA-256 `d2756f63bb64a88bb057e32e63f312c4ec9d896e2fcdb6027a3682b0c429ccba`. FM-1_994 dual identity markers and unique B172 USB06 marker present in the native app.
+
+B171 → B172 linked C function sizes: A/B/C `stagebi_usb_service` 1,192→1,030 B; DX7 `bk11j_usb_service` 692→550 B; drums `b126_usb_service` 2,298→2,246 B. Shared `b172_note_reply` is 302 B; previously separate `b170_observe_commit` 100 B and `b170_observe_readback` 86 B are inlined/absorbed into the shared receiver, **net application reduction 240 B**. `b170_usb_service` stayed 1,268 B, and `bb_fm_render` stayed 4,492 B.
+
+**Result: genuine Mac link completed, budget gate failed closed, NO FWSC, NO FLASH, 880 B remaining.** The existing 4 KB reserve must not be reduced. Next targeted study should inspect the unchanged 1,268-byte USB06 receiver and remaining non-critical lease framing overhead while preserving all ACK/CRC, consent, timeout and NOR protections; no further saving is yet claimed.
