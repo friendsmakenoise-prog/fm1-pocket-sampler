@@ -156,6 +156,17 @@ class B172RestoreReplySizeTests(unittest.TestCase):
             self.assertIn("op=n>=5u?frame[4]:0u;",dx)
             self.assertIn("b172_note_reply(",dx)
 
+    def test_physical_drum_program_multiline_body_unchanged(self):
+        # The original function declaration is split across multiple
+        # lines; verify its full body rather than weakening safety audit.
+        old=(PROJECT/b172.PREVIOUS_ADAPTERS[0]).read_text()
+        new=(PROJECT/b172.ADAPTERS[0]).read_text()
+        def body(src):
+            return src.split("static int b126_flash_program(",1)[1].split(
+                "static int b126_current_bank(",1)[0]
+        self.assertEqual(body(old),body(new))
+        self.assertIn("b126_program_ram",body(old))
+
     def test_protected_resource_gates_and_no_write_or_fwsc(self):
         self.assertEqual((b170.MIN_STATIC_RAM,b170.MIN_BANK_GAP),(3072,4096))
         script=(ROOT/"scripts/beta172_fm821_restore_lease_reply_review.py").read_text()
