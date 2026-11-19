@@ -99,9 +99,19 @@ def included_core_guards():
             "beta100_dismount","beta101_hal_erase",
         ):
             if unchanged+"(" in earlier:
-                need(audit.function_source(earlier,unchanged)==
-                     audit.function_source(candidate,unchanged),
-                     new+": physical NOR safety code drift: "+unchanged)
+                if unchanged=="b126_flash_program":
+                    # Historical declaration splits its arguments across
+                    # two lines; the generic extractor deliberately fails.
+                    before=earlier.split("static int b126_flash_program(",1)[1].split(
+                        "static int b126_current_bank(",1)[0]
+                    after=candidate.split("static int b126_flash_program(",1)[1].split(
+                        "static int b126_current_bank(",1)[0]
+                    need(before==after,
+                         new+": physical NOR safety code drift: "+unchanged)
+                else:
+                    need(audit.function_source(earlier,unchanged)==
+                         audit.function_source(candidate,unchanged),
+                         new+": physical NOR safety code drift: "+unchanged)
     for f in (SHARED,*ADAPTERS):
         need("malloc(" not in (p/f).read_text(),
              "new memory allocation forbidden: "+f)
