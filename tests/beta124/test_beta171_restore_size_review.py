@@ -95,13 +95,13 @@ class B171SizeRefinement(unittest.TestCase):
             # synthetic source; production B171 --source-only/--link-review
             # still require the REAL B164 source SHA on the owner's Mac.
             stub=(
-                '#include "beta126_drum_firmware.c"\\n'
-                '#include "beta101_abc_swap_service.c"\\n'
-                '#include "bk11k_firmware_service.c"\\n'
+                '#include "beta126_drum_firmware.c"\n'
+                '#include "beta101_abc_swap_service.c"\n'
+                '#include "bk11k_firmware_service.c"\n'
                 'if (!(b126_usb_service() || bk11j_usb_service())'
             )
-            with patch.object(b170,"PARENT_C_SHA",base.sha(stub.encode())), \\
-                 patch.object(b170,"guards",return_value=None):
+            with (patch.object(b170,"PARENT_C_SHA",base.sha(stub.encode())),
+                  patch.object(b170,"guards",return_value=None)):
                 candidate=b171.candidate_source(stub)
                 self.assertEqual(b171.restore_original(candidate),stub)
             self.assertEqual(b170.PARENT_C_SHA,
