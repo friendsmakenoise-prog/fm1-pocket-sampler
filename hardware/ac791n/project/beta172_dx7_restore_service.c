@@ -47,6 +47,8 @@ static __attribute__((noinline,used)) uint32_t bk11j_usb_service(void){
    (void)b170_accepted(&b170_restore_lease,
         B170_S04,0u,op,begin_crc,wire_nonce,now);
  }else{
+   /* In the original adapter op was decoded here for non-BEGIN frames. */
+   op=n>=5u?frame[4]:0u;
    uint8_t event=op==BK11J_VERIFY?B172_EVENT_COMMIT:
                  op==BK11J_ABORT?B172_EVENT_ABORT:
                  op==BK11J_READ_END?B172_EVENT_READ_END:B172_EVENT_OTHER;
