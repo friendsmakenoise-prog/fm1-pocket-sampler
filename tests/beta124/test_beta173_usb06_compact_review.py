@@ -163,10 +163,14 @@ class B173Usb06CompactReviewTests(unittest.TestCase):
         self.assertEqual((b170.MIN_BANK_GAP,b170.MIN_STATIC_RAM),(4096,3072))
         s=(ROOT/"scripts/beta173_fm821_usb06_compact_review.py").read_text()
         self.assertIn("b170.build(link=args.link_review)",s)
+        # Check the executable build path, excluding the preceding
+        # fail-closed denylist that necessarily names prohibited functions.
+        self.assertIn("def configure():",s)
+        build_path=s.split("def configure():",1)[1]
         for deny in ("fw.rewrap(","M-UPGRADE(","flash_device(","mido.open_output(",
                      "ota_fwrite(","fl_erase("):
-            self.assertNotIn(deny,s)
-        self.assertIn('"physical_writes":False',s)
+            self.assertNotIn(deny,build_path)
+        self.assertIn('"physical_writes":False',build_path)
 
     def test_original_USB06_and_compact_wire_responses_match(self):
         cc=shutil.which("cc")
