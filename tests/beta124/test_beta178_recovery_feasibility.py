@@ -64,7 +64,7 @@ class B178ReadOnlyRecoveryTests(unittest.TestCase):
             self.assertFalse(result["device_readback_verified"])
             self.assertFalse(result["installed_custom_bank_preserved"])
             self.assertEqual(result["backup_BBD1"]["pads"],16)
-            with self.assertRaisesRegex(r.Stop,"two backup copies must be separate"):
+            with self.assertRaisesRegex(r.Stop,"same BBD1 backup file twice"):
                 r.custom_copies(a,a)
             with self.assertRaisesRegex(r.Stop,"BOTH"):
                 r.custom_copies(a,None)
