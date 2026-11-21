@@ -40,3 +40,29 @@ python3 scripts/beta176_fm821_snapshot_cold_minsize_review.py --link-review
 If native link fails or either reserve fails, the unchanged original B170 budget assessor outputs `Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.zip` **inside B176's own content-addressed build folder** `hardware/ac791n/build/beta176_fm821_snapshot_cold_review/source-*/`. That does not mean the B170 code was linked; B170 refers to the original trusted assessor. Upload the new ZIP for independent source/ELF comparison.
 
 If both reserves pass, it only yields `Beta176_FM821_Snapshot_Native_Link_REVIEW_ONLY.zip`, **not a flashable image**. Before any device update: verify flash bank ownership, backup/snapshot recovery, power-loss and physical consent UI plus full Companion scheduler, evaluate save/load performance, independent ELF comparison, and get separate explicit owner approval. Always retain original installed FM821 and the 4-KiB minimum gap.
+
+
+## Owner native B176 result — 21 November 2026 — BOTH HARD GATES PASSED
+
+Independent inspection of the owner-uploaded `Beta176_FM821_Snapshot_Native_Link_REVIEW_ONLY.zip` (generated C, genuine Mac JieLi linked app, ELF32 and native review JSON) yielded:
+
+| Resource | B175 | B176 | Hard limit |
+| --- | ---: | ---: | ---: |
+| Application bytes | 348,240 | **347,152** | Max **347,872** given fixed BBD1 |
+| Gap before original BBD1 | 3,728 | **4,816** | Min **4,096** |
+| Headroom above mandated BBD1 gap | −368 | **+720** | >=0 |
+| Free static RAM | 10,544 | **10,592** | Min **3,072** |
+| `.ram_text` | 10,572 | **10,572** | Fixed protected parent |
+
+B176 recovered **1,088 B** versus B175 and **2,416 B** versus B170. Actual ELF shows `bb71_restore_snapshot` **1,930 B** versus B175 **2,942 B**. Shared `b170_usb_service` remains **1,156 B**; related audio `bb_fm_render` is **4,480 B** in B176 ELF (B175 4,492 B); source body and `.ram_text` are preserved, but binary instruction size can vary due to compiler/linker decisions.
+
+Independent SHA-256 digests:
+- Generated C `b3203dd6533f37059a6b08455bc0a308867ce9346312125c568c6abdc3d2e8e5`
+- Linked app BIN `8bdfb9d40028b46aef87f4655dc5da796c01226a1a9168fada638a141e5e1b72`
+- Linked ELF `e1eeebe09601824a161f3ab42e48a453549daa3242847f509ebef47f08e989fb`
+
+All three file hashes match the archived source/app identities. The binary contains two `FM-1_994` identities and exactly one `B174-USB06-MINSIZE-RESTORE-LEASE-REVIEW` marker, consistent with the B174 restore receiver deliberately inherited by B175/B176. Generated C includes exactly one each of B174 0x03/04/05/06 service shadow, B175 BBP1/BBP2 codec shadows, and B176 snapshot shadow.
+
+**Resource verdict: PASS both hard memory gates.** Native link passed and wrote a **read-only review bundle**, not an FWSC; `flash_approved=false`, `fwsc_generated=false`, `physical_writes=false`, `NOR_writer_hardware_tested=false`, `user_project_preservation_on_update_proven=false`, `full_companion_one_button_integration_complete=false`.
+
+**IMPORTANT:** B176 is now a resource-viable firmware *candidate*, not a firmware release. The remaining +720 B gap beyond the 4,096-B floor is modest. Before any owner trial: independently assess the actual 20-item restore authorisation UX/consent display, backup+project preservation and power-loss behavior, receiver fault/timeout injection, Companion integration scheduler/identity handshake, and cold save/load performance. Do not flash or approve .fwsc merely because code fits.
