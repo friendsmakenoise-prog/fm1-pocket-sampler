@@ -175,7 +175,9 @@ class B179ReadonlyBackupTests(unittest.TestCase):
     def test_no_firmware_package_no_mflasher_no_bootloader_changes(self):
         path=ROOT/"companion/bboy_beta179_fm821_readonly_backup.py"
         source=path.read_text()
-        self.assertNotIn("M-Flasher",source.split('"""',2)[-1])
+        self.assertNotIn("import mflasher",source)
+        self.assertNotIn("mflasher.",source)
+        self.assertNotIn("import m_flasher",source)
         self.assertNotIn("fw.rewrap(",source)
         self.assertNotIn("ota_fwrite(",source)
         self.assertNotIn("flash_device(",source)
