@@ -12,7 +12,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 
-import bboy_beta130_restore_ui as previous
+import bboy_beta132_quick_ui as previous
 import bboy_beta179_fm821_readonly_backup as fm821
 
 def list_fm821_snapshots(root,profile):
