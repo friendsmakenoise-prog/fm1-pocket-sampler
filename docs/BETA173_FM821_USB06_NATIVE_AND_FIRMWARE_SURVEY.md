@@ -39,3 +39,12 @@ Upload review ZIP under `hardware/ac791n/build/beta173_fm821_usb06_compact_revie
 5. Investigate an independent, read-only boot-chip check before any future bootloader change, especially because newer FM-1 builds use UC25HQ80 flash as described in [m-bootloader's README](https://github.com/jvitkauskas/m-bootloader). Require full per-device *physical* backup, original boot/key/config preservation, reliable reset/recovery route and test of the exact flashed chip model, and explicit owner consent **separately from firmware installation**.
 
 **Priority:** current 880B recovery from application code first; source-level compiler optimisations and optional module budgeting second; bootloader recovery research third. Never change the drum bank address, raw flash whitelist, original 4KiB gap or current installed firmware to make a review build pass.
+
+## Owner B173 genuine Mac native result (21 November 2026)
+
+Inspected owner-uploaded `Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.zip` and independently read its receipt and ELF/bin:
+
+- Actual source SHA-256 `0862238780c7a424656ade400c802942e856f9594efcd4b86a20c6e248600d0c`; ELF SHA-256 `56f6d520c69067d4ac759394257c0088f543aaab6522217bded57bb5ce6206f7`; BIN SHA-256 `6994e77585600229ce453947a6e96a21a7d22edbab8a78f9e8b5ef57484684d1`.
+- Linked application **348,768 B**, up **16 B** versus B172's 348,752 B. Fixed bank gap now **3,200 B**, **896 B short** of 4,096-B requirement. Static RAM free **10,528 B** (PASS); no firmware package.
+- `b170_usb_service` grew to **1,292 B** versus B172 **1,268 B**. `b126_usb_service`, `stagebi_usb_service`, `bk11j_usb_service` sizes remain **2,246 / 1,030 / 550 B**, and `.ram_text` remains 10,572 B. New receiver rewrite does not meet B173's flash-saving objective.
+- Outcome **DO NOT FLASH**; carry forward the smaller, functionally equivalent **B172** source as the best native size baseline. Other-firmware recovery and compiler ideas remain separate from bootloader replacement.
