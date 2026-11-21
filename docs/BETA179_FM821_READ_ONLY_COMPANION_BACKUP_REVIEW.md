@@ -49,3 +49,35 @@ This branch does NOT require a firmware native link and does NOT create an insta
 ## Next step
 
 B179a: independently examine the owner's installed complete Companion 1.3.11 bundle and safely clone it with an added FM821 backup panel, preserving editor, transport, projects, existing workflows and signed native host. Authorize a controlled **read-only FM821 backup** then verify the two complete physical captures and saved on-disk profile. Separately design B180 bootloader-independent recovery for the actual nonstandard bootloader; do not substitute an unverified M-Flasher command.
+
+
+## B179a separate full Companion 1.3.12 clone (review installer — NOT yet run on owner's Mac)
+
+`scripts/install_beta179_fm821_complete_companion_v1312.py` now reads **the exact already installed** `~/Applications/B-Boy Companion Beta 1.3.11 FM821 Complete.app` by default and uses the existing B166 full-runtime `audit_runtime` gate, identity and FWSC SHA/size check.
+
+It permits **exactly one** original latest `import bboy_beta132_quick_ui as recovery` entrypoint import, then switches only that import to `bboy_beta179_fm821_backup_ui as recovery`. The new panel now extends **bboy_beta132_quick_ui.RecoveryPanel**, rather than reverting to the older 1.3.0 UI. It preserves Quick Compare, portable profiles, project backups, all four-bank restore widgets, writers and audio editors.
+
+The script clones the original app to NEW `~/Applications/B-Boy Companion Beta 1.3.12 FM821 Read-Only Complete.app`, adds exactly TWO new review-tested Python modules, updates only cloned Info.plist app name/identifier, invokes the original pinned native app signer, independently compares ALL unchanged Python modules / Mac launcher / original FM821 and inherited firmware resources byte-by-byte against the original, verifies patched entrypoint and new modules and the original B166 full Companion contract before publishing. **It never deletes, renames or replaces 1.3.11; no firmware/NOR/MIDI/USB writes or FWSC creation.**
+
+Safe Mac inspection first:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git fetch origin
+git switch --track origin/feature/fm821-b179-companion-readonly-backup-review
+# For an existing local branch: git switch feature/fm821-b179-companion-readonly-backup-review
+# then git pull --ff-only origin feature/fm821-b179-companion-readonly-backup-review
+
+python3 -m unittest discover -s tests/beta124 -p 'test_beta179*.py' -q
+python3 scripts/install_beta179_fm821_complete_companion_v1312.py --preflight
+```
+
+The install action must be reviewed after the above read-only result:
+
+```bash
+python3 scripts/install_beta179_fm821_complete_companion_v1312.py --install
+```
+
+That action **only creates a separate Mac app clone**, not an FM-1 firmware update or hardware trial. A real FM821 device read is a separate user-initiated action from the new Backup/Restore pane, not triggered by installing it. Do not attempt a B177 firmware update regardless of backup status.
+
+CI fake-complete-app tests check no-overwrite, original executable, original Python modules, original firmware assets, exact Quick Compare inheritance, wrong parent/version rejection, unexpected add-on rejection and signer handling. Actual owner Mac 1.3.11 runtime/signing compatibility remains to be verified by the preflight.
