@@ -1,0 +1,51 @@
+# B179 — FM821 read-only sound backup, implemented for the COMPLETE Companion
+
+## Background / user-specific constraint
+
+**Never retry M-Flasher as a prerequisite.** Owner previously tried it; this FM-1 uses a nonstandard bootloader, and standard M-Flasher/ROM-entry commands do not work. Nothing in B179 assumes the stock bootloader, installs a new loader, invokes a firmware update or alters the installed **FM-1_821** firmware.
+
+The B177 ROM-light native app recovered 188,496 bytes versus B176, but BBD1 is still part of the one-copy application CRC. The B178 power-cut simulation demonstrated unsafe intermediate CRC states. **B177 DO NOT FLASH** until independent rescue/provisioning and current custom-kit readback are established.
+
+## What B179 now implements (code in COMPLETE Companion's repository)
+
+New modules:
+- `companion/bboy_beta179_fm821_readonly_backup.py`: FM821-specific backend. It does not modify or monkeypatch FM816's `bboy_beta129_profiles.py` or physical NOR writers.
+- `companion/bboy_beta179_fm821_backup_ui.py`: **review-only** subclass of the existing full Companion `bboy_beta130_restore_ui.RecoveryPanel`, adding an FM821 backup area in the existing Backup / Restore view. All previous edit, project and FM816 restore tools are inherited; no standalone app. **Not installed or activated in Companion 1.3.11 yet.**
+- `tests/beta124/test_beta179_fm821_readonly_backup.py`: host-only tests with true 56-sector ciphertext and actual BBD1 parser; no device contact.
+
+The FM821 backend performs:
+1. Select the already working B-Boy USB MIDI input/output. Query the **actual FM-1_821 identity** before sending any bulk read. Exact FM-1_816 / FM-1_994 / unknown device ID STOPs; no bypass of the original client identity policy.
+2. Validate 0x03 A/B/C, 0x04 DX7/Bass and 0x05 drum read-only wire geometry. The new 0x05 exchange allows **only** operations `CAPS=0x20` and `READ=0x27`; cannot generate `BEGIN`, `SELECT`, `DATA`, `SEAL`, `VERIFY`, `ABORT` or any NOR write operation.
+3. Reuse only existing `beta100_sample_swap._read` (READ_BEGIN/READ/READ_END) twice for A/B/C, and `beta110_dx7_swap._read_bank` twice for full 50 DX7 + 10 Bass data. **Require complete, matching banks**, never call their existing `send` routines.
+4. For **each of all 56 original 4-KiB BBD1 sectors**, use read-only 32-B `READ` with 128 chunk indices, twice. This is **14,336** 32-B read replies, producing two matching 229,376-B captures; validate the actual encrypted physical NOR data with original per-address JieLi XIP decryption and original BBD1/BN25 metadata+all 16 pad CRCs.
+5. Recheck FM-1_821 identity after releasing the MIDI ports; reject if changed. Fail closed on any missing sample, corrupt bank, wrong nonce/index/length, sector mismatch or USB timeout. Host-side consumer only writes an archive **after all physical readbacks pass**.
+6. Save a new immutable FM821-only library with full `A.ulaw`, `B.ulaw`, `C.ulaw`, `dx7_bass_bank.bin`, original encrypted `drums_raw_encrypted.bin`, decrypted `drums.bbd1`, and editable `drums.bbdk`. All entries carry SHA-256, CRC32 and length; local archive is verified independently and cross-compared to physical ciphertext before atomic publish.
+7. Generate the **existing verified four-bank restore manifest** for A/B/C+DX7 (no automatic restore), in addition to FM821 read-only manifest `fm821_sound_backup.json`. New backups get unique UTC snapshot names. Existing unrelated files and original FM816 profiles are never overwritten.
+8. The optional review UI uses `companion.bank_transfer.running` to prevent overlapping legacy sends and retains the original full tab instead of adding a separate application.
+
+## Explicitly NOT completed / not certified
+
+- **FM821 physical read hardware trial** has not occurred; zero claims of a proven full current custom-bank backup until actual owner readback and independent verification.
+- **Complete Companion 1.3.11 installer / integration:** UI adapter is review-only; do not replace an installed module or claim a working clickable button without a pinned and audited owner Mac Companion app source/runtime and a controlled installer. Existing full Companion 1.3.11 remains untouched.
+- The full song/project BBP1/BBP2 snapshot is NOT included in this sound-only archive. Existing Companion project backup is a separate action and must be verified as such.
+- The bootloader, flash chip ID, keys, app image, VM area, FX/snapshots are NOT captured by this app-level sound backup. It is NOT an independently restorable full NOR backup and does **not** solve ROM-light firmware recovery after an unbootable app.
+- B177 remains **DO NOT FLASH**, notwithstanding its 188,496-byte application-size saving. No firmware/FWSC/NOR/USB **write** code added.
+
+## Developer host commands (NO device)
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git fetch origin
+git switch --track origin/feature/fm821-b179-companion-readonly-backup-review
+# If already local: git switch feature/fm821-b179-companion-readonly-backup-review
+# and git pull --ff-only origin feature/fm821-b179-companion-readonly-backup-review
+
+python3 -m unittest discover -s tests/beta124 -p 'test_beta179_fm821_readonly_backup.py' -q
+```
+
+This branch does NOT require a firmware native link and does NOT create an installer or FWSC. **Do not run a physical backup merely because these offline tests pass.** Owner hardware read-only rehearsal should follow an audit of the exact installed Companion 1.3.11 app and proper UI integration, plus an explicit review of project preservation.
+
+## Next step
+
+B179a: independently examine the owner's installed complete Companion 1.3.11 bundle and safely clone it with an added FM821 backup panel, preserving editor, transport, projects, existing workflows and signed native host. Authorize a controlled **read-only FM821 backup** then verify the two complete physical captures and saved on-disk profile. Separately design B180 bootloader-independent recovery for the actual nonstandard bootloader; do not substitute an unverified M-Flasher command.
