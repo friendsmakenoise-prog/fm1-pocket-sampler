@@ -51,3 +51,24 @@ NO FWSC, firmware installation, device write or NOR operation is performed by th
 ## Bootloader path — separate research
 
 [m-bootloader](https://github.com/jvitkauskas/m-bootloader) offers genuine open-source FM-1 recovery (checked start, physical recovery keys and ROM download mode) but is not an 880-B drop-in recovery: it occupies a different flash region and would require separate chip-ID, boot/key/CFG backup, recovery compatibility and per-firmware hardware validation. Do not install it during B174.
+
+
+## Owner B174 genuine JieLi native link — 21 November 2026
+
+Reviewed the owner-uploaded blocked-budget ZIP with exact B174 generated source, link BIN, ELF and receipt.
+
+| Metric | B172 (previous best) | B174 |
+| --- | ---: | ---: |
+| Linked app size | 348,752 B | **348,720 B** |
+| Gap to original BBD1 | 3,216 B | **3,248 B** |
+| Shortfall to original hard 4-KiB reserve | 880 B | **848 B** |
+| Free static RAM | 10,528 B | **10,544 B** |
+| `.ram_text` | 10,572 B | **10,572 B** |
+
+B174 source SHA-256: `736aee4b42921ffce0a91cf569ce55ea648cf7b14435c829c4ec2b272f91ca2b`; native app SHA-256: `cc0b657147db880ce658a8e042d82f6380bab54649b162ea5f1b728e8a3e9d21`; ELF SHA-256: `00879f86f7390d8fc57dbb29b6946c78ac6036bff73481d79ad4c319d8a26177`.
+
+ELF32 `.text` = 337,680 B, `.ram_text` = 10,572 B, `.data` = 468 B, `.bss` = 87,280 B. The original FM synth `bb_fm_render` remains 4,492 B and Timer5 SRAM-code size did not change.
+
+Size-only annotation did reduce `b170_usb_service` to **1,156 B** (B172: 1,268 B), but other code-generation effects offset most of that reduction, leaving a real **32-byte net app saving**. This is a useful negative result for broad attribute-only attempts.
+
+**Verdict: native linker passed, hard BBD1 gap FAILED closed, NO FWSC, DO NOT FLASH.** B174 is now the smallest audited native-linked B170–B174 candidate, but remains 848 B over budget. Further source/format changes require an isolated new branch, independent offline tests, native link and complete flash/CPU/performance guards.
