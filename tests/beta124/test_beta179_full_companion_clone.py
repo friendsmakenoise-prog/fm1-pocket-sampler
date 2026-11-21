@@ -126,7 +126,7 @@ class B179FullCompanionCloneTests(unittest.TestCase):
     def test_installer_cannot_write_any_device_or_firmware(self):
         text=(ROOT/"scripts/install_beta179_fm821_complete_companion_v1312.py").read_text()
         for forbidden in ("mido.open_output(","fw.rewrap(","flash_device(",
-                          "fl_erase(","ota_fwrite(","subprocess.run([""M-UPGRADE"):
+                          "fl_erase(","ota_fwrite(","subprocess.run(","M-UPGRADE("):
             self.assertNotIn(forbidden,text)
         self.assertIn("shutil.copytree(source,staged,symlinks=True)",text)
         self.assertIn("not dest.exists()",text)
