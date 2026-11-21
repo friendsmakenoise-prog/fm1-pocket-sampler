@@ -71,3 +71,34 @@ python3 scripts/beta177_fm821_export_factory_drum_archive.py \
 6. **Licensing**: keep original factory audio only in owner-derived recovery files until distribution rights are explicitly established. Do not commit original PCM/u-law blobs to a public GPL code tree by default.
 
 **Decision rule:** If B177 native app genuinely shrinks by a meaningful amount and controls remain intact, use it as an *architectural proof*. Keep **B176** as the verified memory-pass and original sound fallback reference. Further release work must design a safe, independently recoverable BBD1 provisioning path first. Never flash this B177 ROM-light lab build.
+
+
+## Owner B177 native PI32V2 linked ELF — 21 November 2026
+
+**Independent read of owner-uploaded** `Beta177_FM821_ROM_Light_Native_Link_REVIEW_ONLY_DO_NOT_FLASH.zip` (four members: 371,674-B generated source, 158,656-B native app, 199,448-B ELF32, 2,570-B receipt) establishes:
+
+| Actual native metric | B176 | **B177** | Delta |
+| --- | ---: | ---: | ---: |
+| Application `.bin` | 347,152 B | **158,656 B** | **−188,496 B** |
+| Application-to-original BBD1 gap | 4,816 B | **193,312 B** | **+188,496 B** |
+| Above mandatory 4,096-B BBD1 gap | 720 B | **189,216 B** | +188,496 B |
+| Static RAM free | 10,592 B | **10,592 B** | 0 B |
+| SRAM `.ram_text` | 10,572 B | **10,572 B** | 0 B |
+| ELF `.text` | 336,112 B | **147,616 B** | −188,496 B |
+| ELF `.data` / `.bss` | 468 B / 87,232 B | **468 B / 87,232 B** | 0 B |
+
+The **188,498 original ROM source sample bytes** were actually represented by 16 separate ELF `BB_DRUM_*` symbols in B176. B177's actual ELF contains **none** of those 16 original ROM array symbols, and it has **one 2-byte** `bb177_silent_sample` symbol in `.text`. Thus the net 188,496-B saving exactly equals replacing the 188,498 ROM sample payload with 2 bytes. B177 keeps 16×2 frame-length defaults and all original pointer labels through `#define` aliases. B177 C source markers remain **source-only comments**, not linked app identity strings. The **FM-1_994** linked identity occurs exactly twice; the inherited B174 restore USB marker occurs exactly once.
+
+Native ELF relevant function sizes: `b124_drum_boot_mount` 126 B, `b126_usb_service` 2,252 B, `b170_usb_service` 1,156 B, `bb71_restore_snapshot` 1,930 B, `bb_fm_render` 4,480 B; `.ram_text` 10,572 B. These observations confirm **presence and section placement**, not hardware behaviour or restore/provision correctness.
+
+Independent archive byte SHA-256:
+- Generated ROM-light source `77a71ab2601c631e24bc698f527519ae3946a305a58693182075df50b0b5c279` — matches receipt `native_source_sha256`.
+- Linked native app `f71b5eb2f4ebc138293394d0421d594abbab737239d9bdeaa8b819e1081d8392` — matches `native_app_sha256`.
+- Linked ELF `a965adb9ad55e15b76ffc8b355ecaf541cf50a94fdf7996a7d0af61009b3ee92`.
+- Review receipt `ff092661847889a8111575f82345547cd68129eb8761ca79c3376c2ec59c6518`.
+
+Owner's independent original factory `.bbdk` archive was also reopened: exactly **17 ZIP members** (manifest + 16 voices), **188,498 B** uncompressed u-law samples, all 16 sample hashes match their manifest, archive SHA-256 `e4fe45b8779147de57b36e414f1c1d4bd9e7643aa44d0554df61178b904899bf`. This does **not** back up the device's current user-customised BBD1 or prove on-device bank re-provisioning.
+
+**Status: native linker passed and BOTH hard memory reserves PASSED, but FLASH APPROVAL = FALSE, FWSC GENERATED = FALSE, DEVICE TESTED = FALSE.** The live B126 USB05 bank writer **requires a pre-existing valid BBD1**; B177's empty/invalid bank leaves drums **silent**. App-tail bank writes can invalidate the stock JLFS app CRC while interrupted; recovery is unproven. The next engineering priority is an independent bank provisioning/recovery procedure with user-kit preservation, NOT more code-size optimisation or a B177 firmware update.
+
+**Safety decision**: B176 remains the baseline for any approved real hardware trial; B177 remains ROM-light *architecture proof* only. DO NOT FLASH, even though it fits.
