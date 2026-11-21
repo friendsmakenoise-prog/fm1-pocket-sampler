@@ -39,3 +39,21 @@ python3 scripts/beta175_fm821_cold_project_minsize_review.py --link-review
 The script stops immediately if it cannot verify its parent and shadow source, if the real native JieLi link fails, or if either RAM or BBD1 gap limit fails. If blocked, upload `Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.zip` from `hardware/ac791n/build/beta175_fm821_project_cold_minsize_review/source-*/`. The B170 label is inherited from the original trusted linker, but the generated source is B175. If both reserves pass, upload the read-only B175 native review ZIP. **Neither is a flashable firmware.**
 
 Hardware-release blockers remain after any memory pass: meaningful physical batch consent UI and plan display, full Companion restore scheduler, interruption/recovery validation, and explicit separate owner hardware trial approval.
+
+
+## Owner B175 PI32V2 native result — 21 November 2026
+
+Independently inspected owner-uploaded `Beta170_FM821_Resource_Budget_BLOCKED_DO_NOT_FLASH.zip` (inherited trusted auditor label), including generated C, linked BIN, ELF32 and full resource receipt.
+
+| Actual resource | B174 | B175 | Change |
+| --- | ---: | ---: | ---: |
+| App size | 348,720 B | **348,240 B** | **−480 B** |
+| Gap to original BBD1 | 3,248 B | **3,728 B** | **+480 B** |
+| Shortfall versus protected 4,096 B | 848 B | **368 B** | **−480 B** |
+| Static RAM free | 10,544 B | **10,544 B** | 0 B |
+| `.ram_text` | 10,572 B | **10,572 B** | 0 B |
+
+SHA-256 of generated source `08063d961d7951b8d9ea97d1400769a26f9bce7805ced3a383aec345e65f73f7`; native app `9313f9b555780f06faaca9c39e6844a43afca9414ae81a8e0193311d78692c1f`; ELF `dce3330d83e14e5c0991b5ea1e0f5a7c7c7d0f4c69db363244841ee8ebcb70a1`.
+In B175 ELF, `bb_fm_render` remains 4,492 B and `b170_usb_service` remains 1,156 B; `bb71_restore_snapshot` is 2,942 B and `bbp2_decode_to_sections` 1,106 B. Original Timer5 fast SRAM section remains 10,572 B. The decoded app SHA matches the native receipt's `native_source_sha256` and app byte count; the source artifact and ELF have independently valid SHA and parsable ELF32 sections.
+
+**Verdict: strong code-size gain, but B175 fails its original 4,096-B app-to-bank reserve by 368 B, correctly STOPped; NO FWSC / DO NOT FLASH.** B175 is the smallest audited link so far and is the recommended baseline for B176.
