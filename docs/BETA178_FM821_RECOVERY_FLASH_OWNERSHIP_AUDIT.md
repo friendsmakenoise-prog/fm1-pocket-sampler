@@ -55,3 +55,12 @@ If already on the branch, switch to it and use git pull --ff-only instead of --t
 5. Request separate explicit owner approval only after the above evidence and independent package/recovery review.
 
 **B176** retains original factory drum fallback and is the safer resource-valid research baseline. The user's currently installed **FM821** and Companion remain untouched. **B177/B178: NO FWSC / DO NOT FLASH.**
+
+
+## Independent external recovery lead — read-only M-Flasher assessment
+
+The author-maintained [m-bootloader README](https://github.com/jvitkauskas/m-bootloader) describes **M-Flasher** as using a small on-chip loader to **read whole flash, including boot area and chip key**, and documents a ROM-download-mode path that does not depend on first installing m-bootloader. The alternative m-bootloader additionally provides key-held recovery/menu and firmware checksum checks, but changing bootloader should be treated as **separate, high-risk** work; ROM-light B177 does not need a replacement loader merely to save space.
+
+Caveats from the same project: the stock firmware/boot chain has distinct update semantics and boot configuration, and **newer FM-1 revisions have used UC25HQ80 (JEDEC 0xB36014) instead of Puya P25Q80H**. The README warns that its replacement bootloader has been little tested on the newer part. **The owner's exact JEDEC ID, flash size, loader compatibility, full-flash backup, boot/app/VM contents, and reliable bad-app recovery have NOT been measured.**
+
+**B178 recommendation:** research a **read-only M-Flasher physical flash/chip identity audit** first, with explicit owner permission for any eventual connection. Do not install m-bootloader, invoke erases, enter a physical ROM mode or present a utility as proven safe solely from public documentation. Preserve original boot/key/config; independently authenticate whole-flash backup against the actual owner device before using it as a recovery foundation.
