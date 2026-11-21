@@ -1,0 +1,137 @@
+"""B179: full Companion 1.3.11 -> 1.3.12 review-only clone safety.
+
+Build a fake *complete* .app skeleton and verify only source entrypoint,
+new read-only modules and bundle name change. NO macOS signing/MIDI/device.
+"""
+from __future__ import annotations
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import hashlib
+import plistlib
+import sys
+import unittest
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion")]
+import install_beta179_fm821_complete_companion_v1312 as install
+
+class B179FullCompanionCloneTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        self.source=self.root/"FM821 1.3.11.app"
+        self.dest=self.root/"FM821 1.3.12.app"
+        self.runtime=self.source/"Contents/Resources/CompanionRuntime"
+        self.runtime.mkdir(parents=True)
+        self.program=self.source/"Contents/MacOS/B-Boy"
+        self.program.parent.mkdir(parents=True)
+        self.program.write_bytes(b"ORIGINAL FULL NATIVE APP LAUNCHER / NEVER EDIT")
+        self.info={
+            "CFBundleIdentifier":"org.example.bboy"+install.parent.SUFFIX,
+            "CFBundleName":install.parent.DISPLAY,
+            "CFBundleDisplayName":install.parent.DISPLAY,
+            "CFBundleExecutable":"B-Boy"}
+        (self.source/"Contents/Info.plist").write_bytes(plistlib.dumps(self.info))
+        (self.runtime/install.ENTRY).write_text(
+            'import bboy_beta132_quick_ui as recovery\n'
+            "def launch_full_companion():\n"
+            "    return recovery.RecoveryPanel\n")
+        for name in ("bboy_beta132_quick_ui.py","bboy_beta131_portable_ui.py",
+                     "bboy_beta130_restore_ui.py","bboy_beta129_profiles.py",
+                     "beta100_sample_swap.py","beta110_dx7_swap.py",
+                     "beta126_drum_swap.py","bboy_beta137_project_backup.py"):
+            (self.runtime/name).write_text(
+                "# ORIGINAL COMPLETE COMPANION CODE / BYTE-EXACT\n")
+        self.asset=self.source/"Contents/Resources/fm821_verified/test.fwsc"
+        self.asset.parent.mkdir()
+        self.asset.write_bytes(b"Original pinned packaged FM821 / no device install")
+        self.asset_sha=hashlib.sha256(self.asset.read_bytes()).hexdigest()
+        self.originals={p.name:p.read_bytes() for p in self.runtime.glob("*.py")}
+        self.stack=[
+            patch.object(install.parent,"runtime",
+                side_effect=lambda app:Path(app)/"Contents/Resources/CompanionRuntime"),
+            patch.object(install.parent,"resource_path",
+                side_effect=lambda app:Path(app)/"Contents/Resources/fm821_verified/test.fwsc"),
+            patch.object(install.parent,"audit_runtime",
+                return_value={"current_physical_identity":"FM-1_821",
+                              "current_drum_fwsc_sha256":self.asset_sha,
+                              "full_python_modules_ast_checked":len(self.originals)}),
+            patch.object(install.parent,"FW_SHA",self.asset_sha),
+            patch.object(install.parent,"FW_BYTES",len(self.asset.read_bytes())),
+            patch.object(install.parent,"RETAINED_STAGES",()),
+            patch.object(install.parent,"signer",return_value=lambda app:None),
+        ]
+        for p in self.stack:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_read_only_preflight_then_clones_full_app_without_editing_parent(self):
+        src,dst,meta,patched,modules,report=install.inspect(self.source,self.dest)
+        self.assertEqual(report["bootloader_touched"],False)
+        self.assertFalse(report["device_access"])
+        self.assertFalse(report["fwsc_generated"])
+        self.assertIn(install.NEW_IMPORT,patched)
+        self.assertNotIn(install.ORIGINAL_IMPORT,patched)
+        self.assertEqual(set(modules),set(install.NEW_FILES))
+        self.assertFalse(self.dest.exists())
+        copied=install.install(src,dst,meta,patched,modules)
+        self.assertEqual(copied,self.dest)
+        self.assertTrue(install.verify(src,dst,meta,patched,modules)["complete_app_preserved"])
+        for name,content in self.originals.items():
+            self.assertEqual((self.runtime/name).read_bytes(),content)
+            if name!=install.ENTRY:
+                self.assertEqual((install.runtime(self.dest)/name).read_bytes(),content)
+        self.assertEqual((self.dest/"Contents/MacOS/B-Boy").read_bytes(),
+                         self.program.read_bytes())
+        self.assertEqual(install.parent.resource_path(self.dest).read_bytes(),
+                         self.asset.read_bytes())
+        self.assertTrue((install.runtime(self.dest)/install.NEW_FILES[0]).exists())
+        self.assertTrue((install.runtime(self.dest)/install.NEW_FILES[1]).exists())
+        with self.assertRaisesRegex(install.Stop,"already exists"):
+            install.inspect(self.source,self.dest)
+
+    def test_rejects_unexpected_quick_ui_parent_or_wrong_old_app(self):
+        path=self.runtime/install.ENTRY
+        path.write_text('import bboy_beta130_restore_ui as recovery\n')
+        with self.assertRaisesRegex(install.Stop,"Quick Compare"):
+            install.inspect(self.source,self.dest)
+        path.write_text('import bboy_beta132_quick_ui as recovery\n')
+        changed=dict(self.info,CFBundleName="not the full 1.3.11")
+        (self.source/"Contents/Info.plist").write_bytes(plistlib.dumps(changed))
+        with self.assertRaisesRegex(install.Stop,"identity mismatch"):
+            install.inspect(self.source,self.dest)
+
+    def test_refuses_preexisting_module_or_preserves_old_assets(self):
+        entry=self.runtime/install.NEW_FILES[0]
+        entry.write_text("# untrusted previous duplicate add-on\n")
+        with self.assertRaisesRegex(install.Stop,"already exists"):
+            install.inspect(self.source,self.dest)
+        entry.unlink()
+        self.asset.write_bytes(b"modified firmware asset")
+        with self.assertRaisesRegex(install.Stop,"FM821 FWSC was changed"):
+            install.inspect(self.source,self.dest)
+
+    def test_ui_is_contained_in_existing_complete_quick_compare(self):
+        contents=(ROOT/"companion/bboy_beta179_fm821_backup_ui.py").read_text()
+        self.assertIn("import bboy_beta132_quick_ui as previous",contents)
+        self.assertIn("class RecoveryPanel(previous.RecoveryPanel)",contents)
+        self.assertIn("self.companion.bank_transfer",contents)
+        self.assertNotIn("drum.send(",contents)
+        self.assertNotIn("abc.send(",contents)
+        self.assertNotIn("M-UPGRADE(",contents)
+        self.assertIn("fm821.read_connected(port,port,progress)",contents)
+
+    def test_installer_cannot_write_any_device_or_firmware(self):
+        text=(ROOT/"scripts/install_beta179_fm821_complete_companion_v1312.py").read_text()
+        for forbidden in ("mido.open_output(","fw.rewrap(","flash_device(",
+                          "fl_erase(","ota_fwrite(","subprocess.run([""M-UPGRADE"):
+            self.assertNotIn(forbidden,text)
+        self.assertIn("shutil.copytree(source,staged,symlinks=True)",text)
+        self.assertIn("not dest.exists()",text)
+        self.assertIn("mode.add_argument(\"--preflight\"",text)
+        self.assertIn("mode.add_argument(\"--install\"",text)
+
+if __name__=="__main__":
+    unittest.main()
