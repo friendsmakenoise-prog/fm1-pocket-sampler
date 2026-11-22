@@ -7,6 +7,8 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from types import SimpleNamespace
+import shutil
 import hashlib
 import plistlib
 import sys
@@ -144,11 +146,82 @@ class B179FullCompanionCloneTests(unittest.TestCase):
         self.assertNotIn("M-UPGRADE(",contents)
         self.assertIn("fm821.read_connected(port,port,progress)",contents)
 
+    def test_mac_codesign_can_change_signature_bytes_after_exact_presign_match(self):
+        # The real Mac uses a native Mach-O; ad-hoc codesign changes its
+        # LC_CODE_SIGNATURE without changing its original executable code.
+        original=b"\xcf\xfa\xed\xfe"+b"EXACT FULL NATIVE MAC EXECUTABLE"
+        self.program.write_bytes(original)
+        src,dst,meta,patched,modules,_=install.inspect(self.source,self.dest)
+        def trusted_codesign(app):
+            executable=app/"Contents/MacOS/B-Boy"
+            self.assertEqual(executable.read_bytes(),original)
+            executable.write_bytes(original+b"APPLE-AD-HOC-CODE-SIGNATURE")
+        with patch.object(install.parent,"signer",return_value=trusted_codesign),\
+             patch.object(install,"_is_macos",return_value=True),\
+             patch.object(install.subprocess,"run",
+                          return_value=SimpleNamespace(returncode=0,stderr="")) as check:
+            result=install.install(src,dst,meta,patched,modules)
+            self.assertEqual(result,self.dest)
+            self.assertNotEqual((self.dest/"Contents/MacOS/B-Boy").read_bytes(),
+                                self.program.read_bytes())
+            check.assert_called()
+            self.assertEqual(check.call_args.args[0],
+                         ["/usr/bin/codesign","--verify","--deep","--strict",
+                          str(result)])
+        self.assertEqual(self.program.read_bytes(),original)
+        self.assertFalse((self.source/"Contents/Resources/CompanionRuntime"/
+                          "bboy_beta179_fm821_readonly_backup.py").exists())
+
+    def test_rejects_changed_native_executable_before_signing(self):
+        src,dst,meta,patched,modules,_=install.inspect(self.source,self.dest)
+        original_copy=shutil.copytree
+        def corrupt_copy(source,location,*,symlinks):
+            out=original_copy(source,location,symlinks=symlinks)
+            (out/"Contents/MacOS/B-Boy").write_bytes(b"UNEXPECTED NATIVE PATCH")
+            return out
+        with patch.object(install.shutil,"copytree",side_effect=corrupt_copy):
+            with self.assertRaisesRegex(install.Stop,"BEFORE codesign"):
+                install.install(src,dst,meta,patched,modules)
+        self.assertFalse(dst.exists())
+        self.assertEqual(self.program.read_bytes(),
+                         b"ORIGINAL FULL NATIVE APP LAUNCHER / NEVER EDIT")
+
+    def test_rejects_bad_codesign_after_signed_executable_changes(self):
+        original=b"\xcf\xfa\xed\xfe"+b"EXACT FULL NATIVE MAC EXECUTABLE"
+        self.program.write_bytes(original)
+        src,dst,meta,patched,modules,_=install.inspect(self.source,self.dest)
+        def trusted_codesign(app):
+            executable=app/"Contents/MacOS/B-Boy"
+            self.assertEqual(executable.read_bytes(),original)
+            executable.write_bytes(original+b"BAD-SIGNATURE")
+        with patch.object(install.parent,"signer",return_value=trusted_codesign),\
+             patch.object(install,"_is_macos",return_value=True),\
+             patch.object(install.subprocess,"run",
+                          return_value=SimpleNamespace(returncode=1,
+                                                       stderr="invalid signature")):
+            with self.assertRaisesRegex(install.Stop,"strict deep codesign"):
+                install.install(src,dst,meta,patched,modules)
+        self.assertFalse(dst.exists())
+        self.assertEqual(self.program.read_bytes(),original)
+
+    def test_nonmac_signer_must_not_change_executable(self):
+        src,dst,meta,patched,modules,_=install.inspect(self.source,self.dest)
+        def invalid_signer(app):
+            (app/"Contents/MacOS/B-Boy").write_bytes(b"UNEXPECTED REWRITE")
+        with patch.object(install.parent,"signer",return_value=invalid_signer),\
+             patch.object(install,"_is_macos",return_value=False):
+            with self.assertRaisesRegex(install.Stop,"unexpectedly changed outside macOS"):
+                install.install(src,dst,meta,patched,modules)
+        self.assertFalse(dst.exists())
+
     def test_installer_cannot_write_any_device_or_firmware(self):
         text=(ROOT/"scripts/install_beta179_fm821_complete_companion_v1312.py").read_text()
         for forbidden in ("mido.open_output(","fw.rewrap(","flash_device(",
-                          "fl_erase(","ota_fwrite(","subprocess.run(","M-UPGRADE("):
+                          "fl_erase(","ota_fwrite(","M-UPGRADE("):
             self.assertNotIn(forbidden,text)
+        self.assertIn('command=["/usr/bin/codesign","--verify","--deep","--strict",str(dest)]',text)
+        self.assertIn("verify(source,staged,meta,patched,modules,signed=False)",text)
+        self.assertIn("verify(source,staged,meta,patched,modules,signed=True)",text)
         self.assertIn("shutil.copytree(source,staged,symlinks=True)",text)
         self.assertIn("not dest.exists()",text)
         self.assertIn("mode.add_argument(\"--preflight\"",text)
