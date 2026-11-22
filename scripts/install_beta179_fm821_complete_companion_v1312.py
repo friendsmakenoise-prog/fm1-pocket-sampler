@@ -26,9 +26,17 @@ SOURCE=parent.DEST
 DEST=Path.home()/"Applications/B-Boy Companion Beta 1.3.12 FM821 Read-Only Complete.app"
 DISPLAY="B-Boy Companion Beta 1.3.12 FM821 Read-Only Complete"
 SUFFIX=".fm821readonly1312"
-ENTRY="bboy_companion.py"
+# B166's actual complete Companion launcher selects the recovery UI HERE,
+# NOT in bboy_companion.py. All three options are explicitly B166-supported.
+ENTRY="bboy_beta128b_crate.py"
+SUPPORTED_RECOVERY_PARENTS=(
+    "bboy_beta132_quick_ui",
+    "bboy_beta131_portable_ui",
+    "bboy_beta130_restore_ui",
+)
 ORIGINAL_IMPORT="import bboy_beta132_quick_ui as recovery"
 NEW_IMPORT="import bboy_beta179_fm821_backup_ui as recovery"
+PANE_PARENT_IMPORT="import bboy_beta132_quick_ui as previous"
 NEW_FILES=(
  "bboy_beta179_fm821_readonly_backup.py",
  "bboy_beta179_fm821_backup_ui.py",
@@ -96,11 +104,35 @@ def inspect(source=SOURCE,dest=DEST):
     need(old.is_file() and not old.is_symlink(),
          "original complete Companion entrypoint missing")
     text=old.read_text(encoding="utf-8")
-    need(text.count(ORIGINAL_IMPORT)==1 and NEW_IMPORT not in text,
-         "expected latest full 1.3.11 Quick Compare runtime import absent")
-    patched=text.replace(ORIGINAL_IMPORT,NEW_IMPORT,1)
+    # The real B166 parent accepts three existing recovery layers; preserve
+    # the EXACT one used by this owner's actual complete 1.3.11 app.
+    matches=[name for name in SUPPORTED_RECOVERY_PARENTS
+             if text.count("import "+name+" as recovery")==1]
+    need(len(matches)==1 and NEW_IMPORT not in text and
+         sum(text.count("import "+name+" as recovery")
+             for name in SUPPORTED_RECOVERY_PARENTS)==1,
+         "expected exactly one B166-supported recovery-panel import in "+
+         ENTRY+"; actual supported matches: "+repr(matches))
+    active=matches[0]
+    parent_file=folder/(active+".py")
+    need(parent_file.is_file() and not parent_file.is_symlink(),
+         "existing active recovery panel missing: "+active)
+    parent_code=ast.parse(parent_file.read_text(encoding="utf-8"),
+                          filename=parent_file.name)
+    need(any(isinstance(node,ast.ClassDef) and node.name=="RecoveryPanel"
+             for node in parent_code.body),
+         "existing active recovery panel has no RecoveryPanel class: "+active)
+    patched=text.replace("import "+active+" as recovery",NEW_IMPORT,1)
     ast.parse(patched,filename=ENTRY)
     modules=module_content()
+    # Reviewed new pane defaults to current Quick Compare, but this physical
+    # app may select Portable or Restore. Do not introduce/downgrade features.
+    pane=modules[NEW_FILES[1]]
+    need(pane.count(PANE_PARENT_IMPORT)==1,
+         "reviewed B179 backup pane inheritance marker changed")
+    pane=pane.replace(PANE_PARENT_IMPORT,"import "+active+" as previous",1)
+    ast.parse(pane,filename=NEW_FILES[1])
+    modules[NEW_FILES[1]]=pane
     for name in NEW_FILES:
         need(not (folder/name).exists() and not (folder/name).is_symlink(),
              "B179 add-on module already exists in current app: "+name)
@@ -114,7 +146,8 @@ def inspect(source=SOURCE,dest=DEST):
         "parent_full_companion":str(source),"new_companion":str(dest),
         "original_FM821_bundled_FWSC_sha256":parent.FW_SHA,
         "preserved_full_companion_runtime_modules":audit["full_python_modules_ast_checked"],
-        "new_UI_parent":"bboy_beta132_quick_ui",
+        "new_UI_parent":active,
+        "existing_recovery_import_preserved_by_subclass":True,
         "extra_files":list(NEW_FILES),
         "all_physical_writer_modules_untouched":True,
         "bootloader_touched":False,
