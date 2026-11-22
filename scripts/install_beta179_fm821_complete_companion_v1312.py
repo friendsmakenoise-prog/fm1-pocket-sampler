@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -49,6 +50,56 @@ def sha(blob):
     return hashlib.sha256(blob).hexdigest()
 def runtime(app):
     return parent.runtime(app)
+
+MACHO_MAGICS=frozenset((
+    b"\xcf\xfa\xed\xfe",  # thin Mach-O 64-bit LE
+    b"\xfe\xed\xfa\xcf",  # thin Mach-O 64-bit BE
+    b"\xce\xfa\xed\xfe",  # thin Mach-O 32-bit LE
+    b"\xfe\xed\xfa\xce",  # thin Mach-O 32-bit BE
+    b"\xca\xfe\xba\xbe",  # universal FAT32 BE
+    b"\xbe\xba\xfe\xca",  # universal FAT32 LE
+    b"\xca\xfe\xba\xbf",  # universal FAT64 BE
+    b"\xbf\xba\xfe\xca",  # universal FAT64 LE
+))
+
+def _is_macos():
+    return sys.platform=="darwin"
+
+def verify_signed_native_host(source,dest,exe):
+    """After *exact* pre-sign equality, permit only verified macOS signing.
+
+    The original B124 owner signer runs /usr/bin/codesign --force --deep
+    --sign -, which legitimately changes LC_CODE_SIGNATURE / __LINKEDIT.
+    That signed executable must NOT be compared byte-for-byte against
+    the original.  The real Mac must instead pass Apple's strict deep
+    validation with the app's final Info.plist identifier/resources.
+    """
+    src=Path(source)/"Contents/MacOS"/exe
+    new=Path(dest)/"Contents/MacOS"/exe
+    need(src.is_file() and new.is_file() and
+         not src.is_symlink() and not new.is_symlink(),
+         "native Mac Companion executable missing or symlinked")
+    source_magic=src.open("rb").read(4)
+    signed_magic=new.open("rb").read(4)
+    if not _is_macos():
+        need(new.read_bytes()==src.read_bytes(),
+             "native Mac Companion executable unexpectedly changed outside macOS")
+        return {"macOS_signed_host_verified":False,
+                "native_host_matches_on_non_Mac":True}
+    need(source_magic in MACHO_MAGICS and signed_magic==source_magic,
+         "native Mac host is not the expected Mach-O architecture")
+    command=["/usr/bin/codesign","--verify","--deep","--strict",str(dest)]
+    try:
+        checked=subprocess.run(command,capture_output=True,text=True,
+                               timeout=120)
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        raise Stop("STOP B179 Mac host codesign verification unavailable: "+
+                   str(exc)) from exc
+    need(checked.returncode==0,
+         "signed native Mac Companion failed strict deep codesign verification: "+
+         checked.stderr[-1400:])
+    return {"macOS_signed_host_verified":True,
+            "native_host_matches_on_non_Mac":False}
 
 def module_content():
     output={}
@@ -156,7 +207,11 @@ def inspect(source=SOURCE,dest=DEST):
         "B177_firmware_installation_approved":False,
     }
 
-def verify(source,dest,meta,patched,modules):
+def verify(source,dest,meta,patched,modules,*,signed=False):
+    """Before signing, demand byte-identical native host; after, trust only
+    the original B124 signer plus strict macOS code-signature verification.
+    All non-signature source modules and bundled firmware retain byte hashes.
+    """
     src=Path(source);dst=Path(dest)
     need(dst.is_dir() and not dst.is_symlink(),
          "new complete 1.3.12 app not found")
@@ -195,9 +250,21 @@ def verify(source,dest,meta,patched,modules):
          new.read_bytes()==old.read_bytes(),
          "FM821 factory firmware resource mutated")
     exe=meta["CFBundleExecutable"]
-    need((dst/"Contents/MacOS"/exe).read_bytes()==
-         (src/"Contents/MacOS"/exe).read_bytes(),
-         "native Mac Companion executable changed")
+    old_exe=src/"Contents/MacOS"/exe
+    new_exe=dst/"Contents/MacOS"/exe
+    need(old_exe.is_file() and new_exe.is_file() and
+         not old_exe.is_symlink() and not new_exe.is_symlink(),
+         "native Mac Companion launcher missing or symlinked")
+    if not signed:
+        # This check runs BEFORE the original codesign tool modifies Mach-O
+        # LC_CODE_SIGNATURE, so it must remain byte-for-byte exact.
+        need(new_exe.read_bytes()==old_exe.read_bytes(),
+             "native Mac Companion executable changed BEFORE codesign")
+        host_result={"macOS_signed_host_verified":False,
+                     "native_host_pre_sign_byte_exact":True}
+    else:
+        host_result=verify_signed_native_host(src,dst,exe)
+        host_result["native_host_pre_sign_byte_exact"]=True
     ast.parse((rt_new/ENTRY).read_text(encoding="utf-8"))
     for name in NEW_FILES:ast.parse((rt_new/name).read_text(encoding="utf-8"))
     need(parent.audit_runtime(rt_new)["current_physical_identity"]=="FM-1_821",
@@ -211,6 +278,7 @@ def verify(source,dest,meta,patched,modules):
         "FM821_hardware_READ_verified":False,
         "fwsc_generated":False,"hardware_access":False,
         "B177_flash_approved":False,
+        **host_result,
     }
 
 def install(source,dest,meta,patched,modules):
@@ -235,9 +303,18 @@ def install(source,dest,meta,patched,modules):
         info["CFBundleIdentifier"]+=SUFFIX
         with (staged/"Contents/Info.plist").open("wb") as stream:
             plistlib.dump(info,stream)
-        # Native signing affects only the cloned application bundle.
+        # Prove the cloned native executable and all guarded resources are
+        # EXACT before the original trusted macOS signer touches the Mach-O.
+        before_sign=verify(source,staged,meta,patched,modules,signed=False)
+        need(before_sign["native_host_pre_sign_byte_exact"] is True,
+             "pre-sign executable equality not established")
+        # Original B124 signer runs codesign --force --deep --sign -
+        # and verifies signature; this legitimately changes the Mach-O.
         parent.signer()(staged)
-        verify(source,staged,meta,patched,modules)
+        after_sign=verify(source,staged,meta,patched,modules,signed=True)
+        if _is_macos():
+            need(after_sign["macOS_signed_host_verified"] is True,
+                 "post-sign native host verification incomplete on macOS")
         need(not dest.exists() and not dest.is_symlink(),
              "destination appeared while cloning; refuse overwrite")
         os.rename(staged,dest)
