@@ -79,8 +79,10 @@ def verify_signed_native_host(source,dest,exe):
     need(src.is_file() and new.is_file() and
          not src.is_symlink() and not new.is_symlink(),
          "native Mac Companion executable missing or symlinked")
-    source_magic=src.open("rb").read(4)
-    signed_magic=new.open("rb").read(4)
+    with src.open("rb") as source_file:
+        source_magic=source_file.read(4)
+    with new.open("rb") as signed_file:
+        signed_magic=signed_file.read(4)
     if not _is_macos():
         need(new.read_bytes()==src.read_bytes(),
              "native Mac Companion executable unexpectedly changed outside macOS")
