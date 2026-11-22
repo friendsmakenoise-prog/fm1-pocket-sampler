@@ -8,7 +8,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from types import SimpleNamespace
-import shutil
 import hashlib
 import plistlib
 import sys
@@ -165,21 +164,28 @@ class B179FullCompanionCloneTests(unittest.TestCase):
             self.assertNotEqual((self.dest/"Contents/MacOS/B-Boy").read_bytes(),
                                 self.program.read_bytes())
             check.assert_called()
-            self.assertEqual(check.call_args.args[0],
-                         ["/usr/bin/codesign","--verify","--deep","--strict",
-                          str(result)])
+            command=check.call_args.args[0]
+            self.assertEqual(command[:4],
+                             ["/usr/bin/codesign","--verify","--deep","--strict"])
+            self.assertEqual(Path(command[4]).name,self.dest.name)
+            self.assertTrue(Path(command[4]).parent.name.startswith(
+                ".bboy-fm821-b179-"))
+            self.assertNotEqual(command[4],str(result))
         self.assertEqual(self.program.read_bytes(),original)
         self.assertFalse((self.source/"Contents/Resources/CompanionRuntime"/
                           "bboy_beta179_fm821_readonly_backup.py").exists())
 
     def test_rejects_changed_native_executable_before_signing(self):
         src,dst,meta,patched,modules,_=install.inspect(self.source,self.dest)
-        original_copy=shutil.copytree
-        def corrupt_copy(source,location,*,symlinks):
-            out=original_copy(source,location,symlinks=symlinks)
-            (out/"Contents/MacOS/B-Boy").write_bytes(b"UNEXPECTED NATIVE PATCH")
-            return out
-        with patch.object(install.shutil,"copytree",side_effect=corrupt_copy):
+        original_verify=install.verify
+        def tamper_before_presign(source,location,original_meta,entry,addons,
+                                  *,signed=False):
+            if not signed:
+                (Path(location)/"Contents/MacOS/B-Boy").write_bytes(
+                    b"UNEXPECTED NATIVE PATCH")
+            return original_verify(source,location,original_meta,entry,addons,
+                                   signed=signed)
+        with patch.object(install,"verify",side_effect=tamper_before_presign):
             with self.assertRaisesRegex(install.Stop,"BEFORE codesign"):
                 install.install(src,dst,meta,patched,modules)
         self.assertFalse(dst.exists())
