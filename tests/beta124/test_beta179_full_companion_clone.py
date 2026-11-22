@@ -80,9 +80,15 @@ class B179FullCompanionCloneTests(unittest.TestCase):
         self.assertNotIn(install.ORIGINAL_IMPORT,patched)
         self.assertEqual(set(modules),set(install.NEW_FILES))
         self.assertFalse(self.dest.exists())
-        copied=install.install(src,dst,meta,patched,modules)
-        self.assertEqual(copied,self.dest)
-        self.assertTrue(install.verify(src,dst,meta,patched,modules)["complete_app_preserved"])
+        # This fixture contains a synthetic TEXT launcher, not a Mach-O.
+        # On macOS the real clone MUST still enforce Mach-O + strict codesign,
+        # as separately exercised in test_mac_codesign_can_change_...
+        # Model the original no-op signer only for this portability test.
+        with patch.object(install,"_is_macos",return_value=False):
+            copied=install.install(src,dst,meta,patched,modules)
+            self.assertEqual(copied,self.dest)
+            self.assertTrue(
+                install.verify(src,dst,meta,patched,modules)["complete_app_preserved"])
         for name,content in self.originals.items():
             self.assertEqual((self.runtime/name).read_bytes(),content)
             if name!=install.ENTRY:
