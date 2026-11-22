@@ -41,9 +41,12 @@ class B179FullCompanionCloneTests(unittest.TestCase):
         for name in ("bboy_beta132_quick_ui.py","bboy_beta131_portable_ui.py",
                      "bboy_beta130_restore_ui.py","bboy_beta129_profiles.py",
                      "beta100_sample_swap.py","beta110_dx7_swap.py",
-                     "beta126_drum_swap.py","bboy_beta137_project_backup.py"):
+                     "beta126_drum_swap.py","bboy_beta137_project_backup.py",
+                     "bboy_companion.py"):
             (self.runtime/name).write_text(
-                "# ORIGINAL COMPLETE COMPANION CODE / BYTE-EXACT\n")
+                ("class RecoveryPanel:\n    pass\n"
+                 if name.startswith(("bboy_beta132_","bboy_beta131_","bboy_beta130_"))
+                 else "# ORIGINAL COMPLETE COMPANION CODE / BYTE-EXACT\n"))
         self.asset=self.source/"Contents/Resources/fm821_verified/test.fwsc"
         self.asset.parent.mkdir()
         self.asset.write_bytes(b"Original pinned packaged FM821 / no device install")
@@ -94,8 +97,8 @@ class B179FullCompanionCloneTests(unittest.TestCase):
 
     def test_rejects_unexpected_quick_ui_parent_or_wrong_old_app(self):
         path=self.runtime/install.ENTRY
-        path.write_text('import bboy_beta130_restore_ui as recovery\n')
-        with self.assertRaisesRegex(install.Stop,"Quick Compare"):
+        path.write_text('import bboy_beta128b_recovery as recovery\n')
+        with self.assertRaisesRegex(install.Stop,"exactly one B166-supported"):
             install.inspect(self.source,self.dest)
         path.write_text('import bboy_beta132_quick_ui as recovery\n')
         changed=dict(self.info,CFBundleName="not the full 1.3.11")
@@ -111,6 +114,24 @@ class B179FullCompanionCloneTests(unittest.TestCase):
         entry.unlink()
         self.asset.write_bytes(b"modified firmware asset")
         with self.assertRaisesRegex(install.Stop,"FM821 FWSC was changed"):
+            install.inspect(self.source,self.dest)
+
+    def test_all_three_B166_supported_recovery_panels_keep_original_inheritance(self):
+        entry=self.runtime/install.ENTRY
+        for active in install.SUPPORTED_RECOVERY_PARENTS:
+            with self.subTest(active=active):
+                entry.write_text("import "+active+" as recovery\n")
+                src,dst,meta,patched,modules,report=install.inspect(
+                    self.source,self.dest)
+                self.assertEqual(report["new_UI_parent"],active)
+                self.assertEqual(patched.count(install.NEW_IMPORT),1)
+                self.assertIn("import "+active+" as previous",
+                              modules["bboy_beta179_fm821_backup_ui.py"])
+                self.assertNotIn("import "+active+" as recovery",patched)
+        entry.write_text(
+            "import bboy_beta132_quick_ui as recovery\n"
+            "import bboy_beta131_portable_ui as recovery\n")
+        with self.assertRaisesRegex(install.Stop,"exactly one"):
             install.inspect(self.source,self.dest)
 
     def test_ui_is_contained_in_existing_complete_quick_compare(self):
