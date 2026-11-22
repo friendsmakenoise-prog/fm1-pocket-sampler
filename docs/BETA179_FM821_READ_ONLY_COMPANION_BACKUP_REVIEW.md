@@ -94,3 +94,18 @@ Owner's **actual** installed full Companion 1.3.11 correctly STOPped at:
 **Fix in B179:** target `bboy_beta128b_crate.py`, discover exactly one of the three B166-supported import statements, require the selected module exists as non-symlinked file and actually defines a `RecoveryPanel` class, then replace **only** the existing selected import with the B179 adapter. Make the added `bboy_beta179_fm821_backup_ui.py` subclass the **same** selected parent (as `previous`) rather than forcing Quick Compare. Preserve all other runtime modules byte-identically. Ambiguous, custom or absent imports still STOP; no generic string replacements across unrelated modules. New host tests exercise all three parents and reject duplicate/unrecognised imports.
 
 Retry read-only `--preflight` on the updated B179 branch before `--install`. The working 1.3.11 app remains unchanged. This correction does **not** approve B177 ROM-light firmware installation or prove physical drum backup.
+
+
+## B179 owner Mac install STOP: native executable changed by legitimate codesign — 22 November 2026
+
+The owner ran preflight and confirmed **PASS** on the actual full FM821 Companion 1.3.11, with **112 Python runtime modules**, the current `bboy_beta132_quick_ui` parent, all physical writer modules unchanged and original FWSC SHA `3f1eca2a0971ed0895c23d3b957ea34b3026926a5c386b9e210dbe013b9e80a2`. Owner Mac host tests: 14/14 PASS.
+
+The **separate app clone** then STOPped:
+
+`STOP B179 full Companion 1.3.12: native Mac Companion executable changed`
+
+The source parent was not touched; the B179 staging directory was removed on STOP. **Root cause:** B179's final comparison demanded an EXACT match between the signed cloned native executable and the existing signed source executable *after the clone's Info.plist identity and CodeResources were changed*. The inherited B124/B166 trusted signer uses `/usr/bin/codesign --force --deep --sign -` and deliberately modifies native Mach-O `LC_CODE_SIGNATURE` and/or `__LINKEDIT` bytes. That legitimate re-sign must not be confused with pre-sign tampering.
+
+**Corrected procedure in B179 installer:** After copying the complete app and adding the reviewed FM821 backup pane, run the full byte-identical module/FWSC/native launcher audit **before signing**, including an exact binary byte comparison. Only then call the original inherited trusted codesign function. Run complete module/FWSC/Info.plist audit again **after signing**; allow native executable bytes to differ **only under macOS after a real Mach-O magic check and successful `/usr/bin/codesign --verify --deep --strict` of the entire new clone**. Linux/CI code signing is a no-op and still REQUIRES executable byte equality after the staged signer. Refuse symlinks, missing native launchers, code-signature failure, or unexpected modification before signing. Test the intended signing allowance with a simulated ad-hoc Mach-O signature mutation, reject pre-sign tampering, reject bad signature and reject any executable change outside macOS.
+
+**This does NOT bypass any code-signing security, remove native verification, or loosen physical flash permissions.** Parent full Companion 1.3.11 stays installed and unchanged. New Mac 1.3.12 still needs owner rerun and a successful clone + manual GUI review; the real FM821 sound-backup hardware trial is not yet proven, and B177 ROM-light firmware remains DO NOT FLASH.
