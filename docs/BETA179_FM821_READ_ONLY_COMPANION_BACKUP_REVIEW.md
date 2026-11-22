@@ -81,3 +81,16 @@ python3 scripts/install_beta179_fm821_complete_companion_v1312.py --install
 That action **only creates a separate Mac app clone**, not an FM-1 firmware update or hardware trial. A real FM821 device read is a separate user-initiated action from the new Backup/Restore pane, not triggered by installing it. Do not attempt a B177 firmware update regardless of backup status.
 
 CI fake-complete-app tests check no-overwrite, original executable, original Python modules, original firmware assets, exact Quick Compare inheritance, wrong parent/version rejection, unexpected add-on rejection and signer handling. Actual owner Mac 1.3.11 runtime/signing compatibility remains to be verified by the preflight.
+
+
+## B179 owner Mac preflight STOP correction — 22 November 2026
+
+Owner's **actual** installed full Companion 1.3.11 correctly STOPped at:
+`STOP B179 full Companion 1.3.12: expected latest full 1.3.11 Quick Compare runtime import absent`.
+
+**Diagnosis:** The initial B179 installer mistakenly expected `import bboy_beta132_quick_ui as recovery` in `bboy_companion.py`. The repository's known-good **B166 installation lineage** selects its complete RecoveryPanel inside **`bboy_beta128b_crate.py`**, and explicitly accepts **three** audited parents:
+`bboy_beta132_quick_ui`, `bboy_beta131_portable_ui`, or `bboy_beta130_restore_ui` (all `as recovery`). The initial B179 requirement was incorrect; no user app was modified.
+
+**Fix in B179:** target `bboy_beta128b_crate.py`, discover exactly one of the three B166-supported import statements, require the selected module exists as non-symlinked file and actually defines a `RecoveryPanel` class, then replace **only** the existing selected import with the B179 adapter. Make the added `bboy_beta179_fm821_backup_ui.py` subclass the **same** selected parent (as `previous`) rather than forcing Quick Compare. Preserve all other runtime modules byte-identically. Ambiguous, custom or absent imports still STOP; no generic string replacements across unrelated modules. New host tests exercise all three parents and reject duplicate/unrecognised imports.
+
+Retry read-only `--preflight` on the updated B179 branch before `--install`. The working 1.3.11 app remains unchanged. This correction does **not** approve B177 ROM-light firmware installation or prove physical drum backup.
