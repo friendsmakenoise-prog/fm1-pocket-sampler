@@ -112,9 +112,16 @@ def audit_resource_envelope(source):
     need(root.is_dir() and not root.is_symlink(),"missing resource tree")
     added_caches=[]
     unsealed_risky=[]
-    runtime=root/"CompanionRuntime"
-    need(runtime.is_dir() and not runtime.is_symlink(),
-         "original full CompanionRuntime missing/linked")
+    # This owner app uses the B166/B179-approved runtime resolver,
+    # which supports either Contents/Resources/CompanionRuntime OR
+    # Contents/Resources itself. Never hardcode only the former: the user's
+    # installed full 1.3.12 passed B179's runtime audit with 112 modules.
+    runtime=parent.runtime(source)
+    need(runtime in (root,root/"CompanionRuntime") and
+         runtime.is_dir() and not runtime.is_symlink() and
+         (runtime/"bboy_companion.py").is_file() and
+         not (runtime/"bboy_companion.py").is_symlink(),
+         "B166-approved complete Companion runtime absent or linked")
     # Cover the ENTIRE signed Resources tree, not just CompanionRuntime:
     # a stray root-level unsigned Python script or FWSC cannot be trusted.
     for path in root.rglob("*"):
