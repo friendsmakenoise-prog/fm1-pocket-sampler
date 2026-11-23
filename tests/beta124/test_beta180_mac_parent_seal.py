@@ -114,6 +114,15 @@ class B180OriginalMacSealTests(unittest.TestCase):
             with self.assertRaisesRegex(audit.Stop,"non-cache SIGNED resource"):
                 audit.verify_parent(self.app)
 
+    def test_unsealed_python_at_resources_root_is_also_refused(self):
+        self.cached.write_bytes(b"REGENERATED PYC")
+        (self.app/"Contents/Resources/sneaky.py").write_bytes(
+            b"# unsigned Python outside CompanionRuntime")
+        with patch.object(audit.sys,"platform","darwin"),\
+             patch.object(audit,"_codesign",side_effect=self.fake):
+            with self.assertRaisesRegex(audit.Stop,"non-cache SIGNED resource"):
+                audit.verify_parent(self.app)
+
     def test_native_signature_rejection_must_stop_despite_sole_pyc_drift(self):
         self.cached.write_bytes(b"REGENERATED PYC")
         def broken(app,ignore_resources=False):
