@@ -39,6 +39,11 @@ class B180CloneTests(unittest.TestCase):
         (self.folder/mod.ENTRY).write_text(
             "import bboy_beta179_fm821_backup_ui as recovery\n"
             "def start():return recovery.RecoveryPanel\n")
+        (self.folder/mod.BOOT_ENTRY).write_text(
+            "#!/usr/bin/env python3\n"
+            "from __future__ import annotations\n"
+            "import math\n"
+            "import bboy_audio as audio\n")
         self.old_files=mod.prior.module_content()
         for name,contents in self.old_files.items():
             (self.folder/name).write_text(contents)
@@ -70,6 +75,12 @@ class B180CloneTests(unittest.TestCase):
             patch.object(mod.prior,"_is_macos",return_value=False),
             patch.object(mod.prior,"verify_signed_native_host",
                          return_value={"macOS_signed_host_verified":False}),
+            patch.object(mod.parent_seal,"verify_parent",return_value={
+                "status":"PASS_FULL_STRICT_APP_SIGNATURE",
+                "macOS_full_signature_verified":False,
+                "macOS_native_signature_verified":False,
+                "cache_only_resource_drift_verified":False,
+                "parent_accepted_for_clone_on_this_host":True}),
         ]
         for p in patches:
             p.start()
@@ -93,12 +104,54 @@ class B180CloneTests(unittest.TestCase):
                          (installed/"Contents/MacOS/B-Boy").read_bytes())
         for name,bytes_ in self.orig.items():
             self.assertEqual((self.folder/name).read_bytes(),bytes_)
-            if name!=mod.ENTRY:
+            if name not in (mod.ENTRY,mod.BOOT_ENTRY):
                 self.assertEqual((mod.runtime(installed)/name).read_bytes(),bytes_)
+        self.assertIn(
+            b"_bboy_b180_sys.dont_write_bytecode = True",
+            (mod.runtime(installed)/mod.BOOT_ENTRY).read_bytes())
         for name in mod.NEW_FILES:
             self.assertTrue((mod.runtime(installed)/name).is_file())
         self.assertFalse(any((self.folder/name).exists() for name in mod.NEW_FILES))
         with self.assertRaisesRegex(mod.Stop,"already exists"):
+            mod.inspect(self.src,self.dest)
+
+    def test_staged_bytecode_only_removed_and_original_owner_cache_untouched(self):
+        cache=self.folder/"__pycache__"
+        cache.mkdir()
+        original=cache/"bboy_beta179_fm821_backup_ui.cpython-313.pyc"
+        original.write_bytes(b"owner signed bytecode cache changed after launch")
+        src,dst,meta,entry,newmods,report=mod.inspect(self.src,self.dest)
+        self.assertFalse(report["device_contact"])
+        clone=mod.install(src,dst,meta,entry,newmods)
+        self.assertTrue(original.exists())
+        self.assertEqual(original.read_bytes(),
+                         b"owner signed bytecode cache changed after launch")
+        self.assertFalse((mod.runtime(clone)/"__pycache__").exists())
+        self.assertFalse((mod.runtime(clone)/mod.BOOT_ENTRY).read_bytes()==
+                         (self.folder/mod.BOOT_ENTRY).read_bytes())
+
+    def test_non_bytecode_inside_staged_cache_rejected_without_parent_change(self):
+        cache=self.folder/"__pycache__"
+        cache.mkdir()
+        forbidden=cache/"do-not-delete.txt"
+        forbidden.write_bytes(b"KEEP ME; NOT A CACHE")
+        src,dst,meta,entry,newmods,_=mod.inspect(self.src,self.dest)
+        with self.assertRaisesRegex(mod.Stop,"unexpected non-bytecode"):
+            mod.install(src,dst,meta,entry,newmods)
+        self.assertEqual(forbidden.read_bytes(),b"KEEP ME; NOT A CACHE")
+        self.assertFalse(dst.exists())
+
+    def test_parent_signature_or_authenticated_seal_failure_stops_preflight(self):
+        with patch.object(mod.parent_seal,"verify_parent",
+                          side_effect=mod.parent_seal.Stop("altered signed .py")):
+            with self.assertRaisesRegex(mod.parent_seal.Stop,"altered"):
+                mod.inspect(self.src,self.dest)
+        self.assertFalse(self.dest.exists())
+
+    def test_early_bytecode_suppression_must_be_unique_pinned_main_entry(self):
+        main=self.folder/mod.BOOT_ENTRY
+        main.write_text("import os\nimport tkinter\n")
+        with self.assertRaisesRegex(mod.Stop,"not eligible"):
             mod.inspect(self.src,self.dest)
 
     def test_wrong_source_version_or_moved_entry_stops(self):
@@ -166,6 +219,9 @@ class B180CloneTests(unittest.TestCase):
         self.assertIn("not dest.exists()",installer)
         self.assertIn("verify(source,staged,meta,patched,modules,signed=False)",installer)
         self.assertIn("verify(source,staged,meta,patched,modules,signed=True)",installer)
+        self.assertIn("parent_seal.verify_parent(source)",installer)
+        self.assertIn("remove_only_staged_bytecode_cache(staged)",installer)
+        self.assertIn("BOOT_REPLACEMENT",installer)
         self.assertNotIn("fw.rewrap(",installer)
         self.assertNotIn("mido.open_output(",installer)
 
