@@ -22,12 +22,18 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion")]
 import install_beta179_fm821_complete_companion_v1312 as prior
+import beta180_mac_parent_seal_diagnostic as parent_seal
 
 SOURCE=prior.DEST
 DEST=Path.home()/"Applications/B-Boy Companion Beta 1.3.13 FM821 Timed Read-Only Complete.app"
 DISPLAY="B-Boy Companion Beta 1.3.13 FM821 Timed Read-Only Complete"
 SUFFIX=".fm821timed1313"
 ENTRY=prior.ENTRY
+BOOT_ENTRY="bboy_companion.py"
+BOOT_ANCHOR="from __future__ import annotations\n"
+BOOT_REPLACEMENT=("from __future__ import annotations\n\n"
+                  "import sys as _bboy_b180_sys\n"
+                  "_bboy_b180_sys.dont_write_bytecode = True\n")
 OLD_IMPORT=prior.NEW_IMPORT
 NEW_IMPORT="import bboy_beta180_fm821_backup_ui as recovery"
 NEW_FILES=("bboy_beta180_fm821_speed_profile.py",
@@ -111,6 +117,21 @@ def inspect(source=SOURCE,dest=DEST):
          "one exact B179 RecoveryPanel import required")
     new_entry=text.replace(OLD_IMPORT,NEW_IMPORT,1)
     ast.parse(new_entry,filename=ENTRY)
+    # Python's own compiled bytecode INSIDE a signed .app may change later
+    # and invalidate the seal. Patch ONLY the cloned main script, BEFORE its
+    # local imports, to prevent regeneration inside the newly signed 1.3.13.
+    bootstrap=folder/BOOT_ENTRY
+    need(bootstrap.is_file() and not bootstrap.is_symlink(),
+         "original full Companion Python entrypoint missing")
+    original_boot=bootstrap.read_text(encoding="utf-8")
+    need(original_boot.count(BOOT_ANCHOR)==1 and
+         "dont_write_bytecode" not in original_boot and
+         "bboy_b180_sys" not in original_boot,
+         "original full Companion Python bootstrap not eligible for "
+         "single early bytecode suppression")
+    new_boot=original_boot.replace(BOOT_ANCHOR,BOOT_REPLACEMENT,1)
+    ast.parse(new_boot,filename=BOOT_ENTRY)
+    patches={ENTRY:new_entry,BOOT_ENTRY:new_boot}
     # Require the actual installed B179 sound backend and UI be the
     # reviewed source, allowing only B166's three verified base UI parents.
     old=prior.module_content()
@@ -148,17 +169,26 @@ def inspect(source=SOURCE,dest=DEST):
         need(asset.is_file() and not asset.is_symlink() and
              sha(asset.read_bytes())==stage.FW_SHA,
              "historical rollback FWSC differs")
-    # Full existing parent must itself pass Apple signature verification.
-    # Use the same exact strict verifier already exercised by B179.
-    signed=prior.verify_signed_native_host(source,source,exe)
-    return source,dest,meta,new_entry,modules,{
+    # Prefer the complete signature. If this *already opened* signed Python
+    # app fails, permit ONLY independently proven signed-native and exact
+    # signed resource hashes with differences confined to __pycache__/*.pyc.
+    # Any changed .py, FWSC, native host, Info.plist or unexplained seal FAILS.
+    signed=parent_seal.verify_parent(source)
+    need(signed["parent_accepted_for_clone_on_this_host"],
+         "original B179 signed 1.3.12 parent authentication failed")
+    return source,dest,meta,patches,modules,{
         "status":"PASS B180 full 1.3.12 parent / read-only 1.3.13 preflight",
         "source_complete_companion":str(source),
         "new_separate_companion":str(dest),
         "inherited_UI_parent":matches[0],
         "parent_runtime_module_count":original["full_python_modules_ast_checked"],
         "actual_parent_source_backup_verified":True,
-        "parent_mac_signature_verified":signed["macOS_signed_host_verified"],
+        "parent_mac_full_signature_verified":
+            signed["macOS_full_signature_verified"],
+        "parent_signing_cache_only_drift_verified":
+            signed["cache_only_resource_drift_verified"],
+        "parent_signed_resource_status":signed["status"],
+        "new_cloned_app_bytecode_writes_disabled":True,
         "original_FM821_FWSC_sha256":prior.parent.FW_SHA,
         "new_reviewed_readonly_files":list(NEW_FILES),
         "physical_write_modules_unchanged":True,
@@ -183,13 +213,18 @@ def verify(source,dest,meta,patched,modules,*,signed=False):
                if p.is_file() and not p.is_symlink()}
     need(set(installed)==set(original)|set(NEW_FILES),
          "missing/extra new complete Companion runtime modules")
+    need(type(patched) is dict and set(patched)=={ENTRY,BOOT_ENTRY},
+         "B180 exact two-script patch set changed")
     for name,data in original.items():
-        if name==ENTRY:
-            need(installed[name]==patched.encode("utf-8"),
-                 "unapproved B180 Crate runtime patch")
+        if name in patched:
+            need(installed[name]==patched[name].encode("utf-8"),
+                 "unapproved B180 reviewed runtime patch: "+name)
         else:
             need(installed[name]==data,
                  "original complete Companion module changed: "+name)
+    need("sys as _bboy_b180_sys" in patched[BOOT_ENTRY] and
+         "_bboy_b180_sys.dont_write_bytecode = True" in patched[BOOT_ENTRY],
+         "early Python bytecode write suppression missing")
     for name,text in modules.items():
         need(installed[name]==text.encode("utf-8"),
              "reviewed B180 speed profile module source modified: "+name)
@@ -231,6 +266,34 @@ def verify(source,dest,meta,patched,modules,*,signed=False):
         "B177_flash_approved":False
     }
 
+def remove_only_staged_bytecode_cache(staged):
+    """Remove Python-generated bytecode ONLY from the new temporary clone.
+
+    NEVER touch the original complete 1.3.12 app, and never remove any
+    non-.pyc file, symlink or code. The Python entrypoint prevents future
+    bytecode writes before local module imports in the new signed app.
+    """
+    root=Path(staged)/"Contents/Resources"
+    need(root.is_dir() and not root.is_symlink(),
+         "new staged app resources not an ordinary directory")
+    count=0
+    caches=sorted(root.rglob("__pycache__"),key=lambda p:len(p.parts),
+                  reverse=True)
+    for folder in caches:
+        need(folder.is_dir() and not folder.is_symlink(),
+             "unsafe staged bytecode directory")
+        for child in folder.iterdir():
+            need(child.is_file() and not child.is_symlink() and
+                 child.suffix==".pyc",
+                 "unexpected non-bytecode resource in staged cache")
+            child.unlink()
+            count+=1
+        folder.rmdir()
+    # A legacy root-level .pyc would not be an acknowledged safe cache.
+    need(not list(root.rglob("*.pyc")),
+         "unrecognised Python bytecode outside __pycache__ in clone")
+    return count
+
 def install(source,dest,meta,patched,modules):
     source,dest=Path(source),Path(dest)
     need(not dest.exists() and not dest.is_symlink(),
@@ -240,8 +303,11 @@ def install(source,dest,meta,patched,modules):
     try:
         shutil.copytree(source,staged,symlinks=True)
         folder=runtime(staged)
-        with (folder/ENTRY).open("w",encoding="utf-8") as stream:
-            stream.write(patched);stream.flush();os.fsync(stream.fileno())
+        need(type(patched) is dict and set(patched)=={ENTRY,BOOT_ENTRY},
+             "unexpected B180 runtime patch set")
+        for name,contents in patched.items():
+            with (folder/name).open("w",encoding="utf-8") as stream:
+                stream.write(contents);stream.flush();os.fsync(stream.fileno())
         for name,contents in modules.items():
             path=folder/name
             need(not path.exists() and not path.is_symlink(),
@@ -253,6 +319,9 @@ def install(source,dest,meta,patched,modules):
         new["CFBundleIdentifier"]+=SUFFIX
         with (staged/"Contents/Info.plist").open("wb") as handle:
             plistlib.dump(new,handle)
+        # Only AFTER copying: remove mutable Python caches from the CLONE
+        # before sealing it. The owner app and backup folder are untouched.
+        removed_cache_files=remove_only_staged_bytecode_cache(staged)
         pre=verify(source,staged,meta,patched,modules,signed=False)
         need(pre["full_companion_original_modules_byte_exact"],
              "B180 complete original runtime pre-sign audit missing")
