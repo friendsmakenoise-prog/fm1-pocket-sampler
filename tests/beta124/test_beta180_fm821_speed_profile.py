@@ -205,7 +205,12 @@ class B180PerfReviewTests(unittest.TestCase):
         self.assertEqual(p["sections"]["dx7_bass"]["calls"],2)
         self.assertEqual(p["sections"]["drums_BBD1"]["calls"],112)
         self.assertEqual(p["sections"]["capture_total_including_double_reads"]["calls"],1)
-        self.assertEqual(len(base.validate(data).samples),16)
+        # Synthetic DX7 bytes are intentionally NOT a real BK11; keep the
+        # scoped mocked DX7/Bass inspection limited to this host fixture.
+        # Production physical capture still uses the genuine strict validator.
+        with patch.object(base.bass,"inspect_bank",
+                          return_value={"dx7_voices":50,"bass_voices":10}):
+            self.assertEqual(len(base.validate(data).samples),16)
 
     def test_verified_archive_and_separate_privacy_minimal_performance_sidecar(self):
         data=self.profiled()
