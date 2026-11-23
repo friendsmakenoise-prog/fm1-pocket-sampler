@@ -73,3 +73,38 @@ This command installs only a **new Mac application** with B180's optional read-o
 Continue auditing the exact in-app FM821 backup/restore protocol and project storage layout; preserve verified custom-BBD1 and song copies; determine an independently usable rescue route compatible with the **nonstandard** owner bootloader before attempting any B177 ROM-light firmware. Never use an app-level MIDI read as a claimed full-flash rescue. Do not use M-Flasher for this owner without genuinely new evidence and explicit consent.
 
 **Release decision: B180 read-only source review; B177 DO NOT FLASH; installed FM821 and current B179 1.3.12 unchanged.**
+
+
+## 23 November 2026 owner Mac STOP — B179 source .app signed resource seal
+
+Owner preflight report on the already installed and opened **B-Boy Companion 1.3.12 FM821 Read-Only Complete.app**:
+
+- Already on B180 branch; `git switch --track` printed `fatal: a branch named ... already exists` (harmless; current branch was B180).
+- **16/16 local B180 tests PASS**; `--model` PASS with 29,248 strict 32-byte replies.
+- The B180 1.3.13 **--preflight STOPPED**, before clone/install, at a strict Apple code-signature check of the **existing 1.3.12 app**: `a sealed resource is missing or invalid`. No device/firmware/app change occurred. The owner's 1.3.12 app had already been launched for the successful FM821 backup.
+
+**Why investigate Python caches:** Apple's signed `Contents/_CodeSignature/CodeResources` envelope seals bundled resources with SHA-256 hashes. After the app opens, Python can generate/update `__pycache__/*.pyc` inside an app bundle, invalidating that seal. This is a **hypothesis**, not yet proven for this owner's installed app. Never assume a signature failure is harmless.
+
+**B180 corrective architecture:**
+
+1. A new **READ ONLY** `scripts/beta180_mac_parent_seal_diagnostic.py` tries the full `/usr/bin/codesign --verify --deep --strict` signature check first. If it succeeds, proceed normally.
+2. If the full signature is invalid, the diagnostic requires `/usr/bin/codesign --verify --deep --strict --ignore-resources` to validate the original signed native executable and associated metadata, and then independently verifies every **non-cache signed resource's actual SHA-256** against the archived modern `CodeResources files2[].hash2` values. No unexpected `.py`, `.fwsc`, `.bin`, `.json`, `.bboyproj`, `.bbdk` or symlink may appear unsigned in the Python runtime. The only eligible differences are files under `Resources/.../__pycache__/*.pyc`. If the native code signature, sealed source, firmware or any other resource differs, or if the invalidity is not demonstrably isolated to Python caches, **STOP**.
+3. `install_beta180_fm821_complete_companion_v1313.py --preflight` uses this authenticated diagnostic instead of blindly bypassing signing. It reports whether full strict signing passed or bytecode-only drift was independently confirmed. **No deletion/re-signing of the owner 1.3.12 app**.
+4. Only in a newly copied **temporary 1.3.13 clone**, the B180 installer removes copied `__pycache__` directories containing **only .pyc**. Any unexpected file in a cache directory STOPs without deleting it from the original app. The clone makes precisely TWO audited script changes: (a) B179 RecoveryPanel → B180 timed backup panel, (b) set `sys.dont_write_bytecode=True` at the very beginning of the cloned `bboy_companion.py` before local imports, to avoid invalidating the new signed app on subsequent launches. Existing sample/drum writers, project code, FWSC assets and 1.3.12 source files remain byte-identical in the CLONE; all original owner files remain unchanged.
+5. Verify exact Mac executable and all inherited modules before signing the clone, then use the original trusted Mac codesigner and `codesign --verify --deep --strict` on the staged **new app**, before publishing. No firmware, USB, MIDI or drum read transfer occurs during preflight/install.
+6. Host tests simulate original valid signature, changed/extra .pyc only, signed Python module tampering, missing .py, extra unsealed firmware, invalid native Mach-O signature, and no demonstrable cache drift; all must either pass or STOP as appropriate. They additionally verify no owner cache deletion and signed 1.3.13 staged-only cache cleanup.
+
+**Mac diagnostic only (no writes):**
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/fm821-b180-backup-read-speed-profiler
+python3 -m unittest discover -s tests/beta124 -p 'test_beta180*.py' -q
+python3 scripts/beta180_mac_parent_seal_diagnostic.py
+python3 scripts/install_beta180_fm821_complete_companion_v1313.py --preflight
+```
+
+Do not attempt `--install` until the diagnostic and preflight both PASS. If the diagnostic STOPs with any **non-cache resource drift**, collect its exact error and investigate instead of bypassing it. Do not run `codesign --force` manually on the owner's original, delete its `__pycache__` folders or replace 1.3.12.
+
+The new 1.3.13 remains separate and experimental. B177 ROM-light still **DO NOT FLASH**, independent rescue with owner's nonstandard bootloader remains unresolved.
