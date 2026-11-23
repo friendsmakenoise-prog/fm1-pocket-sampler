@@ -86,7 +86,7 @@ class Counters:
     def report(self):
         phases={}
         for name in ("sample_A","sample_B","sample_C",
-                     "dx7_bass","drums_BBD1","validate_and_decrypt"):
+                     "dx7_bass","drums_BBD1","capture_total_including_double_reads"):
             s=self.sections.get(name,{"calls":0,"elapsed_s":0.})
             phases[name]={"calls":s["calls"],
                           "elapsed_seconds":round(s["elapsed_s"],4)}
@@ -195,7 +195,7 @@ def capture_profiled(read_sample,read_dx7,read_drum,progress=None,
     def completion(p,d,t):
         if progress:progress(p,d,t)
     result=counters.time_call(
-        "validate_and_decrypt",
+        "capture_total_including_double_reads",
         previous.capture_from_readers,sample,dx,drum,completion)
     result["b180_profile"]=counters.report()
     return result
