@@ -112,18 +112,21 @@ def audit_resource_envelope(source):
     need(root.is_dir() and not root.is_symlink(),"missing resource tree")
     added_caches=[]
     unsealed_risky=[]
-    for folder in ("CompanionRuntime",):
-        runtime=root/folder
-        need(runtime.is_dir() and not runtime.is_symlink(),
-             "original full CompanionRuntime missing/linked")
-        for path in runtime.rglob("*"):
-            if path.is_dir():continue
-            key=path.relative_to(contents).as_posix()
-            if key in sealed_keys:continue
-            if _is_cache(key) and path.is_file() and not path.is_symlink():
-                added_caches.append(key)
-            elif path.suffix.lower() in SENSITIVE_TYPES or path.is_symlink():
-                unsealed_risky.append(key)
+    runtime=root/"CompanionRuntime"
+    need(runtime.is_dir() and not runtime.is_symlink(),
+         "original full CompanionRuntime missing/linked")
+    # Cover the ENTIRE signed Resources tree, not just CompanionRuntime:
+    # a stray root-level unsigned Python script or FWSC cannot be trusted.
+    for path in root.rglob("*"):
+        if path.is_dir() and not path.is_symlink():
+            continue
+        key=path.relative_to(contents).as_posix()
+        if key in sealed_keys:
+            continue
+        if _is_cache(key) and path.is_file() and not path.is_symlink():
+            added_caches.append(key)
+        elif path.suffix.lower() in SENSITIVE_TYPES or path.is_symlink():
+            unsealed_risky.append(key)
     need(not unsafe_changed and not unsealed_risky,
          "non-cache SIGNED resource drift: "+
          json.dumps({"sealed_changed":unsafe_changed[:8],
