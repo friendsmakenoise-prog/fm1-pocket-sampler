@@ -33,6 +33,11 @@ class B180OriginalMacSealTests(unittest.TestCase):
             "CFBundleExecutable":"B-Boy"}
         (self.app/"Contents/Info.plist").write_bytes(plistlib.dumps(self.meta))
         self.entries={}
+        (self.r/"bboy_companion.py").write_bytes(
+            b"from __future__ import annotations\n")
+        self.entries["Resources/CompanionRuntime/bboy_companion.py"]={
+            "hash2":hashlib.sha256(
+                (self.r/"bboy_companion.py").read_bytes()).digest()}
         for n in range(44):
             f=self.r/f"module_{n:02}.py"
             f.write_bytes(f"# signed module {n}\n".encode())
@@ -53,6 +58,45 @@ class B180OriginalMacSealTests(unittest.TestCase):
             return ((True,"") if ignore_resources else
                     (False,"a sealed resource is missing or invalid"))
         self.fake=fake_codesign
+        resolver=patch.object(audit.parent,"runtime",return_value=self.r)
+        resolver.start()
+        self.addCleanup(resolver.stop)
+
+    def test_resources_root_runtime_variant_from_B166_is_supported(self):
+        # Real installed Companion can put bboy_companion.py directly in
+        # Contents/Resources (not under /CompanionRuntime). Preserve the
+        # B166-approved runtime choice rather than guessing one directory.
+        resources=self.r.parent
+        for child in list(self.r.iterdir()):
+            child.rename(resources/child.name)
+        self.r.rmdir()
+        self.r=resources
+        self.cached=resources/"__pycache__/module_01.cpython-313.pyc"
+        self.cache_key="Resources/__pycache__/"+self.cached.name
+        new_entries={}
+        for oldkey,info in self.entries.items():
+            new_entries[oldkey.replace(
+                "Resources/CompanionRuntime/","Resources/",1)]=info
+        self.entries=new_entries
+        (self.app/"Contents/_CodeSignature/CodeResources").write_bytes(
+            plistlib.dumps({"files2":self.entries}))
+        self.cached.write_bytes(b"REGENERATED ROOT RESOURCE PYC")
+        with patch.object(audit.parent,"runtime",return_value=resources),\
+             patch.object(audit.sys,"platform","darwin"),\
+             patch.object(audit,"_codesign",side_effect=self.fake):
+            result=audit.verify_parent(self.app)
+        self.assertEqual(result["cache_mismatches"],1)
+        self.assertEqual(result["source_modified"],False)
+        self.assertTrue(result["cache_only_resource_drift_verified"])
+
+    def test_wrong_runtime_layout_stops_even_with_cache_only_changes(self):
+        self.cached.write_bytes(b"REGENERATED PYC")
+        with patch.object(audit.parent,"runtime",
+                          return_value=self.app/"Contents/MacOS"),\
+             patch.object(audit.sys,"platform","darwin"),\
+             patch.object(audit,"_codesign",side_effect=self.fake):
+            with self.assertRaisesRegex(audit.Stop,"B166-approved"):
+                audit.verify_parent(self.app)
 
     def test_valid_native_with_exact_signed_noncache_allows_only_pyc_drift(self):
         self.cached.write_bytes(b"REGENERATED PYC after first GUI launch")
