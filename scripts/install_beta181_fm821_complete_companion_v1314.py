@@ -24,6 +24,7 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion")]
 import install_beta180_fm821_complete_companion_v1313 as prior
+import beta181_mac_b180_parent_seal_diagnostic as parent_seal
 
 SOURCE=prior.DEST
 DEST=Path.home()/"Applications/B-Boy Companion Beta 1.3.14 FM821 ABC Timed Read-Only Complete.app"
@@ -137,14 +138,27 @@ def inspect(source=SOURCE,dest=DEST):
     for name in NEW_FILES:
         need(not (rt/name).exists() and not (rt/name).is_symlink(),
              "B181 reviewed module unexpectedly already exists")
-    signed=prior.prior.verify_signed_native_host(source,source,exe)
+    # A launched B180 1.3.13 may carry Python-generated .pyc changes.
+    # Never blindly ignore CodeResources: native code MUST be signed and
+    # every non-cache sealed resource must match signed SHA256 exactly.
+    # The preceding source/module/FWSC audits are additional constraints.
+    signed=parent_seal.inspect(source)
+    need(signed["accepted_for_macOS_clone"] if prior.prior._is_macos()
+         else signed["source_modified"] is False,
+         "B181 signed source trust check refused complete B180 parent")
     return source,dest,meta,patched,additions,{
         "status":"PASS B181 source complete B180 1.3.13 / new 1.3.14 preflight",
         "original_complete_companion":str(source),
         "new_complete_companion":str(dest),
         "original_B180_module_count":original["full_python_modules_ast_checked"],
         "macOS_parent_full_signature_valid":
-            signed["macOS_signed_host_verified"],
+            signed["source_macOS_strict_signature_verified"],
+        "macOS_parent_signed_native_verified":
+            signed["source_macOS_native_signature_verified"],
+        "parent_cache_only_resource_drift_verified":
+            signed["source_cache_only_drift_verified"],
+        "parent_resource_signature_status":signed["status"],
+        "original_1_3_13_modified_or_resigned":False,
         "current_FM821_FWSC_sha256":prior.prior.parent.FW_SHA,
         "original_B179_B180_readers_untouched":True,
         "original_physical_writer_modules_unchanged":True,
@@ -265,7 +279,8 @@ def main(argv=None):
             print("PASS installed NEW complete B181 read-only 1.3.14:",folder)
             print("Original 1.3.13, all backups, USB and firmware untouched")
         return 0
-    except (Stop,prior.Stop,prior.prior.Stop,OSError,ValueError,
+    except (Stop,parent_seal.Stop,prior.Stop,prior.prior.Stop,
+            OSError,ValueError,
             plistlib.InvalidFileException,KeyError,RuntimeError,
             ImportError,SyntaxError) as exc:
         print("STOP:",exc,file=sys.stderr)
