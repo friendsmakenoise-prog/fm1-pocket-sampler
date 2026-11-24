@@ -22,6 +22,9 @@ EXPECTED_BYTES=76800
 CHUNK=32
 COUNT=2400
 SCHEMA="BBOY-FM821-B181-ABC-READONLY-TIMING-V1"
+# The B181 UI inherits B180's sidecar format. Re-export its filename so
+# completion dialogs cannot raise AttributeError after verified saving.
+REPORT_FILE=previous.REPORT_FILE
 
 def need(condition,message):
     previous.previous.need(condition,"B181 "+message)
