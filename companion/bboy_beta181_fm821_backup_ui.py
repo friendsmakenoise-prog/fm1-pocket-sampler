@@ -127,5 +127,21 @@ class RecoveryPanel(previous.RecoveryPanel):
                     messagebox.showerror("B181 read-only backup stopped",payload)
         except queue.Empty:
             pass
-        try:self.root.after(150,self.fm821_poll)
-        except tk.TclError:pass
+        except Exception as exc:
+            # An unexpected GUI/summary failure happens AFTER the worker has
+            # already verified/saved its banks. Do not silently strand the UI
+            # on the final progress line or claim the archive is unverified.
+            self.fm821_status.set(
+                "B181 completion display failed; verify saved snapshot offline: "
+                +str(exc))
+            try:
+                messagebox.showerror(
+                    "B181 completion display issue",
+                    "The final timing dialog could not be shown. The backup "
+                    "may already be saved; verify it using the read-only "
+                    "snapshot-summary command.\n\n"+str(exc))
+            except tk.TclError:
+                pass
+        finally:
+            try:self.root.after(150,self.fm821_poll)
+            except tk.TclError:pass
