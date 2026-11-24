@@ -149,11 +149,10 @@ class B182DrumReadOnlyTests(unittest.TestCase):
     def test_original_archive_and_B181_ABC_metrics_still_strictly_verified(self):
         c=fast.Counters()
         def samples(slot):
-            for _ in range(2400):
-                c.sample_ack(slot,SimpleNamespace(READ=0x27,READ_BEGIN=0x26,
-                             READ_END=0x28),0x27,0,1,.005)
             wire_sample=SimpleNamespace(READ=0x27,READ_BEGIN=0x26,
                                         READ_END=0x28)
+            for _ in range(2400):
+                c.sample_ack(slot,0x27,wire_sample,0,1,.005)
             c.sample_ack(slot,0x26,wire_sample,0,0,.003)
             c.sample_ack(slot,0x28,wire_sample,0,0,.003)
             return self.old.sample_reader(slot)
