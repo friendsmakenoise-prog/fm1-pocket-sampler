@@ -70,6 +70,13 @@ class CompleteB181Tests(unittest.TestCase):
             patch.object(app.prior.prior,"verify_signed_native_host",
                 return_value={"macOS_signed_host_verified":False}),
             patch.object(app.prior.prior,"_is_macos",return_value=False),
+            patch.object(app.parent_seal,"inspect",return_value={
+                "status":"NON_MAC_READONLY_SOURCE_INSPECTION",
+                "accepted_for_macOS_clone":False,
+                "source_macOS_strict_signature_verified":False,
+                "source_macOS_native_signature_verified":False,
+                "source_cache_only_drift_verified":False,
+                "source_modified":False,"physical_access":False}),
         ]
         for p in patches:
             p.start()
@@ -136,6 +143,31 @@ class CompleteB181Tests(unittest.TestCase):
         p.write_text("from __future__ import annotations\n")
         with self.assertRaisesRegex(app.Stop,"early bytecode"):
             app.inspect(self.src,self.dst)
+
+    def test_real_mac_parent_cache_audit_failure_is_fatal_before_publish(self):
+        with patch.object(app.prior.prior,"_is_macos",return_value=True),\
+             patch.object(app.parent_seal,"inspect",
+                          side_effect=app.parent_seal.Stop(
+                              "unexpected non-cache sealed FWSC change")):
+            with self.assertRaisesRegex(app.parent_seal.Stop,"FWSC change"):
+                app.inspect(self.src,self.dst)
+        self.assertFalse(self.dst.exists())
+        self.assertTrue(self.exe.is_file())
+
+    def test_source_cache_only_drift_is_eligible_only_with_signed_native(self):
+        with patch.object(app.prior.prior,"_is_macos",return_value=True),\
+             patch.object(app.parent_seal,"inspect",return_value={
+                 "status":"PASS_B180_1313_SIGNED_NATIVE_AND_NONCACHE_SEAL__PYC_ONLY_DRIFT",
+                 "accepted_for_macOS_clone":True,
+                 "source_macOS_strict_signature_verified":False,
+                 "source_macOS_native_signature_verified":True,
+                 "source_cache_only_drift_verified":True,
+                 "source_modified":False}):
+            _,_,_,_,_,report=app.inspect(self.src,self.dst)
+        self.assertFalse(report["macOS_parent_full_signature_valid"])
+        self.assertTrue(report["parent_cache_only_resource_drift_verified"])
+        self.assertTrue(report["macOS_parent_signed_native_verified"])
+        self.assertFalse(self.dst.exists())
 
     def test_native_signature_refusal_never_publishes_cloned_app(self):
         def invalid_sign(source,dest,exe):
