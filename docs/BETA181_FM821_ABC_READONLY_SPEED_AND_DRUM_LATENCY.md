@@ -1,0 +1,71 @@
+# B181 — FM821 A/B/C READ-ONLY speed review and drum bottleneck diagnosis
+
+## Owner's real B180 benchmark (24 November 2026)
+
+A real FM-1_821 backup on complete Mac Companion **1.3.13 B180** finished in **196.4 seconds** with verified bank/archive CRCs and all A/B/C, DX7+Bass, and 56 physical BBD1 drum sectors double-read.
+
+| Bank | Time | Total double-read data | 32-B read ACKs | Effective payload |
+|---|---:|---:|---:|---:|
+| Sample A | 36.5 s | 153,600 B | 4,800 | 4.21 kB/s |
+| Sample B | 36.6 s | 153,600 B | 4,800 | 4.20 kB/s |
+| Sample C | 36.7 s | 153,600 B | 4,800 | 4.19 kB/s |
+| DX7+Bass | 4.0 s | 16,384 B | 512 | 4.10 kB/s |
+| BBD1 drums | 82.5 s | 458,752 B | 14,336 | 5.56 kB/s |
+| **All banks** | **196.4 s** | **935,936 B** | **29,248** | **4.77 kB/s** |
+
+Source timing screen: **mean drum reply wait 5.651ms** (2ms host idle polling). `14336 × 5.651ms = 81.0s`, i.e. ~98% of the measured 82.5-second BBD1 phase is occupied waiting on request→reply. This is **not evidence that all the wait is the host sleep**: controller scheduling, MIDI/USB transport, NOR fetch and callback scheduling contribute to the observed time.
+
+Three samples alone total **109.8s** and account for **55.9%** of the backup. B180 already reduced the drum **0x05** host polling from 6ms to 2ms but **never touched 0x03 sample polling**. B179 had no numeric timing, so **no verified B179→B180 speedup percentage**.
+
+## B181 source implementation
+
+- `companion/bboy_beta181_fm821_abc_readonly.py` uses the existing known-good read-only BBX2 0x03 service with only **READ_BEGIN (0x26), READ (0x27), READ_END (0x28)**. The allowlist specifically prohibits CAPS, BEGIN, DATA, VERIFY, COMMIT, ABORT, and the beta100 write-only 0x29/0x2A extension. Exact unchanged 32-byte READ frame and 77-byte nibble-encoded ACK; original `bboy_onecopy_wire.parse_ack` verifies slot/nonce/index/status/CRC. A matching corrupt ACK STOPs; unrelated stale sessions are skipped; 3s per READ, up to two retries; original 12s READ_BEGIN and 10s READ_END preserved.
+- Changes **read-only host empty-poll sleep from 6ms to 2ms** for physical Sample A/B/C. The original, shared and physical-write-capable `companion/beta100_sample_swap.py` is **never changed**.
+- Retains **2,400×32-byte READs per slot per pass**, two complete physical reads per slot, byte-for-byte full-image comparison, and hardware `READ_END` checksum verification. Existing B179/B180 DX7+Bass and B180 56-sector drum readers (already 2ms host polling) remain unchanged.
+- Appends numeric-only `b181_sample_0x03` per-slot ACK metrics to the existing B180 `b180_read_performance.json` format. Metrics include accepted chunk count, mean elapsed READ reply wait, total empty polls, retries, BEGIN/END replies and number of 2 full physical reads. No sample bytes, MIDI events or user project details are logged.
+- All **seven original sound files, encrypted and decrypted BBD1, and full BN25/BK11/BBS1 archive CRC validation** still use the same B179/B180 writer and verifier. Existing B179 and B180 backups remain compatible and untouched.
+- `companion/bboy_beta181_fm821_backup_ui.py` subclasses B180's complete RecoveryPanel. A separate **B181 timed A/B/C backup — READ ONLY** button appears within the same full Companion Backup/Restore page. The existing Quick Compare, Restore, project tools, editor and current physical writers are inherited unchanged.
+- `scripts/install_beta181_fm821_complete_companion_v1314.py` clones exactly the owner's **signed working complete B180 1.3.13** to a NEW non-overwriting **1.3.14** app. Requires original B180 source modules, FM821 identity, pinned current/historical FWSC resources, early bytecode-write suppression, signed native Mac host, pre-sign executable byte equality and post-sign strict deep codesign. Adds only two B181 read-only modules and one RecoveryPanel import. Removes only staged-copy .pyc caches; the original 1.3.13 app, backups and FM821 hardware remain untouched.
+
+### Modeled potential, not a claim
+
+6ms→2ms saves **4ms per empty poll**. If, and only if, each of the 4,800 sample replies had exactly one empty poll, this could save `19.2s per slot` (~57.6s for A/B/C) and yield roughly **138.8s total** from the owner's current 196.4s baseline, all else equal. More/fewer empty polls, native scheduling and firmware response time may make the actual change quite different. Only hardware measurement and verified double-read archive can establish it.
+
+## Why drums still take 82.5s
+
+Installed FM821 `0x05` service in `hardware/ac791n/project/beta126_drum_wire_core.h` accepts **only 32 bytes per READ**, sector index **0..127**, 56 sectors of 4,096 bytes; one reply per chunk. The B180/B181 host already polls every **2ms** after empty calls. Approximately 81.0s of the 82.5s read phase appears as per-reply wait; Python decrypt, CRC and packaging are not major costs at that stage.
+
+Three options, ranked by safety:
+
+1. **No firmware change, review only:** use B180's existing `b180_read_performance.json` counters `drum_0x05_ack_stats.empty_polls`, `retries`, `observed_reply_wait_seconds` to determine how much host sleep remains. A later 2ms→1ms trial is possible if data justify it; no busy-spin/no unbounded polling because audio/UI performance and Mac CPU must stay healthy. Maximum illustrative reduction from exactly one empty poll per reply is **14.336s**, not guaranteed.
+2. **Protocol design, no firmware flash:** an optional future 0x05 bulk-sector read or stream mode could reduce the **14,336 round trips**, e.g. 8×32-byte payload per reply reduces requests to 1,792 at the same data volume. However the installed receiver and its SysEx payload buffer do **not** support this, so it is purely research; controller packet limits and per-frame pacing need separate review.
+3. **Recovery-gated firmware pilot:** Only consider changing drum 0x05 firmware after independent full-flash rescue/provisioning exists for the owner's nonstandard bootloader and CRC-sensitive app-tail BBD1. **B177 ROM-light DO NOT FLASH**; B181 builds no FWSC.
+
+Do **not** skip drum sectors or reduce double-read checks just to shorten the backup. Header-only comparisons are useful for **Quick Compare**, not as a verified replacement for a full sound-bank backup.
+
+## Tests and owner workflow
+
+Host-only B181 tests cover valid/foreign/corrupt ACKs, strict read-only opcode guard, stale/wrong session, timeout and bounded retries, missing bank, 2,400×2 reads, all 7 inherited backup files, 16-pad decrypt and CRC, per-bank timings and separate full Mac app clone integrity. CI must pass before offering the Mac review commands.
+
+After successful offline checks, on Mac:
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git fetch origin
+git switch --track origin/feature/fm821-b181-abc-readonly-speed-review
+# If it already exists: git switch feature/fm821-b181-abc-readonly-speed-review
+# and git pull --ff-only origin feature/fm821-b181-abc-readonly-speed-review
+python3 -m unittest discover -s tests/beta124 -p 'test_beta181*.py' -q
+python3 scripts/install_beta181_fm821_complete_companion_v1314.py --preflight
+```
+
+If and only if the owner reports successful Mac preflight, install **new complete 1.3.14** app without touching hardware:
+
+```bash
+python3 scripts/install_beta181_fm821_complete_companion_v1314.py --install
+```
+
+Then inspect the GUI before **explicit** owner choice to start a physical B181 READ ONLY backup into a new folder. If anything STOPs, return to working B180 1.3.13; keep the B179 and B180 verified original backups.
+
+**Stage: DRAFT, no B181 hardware benchmark, no firmware/bootloader access, B177 DO NOT FLASH.**
