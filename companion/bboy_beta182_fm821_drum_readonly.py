@@ -51,7 +51,7 @@ class Counters(previous.Counters):
         return result
 
 def need(ok,message):
-    previous.previous.previous.previous.need(ok,"B182 "+message)
+    previous.previous.previous.need(ok,"B182 "+message)
 
 def read_exchange(rx,tx,mido,op,nonce,*,sector=0,index=0,metrics=None,
                   monotonic=None,sleep=None):
@@ -60,7 +60,7 @@ def read_exchange(rx,tx,mido,op,nonce,*,sector=0,index=0,metrics=None,
     Only the time.sleep after an EMPTY receive poll changes. No arbitrary
     op codes, no writes, no pipelining and no larger USB SysEx packets.
     """
-    b179=previous.previous.previous.previous
+    b179=previous.previous.previous
     wire=b179.drum_wire
     need(wire.PFX==b"\x7d\x42\x42\x05" and
          wire.SECTOR==4096 and wire.SIZE==229376 and
@@ -124,7 +124,7 @@ def read_exchange(rx,tx,mido,op,nonce,*,sector=0,index=0,metrics=None,
 def read_sector(rx,tx,mido,nonce,sector,counters):
     need(type(sector) is int and 0<=sector<DRUM_SECTORS,
          "physical drum sector out of range")
-    b179=previous.previous.previous.previous
+    b179=previous.previous.previous
     out=bytearray()
     for index in range(CHUNKS_PER_SECTOR):
         out.extend(read_exchange(rx,tx,mido,b179.drum_wire.READ,nonce,
@@ -141,7 +141,7 @@ def capture_profiled(sample,dx7,drum,progress=None,counters=None):
 def read_connected(input_name,output_name=None,progress=None):
     """Full sound bank read using EXACT existing B181 ABC and DX7 service."""
     output_name=output_name or input_name
-    b179=previous.previous.previous.previous
+    b179=previous.previous.previous
     need(type(input_name) is str and bool(input_name) and
          type(output_name) is str and bool(output_name),
          "select exact FM821 MIDI endpoints")
