@@ -176,7 +176,14 @@ class CompleteB181Tests(unittest.TestCase):
             raise app.Stop("Apple strict signature failed")
         with patch.object(app.prior.prior,"verify_signed_native_host",
                           side_effect=invalid_sign),\
-             patch.object(app.prior.prior,"_is_macos",return_value=True):
+             patch.object(app.prior.prior,"_is_macos",return_value=True),\
+             patch.object(app.parent_seal,"inspect",return_value={
+                 "status":"PASS_B180_1313_FULL_STRICT_SIGNATURE",
+                 "accepted_for_macOS_clone":True,
+                 "source_macOS_strict_signature_verified":True,
+                 "source_macOS_native_signature_verified":True,
+                 "source_cache_only_drift_verified":False,
+                 "source_modified":False}):
             src,dst,meta,entry,mods,_=app.inspect(self.src,self.dst)
             with self.assertRaisesRegex(app.Stop,"signature failed"):
                 app.install(src,dst,meta,entry,mods)
