@@ -50,7 +50,7 @@ int main(void){
     CHECK(ans.status==B183_OK && ans.with_data==0u);
     n=b183_reply(&ans,resp,sizeof(resp));
     CHECK(n==15u && resp[0]==0xf0u && resp[n-1u]==0xf7u);
-    CHECK(raw_checksum(resp,n-1u)==127u);
+    CHECK(raw_checksum(resp,n)==127u);
     CHECK(reads==0u);
 
     req(msg,B183_READ128,1234u,55u,31u);
@@ -66,7 +66,7 @@ int main(void){
     CHECK(n==271u && resp[n-1u]==0xf7u);
     CHECK(resp[1]==0x7d && resp[4]==0x06 &&
           resp[5]==0x60 && resp[6]==B183_READ128);
-    CHECK(raw_checksum(resp,n-1u)==127u);
+    CHECK(raw_checksum(resp,n)==127u);
     for(i=0u;i<128u;i++){
         CHECK(resp[13u+i*2u]==(uint8_t)(ans.data[i]>>4u));
         CHECK(resp[14u+i*2u]==(uint8_t)(ans.data[i]&15u));
