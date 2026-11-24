@@ -122,3 +122,40 @@ python3 scripts/install_beta181_fm821_complete_companion_v1314.py --preflight
 **STOP on either diagnostic failure.** No manual codesign, original-app cache deletion, firmware flash or another full sound backup for this check. Source-only tests cannot prove the owner's real native seal or performance improvement.
 
 B177 remains **DO NOT FLASH**, real rescue from this owner's nonstandard bootloader not established. Synth/Bass piano-roll firmware UI roadmap remains separately at issue #51.
+
+
+## Owner 1.3.14 actual READ complete but success popup missing — verified UI constant bug (24 Nov 2026)
+
+Owner opened separately signed complete **B181 1.3.14 FM821** Mac app, selected the B181-specific backup library **\`~/Documents/B-Boy Backups/profiles/B181 timed Backup\`**, and ran the B181 A/B/C read-only capture. The screenshot after transfer shows:
+
+\`Readback verified: 61/61 | elapsed 165s | B181 READ ONLY\`
+
+There was **no timing summary popup** (unlike B180). This is NOT itself a fully audited final snapshot; no on-disk timing JSON was uploaded. The last progress stage was reached and the UI controls appear enabled.
+
+**Deterministic host-code root cause:** B181 \`companion/bboy_beta181_fm821_backup_ui.py\` \`fm821_poll()\` calls:
+
+\`folder/profile.REPORT_FILE\`
+
+inside the **\`kind=="saved"\`** branch, after clearing \`fm821_busy\` and bank transfer flags. But the original B181 \`companion/bboy_beta181_fm821_abc_readonly.py\` lacked \`REPORT_FILE\`, which was defined only by its B180 parent backend \`previous.REPORT_FILE\`. Python therefore raises \`AttributeError: module ... has no attribute 'REPORT_FILE'\` while formatting the VERIFIED dialog. Old code caught only \`queue.Empty\`, so it neither displayed the popup nor scheduled the next poll. This perfectly explains final progress text staying on screen; it does **not** imply a corrupted or missing sound archive. The worker queues a \`saved\` event **only after** \`profile.save_snapshot\` and \`profile.verify_snapshot\` succeed. Still, independently re-open actual on-disk snapshot before calling it verified.
+
+**Source correction committed to B181 branch:**
+
+- \`REPORT_FILE=previous.REPORT_FILE\` exports the same original \`b180_read_performance.json\` filename and avoids any new write or archive format change.
+- \`fm821_poll()\` now catches unanticipated UI summary errors and continues its periodic polling, displaying an explicit read-only offline-verification instruction rather than silently freezing.
+- New host-only regression \`tests/beta124/test_beta181_completion_summary.py\` simulates the exact 61/61 progress followed by a verified \`saved\` event, requires the complete timing popup and status update, and checks that malformed message data shows an error **without** freezing the event loop.
+- **NEW read-only script** \`scripts/beta181_fm821_readonly_saved_timing_summary.py\` locates the latest snapshot under the owner-selected **B181** FM821 library, invokes the unchanged strict **\`b181.verify_snapshot\`** on **all seven existing bank files plus the timing sidecar**, then prints exact A/B/C, DX7+Bass, drum, overall durations, mean ACK latency, empty polls and retries. It does not contact USB, play notes, send restore or firmware, or modify the original archive. Dedicated tests verify source path selection, strict verification delegation, no PASS on validator error, and no file changes.
+
+**The owner's ALREADY INSTALLED 1.3.14 app is still the original signed code and therefore still has the popup bug. Do NOT edit the .app package in-place because that breaks its macOS signature.** The source fix will take effect only in a future separately signed app clone. The offline script recovers the real numbers immediately without another 165-second transfer.
+
+**Next owner commands — no MIDI, no device interaction:**
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/fm821-b181-abc-readonly-speed-review
+python3 -m unittest discover -s tests/beta124 -p 'test_beta181*.py' -q
+python3 scripts/beta181_fm821_readonly_saved_timing_summary.py \
+  --root "$HOME/Documents/B-Boy Backups/profiles/B181 timed Backup" \
+  --profile Main
+\`\`\`
+
+**Do not rerun hardware backup** for a missing popup. If the verifier STOPs, collect the output and investigate actual snapshot, then optionally use original 1.3.13 B180 known-good app. B177 **DO NOT FLASH**.
