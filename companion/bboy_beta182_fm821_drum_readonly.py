@@ -17,7 +17,10 @@ import bboy_beta181_fm821_abc_readonly as previous
 POLL_SECONDS=0.001
 ORIGINAL_DRUM_POLL_SECONDS=0.002
 SCHEMA="BBOY-FM821-B182-DRUM-READONLY-1MS-V1"
-REPORT_FILE=previous.REPORT_FILE
+# The owner's original signed B181 1.3.14 may predate the popup fix
+# and have no previous.REPORT_FILE attribute. Use the reviewed B180
+# ancestor that actually owns the saved timing-file format.
+REPORT_FILE=previous.previous.REPORT_FILE
 DRUM_SECTORS=56
 CHUNKS_PER_SECTOR=128
 READ_BYTES=32
