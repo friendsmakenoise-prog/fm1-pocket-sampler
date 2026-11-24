@@ -65,7 +65,7 @@ def read_exchange(rx,tx,mido,op,nonce,*,sector=0,index=0,metrics=None,
     need(wire.PFX==b"\x7d\x42\x42\x05" and
          wire.SECTOR==4096 and wire.SIZE==229376 and
          wire.CAPS==0x20 and wire.READ==0x27 and
-         wire.ACK==0x7e and
+         wire.ACK==0x60 and
          b179.ALLOWED_DRUM_OPERATIONS==frozenset((0x20,0x27)),
          "original 0x05 drum firmware wire contract changed")
     need(op in (wire.CAPS,wire.READ),
