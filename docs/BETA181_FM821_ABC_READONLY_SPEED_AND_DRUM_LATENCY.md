@@ -86,3 +86,39 @@ python3 scripts/beta181_b180_drum_timing_offline.py \
 The script does not assume that OS sleep is exactly its requested duration; it uses `empty_polls * 0.002` as requested host sleep and `empty_polls * 0.001` as the hypothetical reduction **if the poll count remained fixed**. That reduction is NOT guaranteed, and the experiment should be postponed until source/performance results justify another hardware run. This metric avoids another three-minute physical backup merely to estimate the possible benefit.
 
 No FLASH / firmware / bootloader change is permitted by B181. The separate piano-roll UI feature is tracked in issue #51 and original Companion duplicate panel/window-title refinements in #52.
+
+
+## Owner B181 1.3.14 Mac preflight STOP and guarded fix (24 Nov 2026)
+
+Owner ran B181 branch, **22/22 local B181 tests PASS** and a read-only B180 drum timing analysis. The *real* B180 capture result from the user's source JSON is:
+
+- **31,710 empty CoreMIDI polls**, **0 retries**, **14,336 × 32-B drum data replies**, **458,752 B double-read payload**
+- Requested \`31710 × 0.002 = 63.42s\` 2ms idle sleeps, within **82.5462s** full drum phase
+- Observed reply-wait sum **81.0196s**, average **5.651ms**
+- A purely hypothetical 1ms host poll alternative would change requested sleep by **31.71s if empty-poll count stays identical**. The OS's scheduling and changed poll count may make a real experiment substantially different. It is NOT a guaranteed speedup or an approved reason to busy-spin.
+- A second, DIFFERENT synthetic **test fixture's** 16.0-second number also appeared during unit test output. Do not confuse that fixture with the actual hardware's 31.71-second model.
+
+Mac B181 \`--preflight\` STOPped **before install** because the already opened working **Complete Companion 1.3.13 B180** failed Apple's \`codesign --verify --deep --strict\` with \`a sealed resource is missing or invalid\`. The owner's first complete sound backup on this app was already successful and verified, but this signature failure's precise resource cause is **unconfirmed** until the new diagnostic runs. It must NOT be bypassed solely because earlier 1.3.12 had legitimate signed Python cache drift.
+
+### Correction committed to B181 source
+
+- \`scripts/beta181_mac_b180_parent_seal_diagnostic.py\`: independently inspect exact signed **1.3.13 B180** Info.plist/bundle ID, native Mach-O, established runtime layout, all original B180 source/retained FWSC integrity before any signing decision.
+- Prefer normal **full strict macOS signature**. If it fails, require \`codesign --verify --deep --strict --ignore-resources\` PASS for the **original signed native executable and metadata**, then independently compare every unchanged non-cache resource's actual SHA-256 against the ORIGINAL signed CodeResources \`files2[].hash2\`. Accept only proven \`Resources/.../__pycache__/*.pyc\` drift; any new/unsealed \`.py\`, \`.fwsc\`, mutated .py, changed sealed data, symlink, native failure or unexplained signature mismatch **STOPs**. Reuses the established B180 audit rather than weakening the gate.
+- The B181 \`scripts/install_beta181_fm821_complete_companion_v1314.py\` preflight now calls this 1.3.13-specific diagnostic and reports **full parent seal valid** versus **signed native + cache-only non-cache seal valid**, preserving existing exact B180 sound-reader/firmware checks.
+- Only after a successful real owner Mac preflight, the existing installer creates a **NEW 1.3.14** clone. It clears .pyc files ONLY in the staged copy, leaving B180 1.3.13 untouched; original native executable remains byte-exact before signing and complete NEW app must pass Apple's full \`--deep --strict\` signature before publishing.
+- Synthetic tests simulate changed/extra .pyc acceptance, full signature, signed code tampering, changed firmware resource, extra unsealed Python, wrong app version, invalid signer, incorrect runtime location, and confirm original bundle unchanged. This does NOT claim an actual Mac 1.3.13 pass until the owner runs it.
+
+### Owner's next command — diagnosis and preflight only
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git status --short --branch
+git pull --ff-only origin feature/fm821-b181-abc-readonly-speed-review
+python3 -m unittest discover -s tests/beta124 -p 'test_beta181*.py' -q
+python3 scripts/beta181_mac_b180_parent_seal_diagnostic.py
+python3 scripts/install_beta181_fm821_complete_companion_v1314.py --preflight
+\`\`\`
+
+**STOP on either diagnostic failure.** No manual codesign, original-app cache deletion, firmware flash or another full sound backup for this check. Source-only tests cannot prove the owner's real native seal or performance improvement.
+
+B177 remains **DO NOT FLASH**, real rescue from this owner's nonstandard bootloader not established. Synth/Bass piano-roll firmware UI roadmap remains separately at issue #51.
