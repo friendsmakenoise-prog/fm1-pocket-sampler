@@ -23,6 +23,17 @@ safe and unaffected by the B183 work.
 
 ## Protocol B183: separate READ-ONLY 0x07 namespace
 
+**Critical B183 audit correction:** the first offline prototype mistakenly used
+`0x06`, which **collides with the already linked B174/B170 USB restore-
+authorisation lease**. A host-only 753-test PASS did not detect that
+namespace conflict. Firmware/Companion/test code has been migrated to
+candidate `0x07`, and the exact existing B174 restore-authorisation C
+source is now SHA-pinned alongside 0x05. **Full linked B176 C/ELF
+namespace inventory is still needed to prove 0x07 is truly unused; do
+not assume a candidate is free simply because separate service sources
+are not obviously referencing it.** No physical FM-1 was contacted.
+
+
 **Never change existing FM821's 0x05 drum wire, physical restore lease,
 NOR write rules, BBD1 layout or legacy profile archive.** The new wire
 is independent and opt-in only upon successful CAPS handshake.
@@ -33,7 +44,7 @@ Exact **12-byte request data**, no payload:
 
 | Offset | Value |
 |---|---|
-| 0..3 | 7D 42 42 **06** (new namespace) |
+| 0..3 | 7D 42 42 **07** (new namespace; 06 is existing restore lease) |
 | 4 | **20 CAPS** or **27 READ128** only |
 | 5..6 | nonzero 14-bit nonce, 7-bit little endian |
 | 7 | physical sector **0..55**, CAPS must use zero |
@@ -51,7 +62,7 @@ watchdog pacing.
 
 ### ACK
 
-The response has F0 7D 42 42 06 60, op, nonce, sector, index, status and
+The response has F0 7D 42 42 07 60, op, nonce, sector, index, status and
 the original checksum/F7. CAPS response is 15 framed bytes. Successful
 READ128 response is **271 framed bytes** (269 SysEx data bytes):
 
