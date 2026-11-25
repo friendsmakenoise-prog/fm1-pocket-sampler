@@ -139,9 +139,7 @@ def discover(root=ROOT,home=None):
             possible=[folder/NAME]
         else:
             possible=[folder/NAME]
-            possible.extend(sorted(folder.glob("source-*"/Path(NAME)))
-                            if False else
-                            sorted(folder.glob("source-*/"+NAME)))
+            possible.extend(sorted(folder.glob("source-*/"+NAME)))
         for path in possible:
             if path.is_file() and not path.is_symlink():
                 found.append(path)
