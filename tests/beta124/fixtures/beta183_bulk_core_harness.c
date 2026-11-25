@@ -103,6 +103,9 @@ int main(void){
     msg[3]=0x05;
     CHECK(b183_receive(&bd,1u,1u,msg,12u,&ans)==0);
     CHECK(reads==0u);
+    msg[3]=0x06; /* B174 signed restore-authorisation namespace */
+    CHECK(b183_receive(&bd,1u,1u,msg,12u,&ans)==0);
+    CHECK(reads==0u);
 
     reads=0u;
     for(pass=0u;pass<2u;pass++){
