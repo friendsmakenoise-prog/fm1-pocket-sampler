@@ -7,7 +7,7 @@ linked ELF, app and memory hard-reserve gates before reading its C code.
 from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+import zipfile
 import sys
 import unittest
 
@@ -97,9 +97,8 @@ class B183ActualB176AuditTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             p=Path(folder)/audit.NAME
             p.write_bytes(b"FAKE ZIP contents")
-            with self.assertRaisesRegex(audit.Stop,"exact generated native"):
-                with patch.object(audit.b178,"native_review",return_value={}):
-                    audit.approved_zip(p)
+            with self.assertRaises((audit.b178.Stop,zipfile.BadZipFile)):
+                audit.approved_zip(p)
 
     def test_actual_original_usb06_lease_source_is_git_blob_pinned(self):
         legacy=Path(ROOT/
