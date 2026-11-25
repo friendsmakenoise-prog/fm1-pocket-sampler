@@ -1,4 +1,4 @@
-"""B183 portable C + Python bulk 0x06 128B read-only protocol tests.
+"""B183 portable C + Python bulk 0x07 128B read-only protocol tests.
 
 No MIDI devices, FWSC, bootloader operations or physical writes. Native
 C core compiled for HOST TEST only, not Jieli app nor firmware package.
@@ -52,7 +52,7 @@ class Tx:
 
 class B183FirmwareSideTests(unittest.TestCase):
     def test_new_namespace_geometry_and_zero_writer_commands(self):
-        self.assertEqual(wire.PREFIX,b"\x7d\x42\x42\x06")
+        self.assertEqual(wire.PREFIX,b"\x7d\x42\x42\x07")
         self.assertNotEqual(wire.PREFIX,b179.drum_wire.PFX)
         self.assertEqual(wire.REQ,12)
         self.assertEqual(wire.BLOCK,128)
