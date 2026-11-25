@@ -1,4 +1,4 @@
-"""B183 REVIEW ONLY: strict 128B BBD1 bulk READ host transport on 0x06.
+"""B183 REVIEW ONLY: strict 128B BBD1 bulk READ host transport on 0x07.
 
 No run-to-device entrypoint. Do NOT send this protocol to owner FM-1_821;
 new native bulk receiver and OTA 271-byte Tx have NOT been linked/proven.
@@ -98,11 +98,11 @@ def exchange(rx,tx,mido,op,nonce,*,sector=0,index=0,
                 return data
             empty+=1
             sleep(POLL_SECONDS)
-    raise Stop(f"bulk 0x06 {op:#x} reply timeout sector={sector} "
+    raise Stop(f"bulk 0x07 {op:#x} reply timeout sector={sector} "
                f"block={index}; NEVER write or silently fall back")
 
 def probe_caps(rx,tx,mido,nonce=None,*,monotonic=None,sleep=None):
-    """Explicit 0x06 capability handshake, required BEFORE bulk READ."""
+    """Explicit 0x07 capability handshake, required BEFORE bulk READ."""
     if nonce is None:nonce=secrets.randbelow(16383)+1
     data=exchange(rx,tx,mido,wire.CAPS,nonce,
                   monotonic=monotonic,sleep=sleep)
@@ -111,7 +111,7 @@ def probe_caps(rx,tx,mido,nonce=None,*,monotonic=None,sleep=None):
 
 def read_sector(rx,tx,mido,nonce,sector,metrics=None,*,caps_ok=False):
     need(caps_ok is True,
-         "new 0x06 firmware capability CAPS MUST have passed first")
+         "new 0x07 firmware capability CAPS MUST have passed first")
     need(type(sector) is int and 0<=sector<SECTORS,
          "sector exceeds BBD1 physical ownership")
     buf=bytearray()
