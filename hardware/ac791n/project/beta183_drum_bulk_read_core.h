@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * B183 EXPERIMENTAL / NONFLASHABLE: 128-byte BBD1 DRUM READ service core.
  *
- * New 0x06 namespace deliberately leaves legacy B126 0x05 CAPS/READ and
- * every 0x05 restore/write authorization 100% unchanged. 0x06 contains
+ * New 0x07 namespace deliberately leaves legacy B126 0x05 CAPS/READ and
+ * every 0x05 restore/write authorization 100% unchanged. 0x07 contains
  * only CAPS=0x20 and READ128=0x27. Cannot erase/program NOR.
  *
  * Request:  12-byte unframed 7-bit SysEx data (nibble count MUST be 0).
@@ -10,7 +10,7 @@
  *           (F0, header, nibble-encoded payload, CRC7, F7).
  * Sector 0..55, chunk 0..31, fixed 128B at 0x5A000..0x91FFF.
  *
- * No Jieli HAL dependency; native 0x06 USB hook and Tx buffer eligibility
+ * No Jieli HAL dependency; native 0x07 USB hook and Tx buffer eligibility
  * MUST be audited separately before adding to a linked app. No current
  * FM-1_821 firmware can accept this protocol. DO NOT FLASH this source.
  */
@@ -67,7 +67,7 @@ static int b183_receive(const b183_read_backend *backend,
     uint32_t addr;
     if(!req||!a||size<4u)return 0;
     if(req[0]!=0x7du||req[1]!=0x42u||
-       req[2]!=0x42u||req[3]!=0x06u)return 0;
+       req[2]!=0x42u||req[3]!=0x07u)return 0;
     a->op=0u;a->sector=0u;a->index=0u;
     a->nonce=0u;a->status=B183_INVALID;a->with_data=0u;
     if(size!=B183_REQ_DATA_SIZE)return 1; /* Invalid: do NOT read */
@@ -114,7 +114,7 @@ static size_t b183_reply(const b183_answer *a,uint8_t *out,size_t cap){
     n=a->with_data?B183_READ_REPLY:B183_CAPS_REPLY;
     if(cap<n)return 0u;
     out[0]=0xf0u;
-    out[1]=0x7du;out[2]=0x42u;out[3]=0x42u;out[4]=0x06u;
+    out[1]=0x7du;out[2]=0x42u;out[3]=0x42u;out[4]=0x07u;
     out[5]=B183_ACK;out[6]=a->op;
     out[7]=(uint8_t)(a->nonce&127u);
     out[8]=(uint8_t)((a->nonce>>7u)&127u);
