@@ -59,7 +59,7 @@ static __attribute__((noinline,used,minsize)) uint32_t b183_usb_service(void){
     uint8_t idle;
     if(!ota_frame_get(&frame,&n))return 0u;
     if(n<4u||frame[0]!=0x7du||frame[1]!=0x42u||
-       frame[2]!=0x42u||frame[3]!=0x06u)return 0u;
+       frame[2]!=0x42u||frame[3]!=0x07u)return 0u;
     reader.read=b183_flash_read_original_32x4;
     reader.ctx=0;
     idle=b170_idle();
