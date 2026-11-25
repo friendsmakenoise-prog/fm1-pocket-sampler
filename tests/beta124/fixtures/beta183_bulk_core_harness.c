@@ -18,7 +18,7 @@ static int fake_read(void *ctx,uint32_t addr,uint8_t *dst,uint32_t n){
 static void req(uint8_t *dst,uint8_t op,uint16_t nonce,
                 uint8_t sector,uint16_t index){
     unsigned i,sum=0u;
-    dst[0]=0x7d;dst[1]=0x42;dst[2]=0x42;dst[3]=0x06;
+    dst[0]=0x7d;dst[1]=0x42;dst[2]=0x42;dst[3]=0x07;
     dst[4]=op;dst[5]=(uint8_t)(nonce&127u);
     dst[6]=(uint8_t)((nonce>>7u)&127u);
     dst[7]=sector;dst[8]=(uint8_t)(index&127u);
@@ -64,7 +64,7 @@ int main(void){
     }
     n=b183_reply(&ans,resp,sizeof(resp));
     CHECK(n==271u && resp[n-1u]==0xf7u);
-    CHECK(resp[1]==0x7d && resp[4]==0x06 &&
+    CHECK(resp[1]==0x7d && resp[4]==0x07 &&
           resp[5]==0x60 && resp[6]==B183_READ128);
     CHECK(raw_checksum(resp,n)==127u);
     for(i=0u;i<128u;i++){
