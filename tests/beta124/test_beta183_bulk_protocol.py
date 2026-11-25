@@ -54,6 +54,8 @@ class B183FirmwareSideTests(unittest.TestCase):
     def test_new_namespace_geometry_and_zero_writer_commands(self):
         self.assertEqual(wire.PREFIX,b"\x7d\x42\x42\x07")
         self.assertNotEqual(wire.PREFIX,b179.drum_wire.PFX)
+        self.assertNotEqual(wire.PREFIX,b"\x7d\x42\x42\x06")
+        self.assertEqual(wire.PREFIX,b"\x7d\x42\x42\x07")
         self.assertEqual(wire.REQ,12)
         self.assertEqual(wire.BLOCK,128)
         self.assertEqual(wire.READ_RESP,269)
