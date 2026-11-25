@@ -30,6 +30,10 @@ ORIGINAL_LEGACY_BLOBS={
         "3ec2a918ddd020b4645eafad7ceedccd79b1c5ad",
     "beta174_drum_restore_service.c":
         "2aaa54733892f9c212585adc0c41063e07e829ed",
+    # B174 0x06 is the EXISTING restore-authorisation lease;
+    # a new drum bulk reader MUST NOT reuse this namespace.
+    "beta174_restore_auth_service.c":
+        "f3fb20a6377cf5c3e1d2abf3767f0c9a4a26e6eb",
 }
 
 class Stop(RuntimeError):pass
@@ -46,12 +50,19 @@ def check_sources(root=ROOT):
         need(path.is_file() and not path.is_symlink(),
              "original signed-restore service missing: "+name)
         need(blob_hash(path.read_bytes())==pinned,
-             "legacy 0x05 drum write/restore source was changed: "+name)
+             "legacy 0x05/0x06 drum/restore lease source was changed: "+name)
+    legacy_auth=(project/"beta174_restore_auth_service.c").read_text()
+    need("frame[3]!=0x06u" in legacy_auth and
+         "out[4]=0x06u" in legacy_auth,
+         "the already-installed USB06 restore-lease ownership changed")
     core=(project/"beta183_drum_bulk_read_core.h").read_text()
     adapter=(project/"beta183_drum_bulk_native_review.inc").read_text()
     host=(Path(root)/"companion/bboy_beta183_drum_bulk_wire.py").read_text()
     need(
         "#define B183_BLOCK 128u" in core and
+        "req[3]!=0x07u" in core and
+        "out[4]=0x07u" in core and
+        "frame[3]!=0x07u" in adapter and
         "#define B183_SECTORS 56u" in core and
         "#define B183_BLOCKS_PER_SECTOR 32u" in core and
         "#define B183_READ_REPLY (15u+2u*B183_BLOCK)" in core and
@@ -78,6 +89,8 @@ def model():
         "original_firmware":"FM-1_821",
         "new_0x07_read_only_namespace":True,
         "legacy_0x05_write_restore_preserved_by_hash":True,
+        "legacy_0x06_restore_authorisation_preserved_by_hash":True,
+        "new_0x07_native_namespace_ambiguity_scanned_in_full_linked_source":False,
         "original_32byte_physical_read_adapter":True,
         "drum_original_unique_bytes":56*4096,
         "full_double_read_drum_bytes":56*4096*2,
