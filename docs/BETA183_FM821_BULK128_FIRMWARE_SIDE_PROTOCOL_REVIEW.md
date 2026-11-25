@@ -21,7 +21,7 @@ It roughly doubled empty polls. It does **not** justify simply spinning
 the Mac faster. All prior verified B179/B180/B181/B182 sound banks remain
 safe and unaffected by the B183 work.
 
-## Protocol B183: separate READ-ONLY 0x06 namespace
+## Protocol B183: separate READ-ONLY 0x07 namespace
 
 **Never change existing FM821's 0x05 drum wire, physical restore lease,
 NOR write rules, BBD1 layout or legacy profile archive.** The new wire
@@ -67,7 +67,7 @@ decrypted with existing JLFS/JieLi flash keystream and checked as all
 **16 pads/BN25/BBD1**. This is lossless; neither sector omission nor
 header-only shortcuts are allowed.
 
-| 0x05 current vs 0x06 proposed | Existing | B183 design |
+| 0x05 current vs 0x07 proposed | Existing | B183 design |
 |---|---:|---:|
 | Physical raw bytes per response | 32 | 128 |
 | Requests per 4KiB physical sector | 128 | 32 |
@@ -83,7 +83,7 @@ and MCU NOR reads could dominate; no B183 physical speed is measured.
 ### Created sources
 
 - \`hardware/ac791n/project/beta183_drum_bulk_read_core.h\`: pure C99
-  host-compilable 0x06 read-only service; bounded memory, no HAL/write entry.
+  host-compilable 0x07 read-only service; bounded memory, no HAL/write entry.
 - \`hardware/ac791n/project/beta183_drum_bulk_native_review.inc\`:
   actual FM821 successor USB/NOR read bridge using four existing
   \`b126_flash_read\` calls per 128B; NOT included in existing builds.
@@ -91,7 +91,7 @@ and MCU NOR reads could dominate; no B183 physical speed is measured.
   **B183_EXISTING_B126_HAL_AUDITED** are deliberately unmet; the correct
   native generated USB dispatcher also must call new \`b183_usb_service()\`
   before the unchanged \`b126_usb_service()\`.
-- \`companion/bboy_beta183_drum_bulk_wire.py\`: independent 0x06-only
+- \`companion/bboy_beta183_drum_bulk_wire.py\`: independent 0x07-only
   request/response encoder, strict reply validation, no MIDI/device access.
 - \`companion/bboy_beta183_drum_bulk_read.py\`: injection-only host
   adapter, CAPS, nonce, stale-ACK filter, checksum, 4s×2 bounded retries,
