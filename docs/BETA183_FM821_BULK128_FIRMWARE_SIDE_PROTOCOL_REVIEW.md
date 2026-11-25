@@ -185,3 +185,58 @@ Once B183 firmware-side capacity is proven, extend the same capability-
 negotiated block read design to existing A/B/C and DX7+Bass, preserving
 A/B/C and BK11 checksum and dual-read semantics. The next firmware piano-
 roll UI work remains independently tracked as GitHub issue #51.
+
+
+## B183 next stage (25 Nov 2026): owner-linked B176 native USB/TX forensics
+
+Source checks uncovered that B170/B174 **already handles USB namespace 0x06**.
+B183 is now **candidate namespace 0x07**, with exact B174 USB06
+lease service source SHA pinned by
+\`scripts/beta183_fm821_bulk_read_native_review.py\`.
+The native service MUST NOT replace or alter any 0x06 restore consent
+service; 0x07 will be treated as *provisional* until all actual linked
+B176 C dispatch and vendor libraries are audited.
+
+New \`scripts/beta183_owner_b176_ota_tx_audit.py\` reopens the **original
+owner-native B176 ZIP**, authenticates it through the earlier independent
+B178 four-member SHA/App/ELF/4096B-gap gates, then examines the generated
+native C for:
+
+- Actual \`b170_usb_service()\` and \`b126_usb_service()\` coexistence.
+- Existing requests that dispatch on raw SysEx namespace 0x07.
+- Full C definitions of \`ota_wire_send\`, \`ota_frame_get\` and
+  \`ota_frame_done\`, with bounded read-only excerpts. If OTA TX is
+  implemented only in a linked library, this deliberately reports
+  zero source definitions and **does not infer 271B support**.
+- All real \`frame[3]\` checks. A 0x07 collision immediately STOPs.
+  No visible 0x07 C dispatch still does NOT prove vendor/ROM reserve.
+- All original source/app SHA, linked ELF and RAM/gap checks from B178
+  are preserved. No ZIP modification, no extraction, no firmware build.
+
+Your Mac can run the new read-only check against any existing owner B176
+native review ZIP stored in the repo's known
+\`hardware/ac791n/build/beta176_fm821_snapshot_cold_review/source-*/\`
+location or \`~/Downloads\`:
+
+\`\`\`bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/fm821-b183-bulk-drum-read-protocol-review
+python3 -m unittest discover -s tests/beta124 \
+  -p 'test_beta183*.py' -q
+python3 scripts/beta183_fm821_bulk_read_native_review.py --model
+python3 scripts/beta183_owner_b176_ota_tx_audit.py --discover
+\`\`\`
+
+If the original B176 ZIP was moved, supply its exact saved path:
+
+\`\`\`bash
+python3 scripts/beta183_owner_b176_ota_tx_audit.py \
+  --native-b176 "/path/to/Beta176_FM821_Snapshot_Native_Link_REVIEW_ONLY.zip"
+\`\`\`
+
+**IMPORTANT:** The native source scanner is a fact-gathering step, not
+permission to flash. Its report intentionally always says
+\`native_271_byte_TX_proven=false\` and
+\`candidate_0x07_dispatch_collision_free_proven=false\` until
+independent linked/native capacity and recovery verification. The original
+FM821 and all B182 backups remain untouched. B177 **DO NOT FLASH**.
