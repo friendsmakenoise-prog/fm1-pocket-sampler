@@ -61,9 +61,9 @@ def check_sources(root=ROOT):
         "#ifndef B183_EXISTING_B126_HAL_AUDITED" in adapter and
         "b126_flash_read(" in adapter and
         "ota_wire_send(" in adapter and
-        "PREFIX=b\"\\x7d\\x42\\x42\\x06\"" in host and
+        "PREFIX=b\"\\x7d\\x42\\x42\\x07\"" in host and
         "BLOCK=128" in host,
-        "new 0x06 wire/header/Tx hard gate or original flash NOR read changed")
+        "new 0x07 wire/header/Tx hard gate or original flash NOR read changed")
     return True
 
 def model():
@@ -76,7 +76,7 @@ def model():
         "status":"PASS SOURCE REVIEW ONLY - FWSC LINK AND FLASH BLOCKED",
         "authorised_goal":"prototype firmware-side drum transfer redesign",
         "original_firmware":"FM-1_821",
-        "new_0x06_read_only_namespace":True,
+        "new_0x07_read_only_namespace":True,
         "legacy_0x05_write_restore_preserved_by_hash":True,
         "original_32byte_physical_read_adapter":True,
         "drum_original_unique_bytes":56*4096,
@@ -107,7 +107,7 @@ def model():
             "link against pinned owner B176/B182 native review source only",
             "confirm app BBD1 gap >=4096 and static RAM free >=3072",
             "prove independently recoverable bootloader path for owner's FM-1",
-            "run read-only 0x06 and legacy 0x05 virtual/hardware tests",
+            "run read-only 0x07 and legacy 0x05 virtual/hardware tests",
             "only then consider flashable firmware under separate review"
         ],
     }
