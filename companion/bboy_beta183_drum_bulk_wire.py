@@ -1,4 +1,4 @@
-"""B183 REVIEW ONLY — 128-byte BBD1 0x06 bulk READ wire codec.
+"""B183 REVIEW ONLY — 128-byte BBD1 0x07 bulk READ wire codec.
 
 New namespace intentionally isolates all existing 0x05 drum write+restore
 operations. No device command except CAPS and READ128 is supported.
@@ -7,7 +7,7 @@ B183-enabled firmware; the owner's FM-1_821 does NOT support this wire.
 """
 from __future__ import annotations
 
-PREFIX=b"\x7d\x42\x42\x06"
+PREFIX=b"\x7d\x42\x42\x07"
 ACK=0x60
 CAPS=0x20
 READ128=0x27
@@ -28,7 +28,7 @@ class BulkWireError(ValueError):
     pass
 
 def need(ok,msg):
-    if not ok:raise BulkWireError("STOP B183 0x06 bulk READ: "+msg)
+    if not ok:raise BulkWireError("STOP B183 0x07 bulk READ: "+msg)
 
 def checksum(data):
     return (127-(sum(data)&127))&127
