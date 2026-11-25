@@ -28,7 +28,9 @@ class B183BudgetTests(unittest.TestCase):
 
     def test_all_original_B126_B174_services_byte_exact_and_source_only(self):
         self.assertTrue(review.check_sources())
-        self.assertEqual(len(review.ORIGINAL_LEGACY_BLOBS),2)
+        self.assertEqual(len(review.ORIGINAL_LEGACY_BLOBS),3)
+        self.assertTrue(review.model()["legacy_0x06_restore_authorisation_preserved_by_hash"])
+        self.assertFalse(review.model()["new_0x07_native_namespace_ambiguity_scanned_in_full_linked_source"])
         core=(ROOT/"hardware/ac791n/project/beta183_drum_bulk_read_core.h").read_text()
         adapter=(ROOT/"hardware/ac791n/project/beta183_drum_bulk_native_review.inc").read_text()
         self.assertIn("#ifndef B183_NATIVE_TX_271_AUDITED",adapter)
@@ -37,12 +39,15 @@ class B183BudgetTests(unittest.TestCase):
         self.assertIn("ota_wire_send(",adapter)
         self.assertIn("B183_BLOCK 128u",core)
         self.assertIn("B183_ACK 0x60u",core)
+        self.assertIn("req[3]!=0x07u",core)
+        self.assertIn("frame[3]!=0x07u",adapter)
 
     def test_changed_legacy_writer_even_one_byte_fails_review(self):
         with TemporaryDirectory() as temp:
             target=Path(temp)
             ps=["beta126_drum_wire_core.h",
                 "beta174_drum_restore_service.c",
+                "beta174_restore_auth_service.c",
                 "beta183_drum_bulk_read_core.h",
                 "beta183_drum_bulk_native_review.inc"]
             project=target/"hardware/ac791n/project"
