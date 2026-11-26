@@ -9,8 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import hashlib
-import io
-import os
 import tempfile
 import zipfile
 
@@ -97,6 +95,9 @@ def verify_scope(plan,chosen):
 def verify_final(plan,after):
     """Check all six sound payloads, even those not selected, against expected."""
     old=plan.current_capture
+    # Validate the exact pinned source again, not just the latest file bytes.
+    _,report=engine._verified_snapshot(plan.folder)
+    need(report["files"]==plan.report["files"],"source changed since planning")
     for slot in "ABC":
         expected=((plan.folder/(slot+".ulaw")).read_bytes()
                   if slot in plan.changed_abc else old["samples"][slot])
@@ -159,7 +160,7 @@ class Prepared:
                 "drum_pads":list(self.plan.drum_keys),
                 "backup":str(self.backup_path),
                 "reboot_between_sounds_and_song":self.plan.has_changes,
-                "song_pending_after_reboot":self.plan.has_changes and self.song_change,
+                "song_pending_after_reboot":self.plan.has_changes and "song" in self.selected,
                 "physical_writes_started":False}
 
 def prepare(project,chosen,port,backup_parent,progress=lambda *a:None):
@@ -211,6 +212,8 @@ def execute(prepared,typed,*,confirm,progress=lambda *a:None):
          "explicit restore consent and physical confirmation required")
     p=prepared.plan;chosen=prepared.selected
     verify_scope(p,chosen)
+    _,report=engine._verified_snapshot(p.folder)
+    need(report["files"]==p.report["files"],"target sound source changed since preflight")
     full.verify(prepared.backup_path)
     need(sha(prepared.song)==prepared.source_digest,"target song changed")
     need(usb.probe_identity(p.port,p.port)==IDENTITY,"wrong live device")
@@ -227,7 +230,7 @@ def execute(prepared,typed,*,confirm,progress=lambda *a:None):
                 "Before Restore: "+str(prepared.backup_path)+"; "+str(exc)) from exc
         return {"status":"SOUNDS_VERIFIED_REBOOT_REQUIRED","completed":report["completed"],
                 "all_sound_components_readback_verified":True,
-                "song_written":False,"song_pending":prepared.song_change,
+                "song_written":False,"song_pending":"song" in chosen,
                 "previous_song_may_need_recall_after_reboot":"song" not in chosen,
                 "backup":str(prepared.backup_path)}
     if prepared.song_change:
@@ -240,3 +243,58 @@ def execute(prepared,typed,*,confirm,progress=lambda *a:None):
                 "backup":str(prepared.backup_path),"persistent_project_saved":False}
     return {"status":"ALREADY_MATCHES","song_written":False,"physical_writes":0,
             "backup":str(prepared.backup_path)}
+
+@dataclass(frozen=True)
+class PreparedSong:
+    port:str
+    song:bytes
+    previous_song:bytes
+    backup_path:Path
+    source_digest:str
+    previous_digest:str
+    def summary(self):
+        changed=self.song!=self.previous_song
+        return {"selected":["song"],"changes":["song"] if changed else [],
+                "skip_identical":[] if changed else ["song"],
+                "preserve":[k for k in ORDER if k!="song"],
+                "backup":str(self.backup_path),"reboot_between_sounds_and_song":False,
+                "physical_writes_started":False}
+
+def prepare_song_only(project,port,backup_parent,progress=lambda *a:None):
+    """No full sound capture for a RAM-only recall; no sound writer is called."""
+    runtime_gate()
+    parent=Path(backup_parent).expanduser()
+    need(parent.is_dir() and not parent.is_symlink(),"choose existing backup directory")
+    with tempfile.TemporaryDirectory(prefix="bboy-song-source-") as tmp:
+        record,_,manifest=read_source(project,Path(tmp))
+    need(usb.probe_identity(port,port)==IDENTITY,"wrong connected FM821")
+    old,_=song_reader.get_from_device(port,port,
+                         lambda a,b:progress("Previous song",a,b))
+    ram.preflight(port,port,record)
+    job=Path(tempfile.mkdtemp(prefix="B-Boy Before Song Restore ",dir=parent))
+    dest=job/"Before Restore.bboyproj"
+    full.legacy.save_file(dest,old)
+    prior,_=full.legacy.open_file(dest)
+    need(prior==old,"prior song archive readback differs")
+    return PreparedSong(port,record,old,dest,manifest["record_sha256"],sha(old))
+
+def execute_song_only(prepared,typed,progress=lambda *a:None):
+    runtime_gate()
+    need(isinstance(prepared,PreparedSong) and typed==CONSENT,
+         "explicit song recall consent required")
+    p=prepared
+    prior,_=full.legacy.open_file(p.backup_path)
+    need(prior==p.previous_song and sha(prior)==p.previous_digest and
+         sha(p.song)==p.source_digest,"source or previous song backup changed")
+    need(usb.probe_identity(p.port,p.port)==IDENTITY,"wrong connected FM821")
+    current,_=song_reader.get_from_device(p.port,p.port)
+    need(current==p.previous_song,"current song changed since preview")
+    if p.song==current:
+        return {"status":"ALREADY_MATCHES","song_written":False,
+                "physical_writes":0,"backup":str(p.backup_path)}
+    ram.preflight(p.port,p.port,p.song)
+    ram.send_to_device(p.port,p.port,p.song,lambda a,b:progress("Song RAM recall",a,b))
+    actual,_=song_reader.get_from_device(p.port,p.port)
+    need(actual==p.song,"song readback differs after recall; STOP, do not retry automatically")
+    return {"status":"SONG_RAM_RECALL_VERIFIED","song_written":True,
+            "backup":str(p.backup_path),"persistent_project_saved":False}
