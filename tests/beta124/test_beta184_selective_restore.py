@@ -2,7 +2,9 @@
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch,Mock
+from tempfile import TemporaryDirectory
+from test_beta137_future_project_backup import valid_record
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion")]
 import bboy_beta184_selective_restore as selected
@@ -48,6 +50,31 @@ class SelectiveRestore(unittest.TestCase):
         self.assertTrue(selected.verify_final(plan,final))
         plan=selected.plan_sounds(f.snapshot,"Felucca",f.target,["song","sample_A","drums","dx7_bass"])
         self.assertFalse(plan.has_changes)
+    def test_song_only_no_sound_writer_and_backup_pinned(self):
+        record,_=valid_record()
+        with TemporaryDirectory() as td:
+            root=Path(td)
+            p=selected.PreparedSong("Felucca",record,record,root/"before.bboyproj",
+                   selected.sha(record),selected.sha(record))
+            selected.full.legacy.save_file(p.backup_path,record)
+            with patch.object(selected,"runtime_gate"), \
+                 patch.object(selected.usb,"probe_identity",return_value="FM-1_821"), \
+                 patch.object(selected.song_reader,"get_from_device",return_value=(record,b"P"*32)), \
+                 patch.object(selected.ram,"send_to_device") as sender, \
+                 patch.object(selected.engine,"execute") as sound_sender:
+                self.assertEqual(selected.execute_song_only(p,selected.CONSENT)["status"],"ALREADY_MATCHES")
+                sender.assert_not_called();sound_sender.assert_not_called()
+                with self.assertRaises(ValueError):selected.execute_song_only(p,"wrong")
+                p.backup_path.write_bytes(b"not an archive")
+                with self.assertRaises(Exception):selected.execute_song_only(p,selected.CONSENT)
+                sender.assert_not_called();sound_sender.assert_not_called()
+
+    def test_source_change_after_planning_refused(self):
+        f=self.f
+        p=selected.plan_sounds(f.snapshot,"Felucca",f.live,["sample_A"])
+        (f.snapshot/"A.ulaw").write_bytes(b"x"*76800)
+        with self.assertRaises(Exception):selected.verify_final(p,f.live)
+
     def test_invalid_selection_and_runtime(self):
         for bad in ([],["drums","drums"],["firmware"],["sample_D"]):
             with self.assertRaises(ValueError):selected.selection(bad)

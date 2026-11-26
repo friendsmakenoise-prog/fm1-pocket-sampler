@@ -89,9 +89,14 @@ def run_job(crate,target,selected,port,folder):
     bar=ttk.Progressbar(win,maximum=100,length=480);bar.pack(padx=15,pady=(0,15))
     events=queue.Queue()
     win.grab_set();rec.complete_project_busy=True;tab.running=True
+    released=False
     def release():
+        nonlocal released
+        if released:return
+        released=True
         rec.complete_project_busy=False;tab.running=False
-        win.grab_release();win.destroy()
+        try:win.grab_release();win.destroy()
+        except tk.TclError:pass
     def progress(stage,done,total):events.put(("progress",(stage,done,total)))
     def confirm():
         gate=threading.Event();answer=[]
@@ -125,6 +130,8 @@ def run_job(crate,target,selected,port,folder):
                          "\nPreserve: "+(", ".join(LABELS[k] for k in plan["preserve"]) or "None")+
                          "\n\nVerified Before Restore backup:\n"+plan["backup"])
                     if plan["reboot_between_sounds_and_song"]:
+                        if plan["song_pending_after_reboot"]:
+                            text+="\nThe selected song must be recalled after reboot, even if it currently matches."
                         text+="\n\nSound replacement requires a reboot before song recall. Each changed bank/pad requires HOME + SELECT."
                         if plan["drum_pads"]:
                             text+=("\nDrum pads: "+", ".join(map(str,plan["drum_pads"]))+
@@ -156,10 +163,18 @@ def run_job(crate,target,selected,port,folder):
                             message+="\nSong readback matched. Save on the FM-1 if you want persistent storage."
                         messagebox.showinfo("Selective restore",message,parent=root)
                     return
-        except queue.Empty:root.after(120,poll)
+        except queue.Empty:
+            pass
         except Exception as exc:
-            # A UI error must not claim success or start another writer.
-            label.set("UI stopped: "+str(exc)+"; keep USB/power connected.")
+            # Offer is emitted only after preflight worker has returned.
+            # Never release job ownership while a physical worker may run.
+            if kind=="offer":
+                release()
+                messagebox.showerror("Restore preflight display failed",str(exc),parent=root)
+            elif not released:
+                label.set("UI issue: "+str(exc)+"; keep USB/power connected.")
+        finally:
+            if not released:root.after(120,poll)
     try:
         threading.Thread(target=prepare,daemon=True).start()
         root.after(120,poll)
