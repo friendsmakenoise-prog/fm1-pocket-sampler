@@ -8,12 +8,12 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
-import subprocess
 import sys
 import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"companion")]
 import install_beta182_fm821_complete_companion_v1315 as prior
+import beta180_mac_parent_seal_diagnostic as seal
 b179=prior.prior.prior.prior
 b166=b179.parent
 SOURCE=prior.DEST
@@ -38,11 +38,22 @@ def patch_entry(text):
     need(result.replace("\n"+ADD_IMPORT,"",1).replace("\n"+CALL,"",1)==text,
          "unexpected Crate source delta")
     return result
-def strict_signature(app):
+def verify_parent_signature(app,host):
+    """Same narrow resource audit as the owner-proven B180/B182 installers."""
     need(sys.platform=="darwin","owner Mac required")
-    result=subprocess.run(["/usr/bin/codesign","--verify","--deep","--strict",str(app)],
-                          capture_output=True,text=True,timeout=120)
-    need(result.returncode==0,"parent/clone signed resource verification failed: "+result.stderr[-1200:])
+    with host.open("rb") as stream:magic=stream.read(4)
+    need(magic in b179.MACHO_MAGICS,"native parent is not Mach-O")
+    full,reason=seal._codesign(app,False)
+    if full:
+        return "PASS full strict parent signature"
+    native,detail=seal._codesign(app,True)
+    need(native,"signed parent native host/Info.plist failed: "+detail)
+    envelope=seal.audit_resource_envelope(app)
+    need(envelope["changed_signed_bytecode"] or envelope["new_unsigned_bytecode"],
+         "strict signature failed without proven cache-only drift: "+reason)
+    return ("PASS parent signed native + non-cache resource audit; "
+            f"cache-only drift: {len(envelope['changed_signed_bytecode'])} changed, "
+            f"{len(envelope['new_unsigned_bytecode'])} new .pyc files")
 def assets(app):
     return [(stage.resource_path(app),stage.FW_SHA) for stage in b166.RETAINED_STAGES]+[(b166.resource_path(app),b166.FW_SHA)]
 def check_assets(app):
@@ -64,10 +75,14 @@ def inspect(source=SOURCE,dest=DEST):
     need(isinstance(exe,str) and exe and "/" not in exe and "\\" not in exe and
          (source/"Contents/MacOS"/exe).is_file() and not (source/"Contents/MacOS"/exe).is_symlink(),
          "native host missing")
-    strict_signature(source)
+    signature=verify_parent_signature(source,source/"Contents/MacOS"/exe)
     rt=prior.runtime(source)
     b166.audit_runtime(rt)
     check_assets(source)
+    boot=rt/prior.prior.prior.BOOT_ENTRY
+    need(boot.is_file() and not boot.is_symlink() and
+         boot.read_text(encoding="utf-8").count("_bboy_b180_sys.dont_write_bytecode = True")==1,
+         "inherited bytecode prevention entry changed")
     for name,body in prior.modules().items():
         need((rt/name).is_file() and not (rt/name).is_symlink() and
              (rt/name).read_text()==body,"B182 source module differs: "+name)
@@ -79,6 +94,7 @@ def inspect(source=SOURCE,dest=DEST):
         need(p.is_file() and not p.is_symlink() and not (rt/name).exists() and not (rt/name).is_symlink(),
              "new module missing or already installed: "+name)
         added[name]=p.read_text();ast.parse(added[name],filename=name)
+    print(signature)
     return source,dest,meta,patched,added
 def verify(source,dest,meta,patched,added,signed=False):
     old,new=prior.runtime(source),prior.runtime(dest)
