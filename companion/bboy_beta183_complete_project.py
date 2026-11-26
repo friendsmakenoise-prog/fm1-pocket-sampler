@@ -18,6 +18,7 @@ import bboy_beta179_fm821_readonly_backup as sounds
 
 FORMAT="BBOY_PROJECT_V2"
 PROVENANCE="owner_selected_existing_archives"
+CAPTURE_PROVENANCE="same_session_song_before_after_sound_capture"
 PROJECT="project/song.bboyproj"
 MANIFEST="manifest.json"
 SOUND_FILES=tuple(sorted(set(sounds.FILES)|{
@@ -62,8 +63,9 @@ def _inspect_members(blobs):
             "component_sha256":{k:{n:sha(blobs[n]) for n in v}
                                 for k,v in COMPONENTS.items()}}
 
-def _manifest(blobs):
-    return {"format":FORMAT,"pairing_provenance":PROVENANCE,
+def _manifest(blobs,provenance=PROVENANCE):
+    need(provenance in (PROVENANCE,CAPTURE_PROVENANCE),"unknown pairing provenance")
+    return {"format":FORMAT,"pairing_provenance":provenance,
             "joint_live_capture_verified":False,"physical_restore_authorized":False,
             "includes_bootloader_or_firmware":False,
             "members":{name:{"bytes":len(data),"sha256":sha(data)}
@@ -84,11 +86,14 @@ def verify(path):
              "archive expanded size outside limit")
         manifest=json.loads(z.read(MANIFEST))
         blobs={name:z.read(name) for name in MEMBERS}
-    need(manifest==_manifest(blobs),"manifest or actual project/sound content differs")
+    need(isinstance(manifest,dict) and manifest==_manifest(blobs,manifest.get("pairing_provenance")),"manifest or actual project/sound content differs")
     return manifest
 
 def create_from_existing(project,snapshot,destination):
     """Manual association only; never overwrite either original or output."""
+    return _create(project,snapshot,destination,PROVENANCE)
+
+def _create(project,snapshot,destination,provenance):
     project=Path(project).expanduser();snapshot=Path(snapshot).expanduser()
     target=Path(destination).expanduser()
     need(project.suffix==target.suffix==".bboyproj" and
@@ -97,7 +102,7 @@ def create_from_existing(project,snapshot,destination):
          not target.exists() and not target.is_symlink(),"unsafe source/destination")
     blobs={PROJECT:_read(project)}
     blobs.update({"sounds/"+name:_read(snapshot/name) for name in SOUND_FILES})
-    manifest=_manifest(blobs)
+    manifest=_manifest(blobs,provenance)
     # Stage and validate before atomic no-replace publication.
     with tempfile.TemporaryDirectory(prefix=".bboy-complete-",dir=target.parent) as folder:
         stage=Path(folder)/"review.bboyproj"
