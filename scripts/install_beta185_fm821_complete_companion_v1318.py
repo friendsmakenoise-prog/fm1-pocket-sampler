@@ -17,7 +17,7 @@ base=previous.previous
 
 SOURCE=previous.DEST
 DEST=Path.home()/"Applications/B-Boy Companion Beta 1.3.18 FM821 Faster Restore.app"
-DISPLAY="B-Boy Companion Beta 1.3.17 FM821 Selective Restore"
+DISPLAY="B-Boy Companion Beta 1.3.18 FM821 Faster Restore"
 SUFFIX=".fm821fast1318"
 ENTRY=previous.ENTRY
 NEW_FILES=("bboy_beta185_selective_restore.py","bboy_beta185_selective_restore_ui.py")
