@@ -41,6 +41,16 @@ class ProjectAuditTests(unittest.TestCase):
                 self.assertFalse(audit.inspect(other,root)["project_fingerprint_matches_snapshot_ABC_bytes"])
                 (root/"A.ulaw").write_bytes(b"x")
                 with self.assertRaisesRegex(ValueError,"changed"):audit.inspect(target,root)
+    def test_fixed_native_tag_is_not_live_audio_hash(self):
+        result=audit.classify_bank_tag(audit.B183_FIXED_BANK_TAG,"a"*64)
+        self.assertTrue(result["project_matches_B183_fixed_bank_tag"])
+        self.assertFalse(result["project_fingerprint_matches_snapshot_ABC_bytes"])
+        self.assertFalse(result["fixed_tag_proves_actual_audio_match"])
+        self.assertFalse(result["original_project_audio_pairing_independently_proven"])
+        other=audit.classify_bank_tag("b"*64,"b"*64)
+        self.assertFalse(other["project_matches_B183_fixed_bank_tag"])
+        self.assertTrue(other["project_fingerprint_matches_snapshot_ABC_bytes"])
+
     def test_missing_project_refused(self):
         with TemporaryDirectory() as td:
             with self.assertRaises(ValueError):audit.inspect(Path(td)/"none.bboyproj",td)

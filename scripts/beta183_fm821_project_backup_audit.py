@@ -13,6 +13,21 @@ import bboy_projectsync as sync
 import bboy_fxproject_783 as fx
 import bboy_beta179_fm821_readonly_backup as backup
 
+# Independently inspected exact owner B183 generated C (line 6341):
+# static const uint8_t bb71_bank[32] = {...}; not a runtime hash of NOR.
+B183_SOURCE_SHA="22e444f74148446ef4695d4d4814816979337a0b4d69b69bc66fe12798afbe27"
+B183_FIXED_BANK_TAG="d8ed3e70d3013e7c5b132129dbb260930f0fee1da9fc8f535105a8b4e841abb4"
+
+def classify_bank_tag(project_tag,abc_hash):
+    return {
+        "B183_native_fixed_bank_tag":B183_FIXED_BANK_TAG,
+        "B183_native_source_sha256":B183_SOURCE_SHA,
+        "project_matches_B183_fixed_bank_tag":project_tag==B183_FIXED_BANK_TAG,
+        "project_fingerprint_matches_snapshot_ABC_bytes":project_tag==abc_hash,
+        "fixed_tag_proves_actual_audio_match":False,
+        "original_project_audio_pairing_independently_proven":False,
+    }
+
 def inspect(project, snapshot):
     project=Path(project).expanduser()
     snapshot=Path(snapshot).expanduser()
@@ -29,7 +44,6 @@ def inspect(project, snapshot):
             raise ValueError("snapshot changed during audit")
         digest.update(data)
     abc=digest.hexdigest()
-    match=abc==parsed["bank_sha256"]
     return {"status":"OFFLINE PROJECT ARCHIVE VALIDATED",
         "project_archive_sha256":hashlib.sha256(project.read_bytes()).hexdigest(),
         "project_record_sha256":parsed["sha256"],
@@ -37,7 +51,7 @@ def inspect(project, snapshot):
         "sections":parsed["sections"],"fx":effects,
         "project_bank_fingerprint":parsed["bank_sha256"],
         "snapshot_ABC_concatenated_sha256":abc,
-        "project_fingerprint_matches_snapshot_ABC_bytes":match,
+        **classify_bank_tag(parsed["bank_sha256"],abc),
         "embedded_ABC_bank":bool(meta.get("embedded_bank")),
         "project_current_device_match_proven":False,
         "target_firmware_restore_proven":False,
