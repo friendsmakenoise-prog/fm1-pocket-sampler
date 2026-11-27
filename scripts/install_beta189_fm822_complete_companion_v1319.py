@@ -94,6 +94,12 @@ def patch(name,s):
         s+='\n\ndef read_connected(input_name,output_name=None,progress=None):\n    from bboy_beta189_fm822_packed_reader import read_connected as packed_read\n    return packed_read(input_name,output_name,progress)\n'
         s=once(s,'IDENTITY="FM-1_821"','IDENTITY="FM-1_822"',name)
         return s
+    # Replace exact old firmware asset paths BEFORE retargeting display/identity
+    # strings: the old FWSC filename itself contains "FM821".
+    # Keep strict single-occurrence checks; never accept an arbitrary image.
+    if name in ("bboy_beta127_workflow.py","bboy_beta126_drum_ui.py"):
+        s=once(s,old.ASSET_DIR,ASSET,name)
+        s=once(s,old.FW_NAME,pkg.CANDIDATE,name)
     # Preserve historical identity tuples inserted above (do not broad-replace
     # the old identity literal within those tuples).
     sentinel='"__B189_HISTORICAL_821__"'
@@ -105,9 +111,6 @@ def patch(name,s):
         s=once(s,old.BANK_SHA,BANK_SHA,name)
         s=once(s,"drums.inspect_image(plain[BANK_START:BANK_END])",
                "neutral.inspect_compatible(plain[BANK_START:BANK_END])",name)
-    if name in ("bboy_beta127_workflow.py","bboy_beta126_drum_ui.py"):
-        s=once(s,old.ASSET_DIR,ASSET,name)
-        s=once(s,old.FW_NAME,pkg.CANDIDATE,name)
     if name=="bboy_beta127_workflow.py":
         s=once(s,old.FW_SHA,SHA,name)
     s=s.replace(old.CURRENT_DRUM_RECEIPTS,RECEIPTS).replace("Beta166_FM822_Drum_Backups",RECEIPTS)
@@ -154,13 +157,18 @@ def prepare(source,dest,firmware=None):
     for name in previous.NEW_FILES+previous.previous.NEW_FILES+base.NEW_FILES:
         need((rt/name).read_bytes()==(ROOT/"companion"/name).read_bytes(),"signed parent module mismatch "+name)
     changes={}
+    failures=[]
     for name in EXTRA:
-        path=rt/name
-        need(path.is_file() and not path.is_symlink(),"missing known full app module "+name)
-        text=path.read_text()
-        updated=patch(name,text)
-        ast.parse(updated,filename=name)
-        if updated!=text:changes[name]=updated
+        try:
+            path=rt/name
+            need(path.is_file() and not path.is_symlink(),"missing known full app module "+name)
+            text=path.read_text()
+            updated=patch(name,text)
+            ast.parse(updated,filename=name)
+            if updated!=text:changes[name]=updated
+        except (RuntimeError,OSError,ValueError,SyntaxError) as exc:
+            failures.append(name+": "+str(exc))
+    need(not failures,"full source preflight mismatch:\n - "+"\n - ".join(failures))
     added={}
     for name in NEW_FILES:
         path=ROOT/"companion"/name

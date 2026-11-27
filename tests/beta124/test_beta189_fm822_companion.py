@@ -37,6 +37,21 @@ class Complete(unittest.TestCase):
         self.assertEqual(b.DEST.stem,b.DISPLAY)
         for name in b.NEW_FILES:self.assertTrue((ROOT/"companion"/name).is_file())
 
+    def test_exact_drum_asset_before_identity_retarget(self):
+        for name in ("bboy_beta127_workflow.py","bboy_beta126_drum_ui.py"):
+            with self.subTest(name=name):
+                source=prior.fm821(name)
+                updated=b.patch(name,source)
+                self.assertEqual(updated.count(b.pkg.CANDIDATE),1)
+                self.assertEqual(updated.count(b.ASSET),1)
+                self.assertNotIn(b.old.FW_NAME,updated)
+                self.assertNotIn(b.old.FW_NAME.replace("FM821","FM822"),updated)
+                if name=="bboy_beta127_workflow.py":
+                    self.assertIn("FIRMWARE_CANDIDATES=(VERIFIED_FM822_FWSC,)",updated)
+                    self.assertIn("VERIFIED_FM822_SHA256="+repr(b.SHA),updated)
+                with self.assertRaises(RuntimeError):
+                    b.patch(name,source.replace(b.old.FW_NAME,"wrong.fwsc"))
+
     def test_archive_backward_compatible_and_packed_provenance(self):
         name="bboy_beta179_fm821_readonly_backup.py"
         patched=ModuleType("b189_archive_test")
