@@ -64,6 +64,8 @@ static __attribute__((noinline,used,minsize)) uint32_t b186_bank_usb_review(void
         b186_live.active=0u;b186_tx_failed=1u;b183_review_tx_failed=1u;b195_live.proof.valid=0u;
     }else if(answer.op==B186_END&&answer.status==B186_VERIFIED){
         b195_note_backup(&b195_live,answer.sector,answer.nonce,b186_live.expected,bb_ms());
+    }else if(answer.status!=B183_OK&&answer.status!=B183_ACCEPT){
+        b195_live.proof.valid=0u;
     }
     return 1u;
 }

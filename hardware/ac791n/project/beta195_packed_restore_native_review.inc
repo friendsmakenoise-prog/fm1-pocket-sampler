@@ -69,7 +69,7 @@ static __attribute__((noinline,used,minsize)) uint32_t b195_usb_service(void){
     const uint8_t*frame;uint32_t n,now=bb_ms();uint8_t out[15],was=b195_live.active;
     b183_answer answer;
     b195_backend backend={b195_classify,b195_start,b195_chunk,b195_finish,b195_abort,0};
-    uint8_t idle=(uint8_t)(b186_idle()&&b170_home());
+    uint8_t idle=(uint8_t)(b186_idle()&&b170_home()&&!recovery_mode);
     /* Reused legacy writer buffers are exclusively owned during B195.
      * No other SysEx reaches a writer while active. Any interleaving
      * aborts the single-copy transaction, never executes that frame. */
@@ -94,6 +94,11 @@ static __attribute__((noinline,used,minsize)) uint32_t b195_usb_service(void){
         return 0u;
     }
     if(b186_live.active){b186_live.active=0u;b195_live.proof.valid=0u;idle=0u;}
+    if(usb.ota_req||usb.uboot_req){
+        /* Refuse a simultaneous packed command before it can erase. */
+        b195_cancel(&b195_live,&backend);usb.ota_req=0u;usb.uboot_req=0u;
+        ota_frame_done();return 1u;
+    }
     if(b183_review_tx_failed||b186_tx_failed){b195_cancel(&b195_live,&backend);ota_frame_done();return 1u;}
     (void)b195_receive(&b195_live,&backend,idle,b170_physical_chord(),now,frame,n,&answer);
     ota_frame_done();

@@ -10,9 +10,10 @@ class PackedRestore(unittest.TestCase):
             subprocess.run(["cc","-std=c99","-O2","-I",str(ROOT/"hardware/ac791n/project"),str(ROOT/"tests/beta124/beta195_packed_restore_test.c"),"-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
     def test_transform_dispatch_before_legacy(self):
-        source="\n".join((build.OLD,build.b187.EXTRA,build.DISPATCH))
+        source="\n".join((build.OLD,build.b187.EXTRA,build.DISPATCH,build.OTA_ANCHOR))
         updated=build.transform(source)
         self.assertIn(build.NEW,updated)
         self.assertIn("if (!(b195_usb_service() || b186_bank_usb_review()",updated)
+        self.assertIn("if (b195_live.active) return;",updated)
         with self.assertRaises(Exception):build.transform(updated)
 if __name__=="__main__":unittest.main()

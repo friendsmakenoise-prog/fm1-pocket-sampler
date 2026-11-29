@@ -20,11 +20,13 @@ NEW='#include "'+HOOK+'"'
 EXTRA=b187.EXTRA+'\n#define B195_LINK_REVIEW_ONLY 1\n#include "'+NATIVE+'"\n#undef B195_LINK_REVIEW_ONLY'
 DISPATCH=b187.NEW_DISPATCH
 NEXT=DISPATCH.replace("if (!(","if (!(b195_usb_service() || ",1)
+OTA_ANCHOR="\n    if (usb.uboot_req) {"
+OTA_GUARD="\n    /* B195 owns the shared writer buffers until FINISH or abort. */\n    if (b195_live.active) return;"+OTA_ANCHOR
 def need(ok,msg):
     if not ok:raise base.Stop("STOP B195 packed restore: "+msg)
 def transform(src):
-    need(all(src.count(x)==1 for x in (OLD,b187.EXTRA,DISPATCH)) and NEW not in src,"B191 exact anchors missing")
-    return src.replace(OLD,NEW,1).replace(b187.EXTRA,EXTRA,1).replace(DISPATCH,NEXT,1)
+    need(all(src.count(x)==1 for x in (OLD,b187.EXTRA,DISPATCH,OTA_ANCHOR)) and NEW not in src,"B191 exact anchors missing")
+    return src.replace(OLD,NEW,1).replace(b187.EXTRA,EXTRA,1).replace(DISPATCH,NEXT,1).replace(OTA_ANCHOR,OTA_GUARD,1)
 def configure():
     parent.configure()
     old_make=b170.candidate_source;old_reverse=b170.restore_original;old_guards=b170.included_core_guards
