@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>B-Boy // The Crate</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div><span class="eyebrow">FM-1 / COMPANION WEB</span><h1>B-BOY <span>// THE CRATE</span></h1></div><span id="state" role="status">Disconnected</span></header>
+<main><section><h2>Device</h2><p>Connect the FM-1 by USB. Stop playback and close the desktop Companion before using Web MIDI.</p>
+<button id="access">Enable MIDI</button><div class="ports"><label>MIDI input<select id="in" disabled></select></label><label>MIDI output<select id="out" disabled></select></label></div>
+<button id="connect" disabled>Connect &amp; identify</button> <button id="disconnect" disabled>Disconnect</button>
+<p id="deviceInfo" aria-live="polite">No device commands sent.</p></section>
+<section><h2>Sound inventory</h2><p>Read checksums from FM823 without downloading audio. No writes or erase commands in this preview.</p>
+<button id="inventory" disabled>Check sound banks</button><p id="progress" role="status"></p>
+<table><thead><tr><th>Bank</th><th>Device CRC32</th></tr></thead><tbody id="banks"></tbody></table>
+<details><summary>Drum sector checksums</summary><pre id="drums"></pre></details></section>
+<section><h2>Library</h2><p>Choose your local B-Boy Library. Files stay on your computer. This preview lists projects; it does not modify them.</p>
+<button id="library">Choose library folder</button><p id="libStatus" role="status"></p><ul id="projects"></ul></section></main>
+<footer>Development preview 0.1 · FM823 · Read-only · No firmware updater · No network transfer of user files</footer>
+<script type="module" src="app.mjs"></script></body></html>

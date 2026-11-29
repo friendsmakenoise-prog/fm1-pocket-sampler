@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {identityRequest,pack7,unpack7,parseIdentity,checksumRequest,parseChecksum,BANK_CRC,DRUM_CRC,ReadOnlyMidi} from "../protocol.mjs";
+test("identity matches Python request",()=>{
+  assert.deepEqual(identityRequest(),[240,0,50,69,0,0,0,64,127,247]);
+  const b=Array(27).fill(0);b.splice(0,8,...Buffer.from("FM-1_823"));
+  const raw=[0,89,17,27,0,0,...b,(~b.reduce((a,v)=>a+v,0))&255];
+  const reply=[240,...pack7(raw),247];
+  assert.equal(parseIdentity(reply),"FM-1_823");
+  assert.equal(parseIdentity(reply.slice(0,-1)),null);
+  assert.deepEqual(unpack7(pack7(raw)),raw);
+});
+test("canonical CRC frame and unsigned reply",()=>{
+  const req=checksumRequest(BANK_CRC,129,0);
+  assert.equal(req.length,14);assert.equal(req.slice(1,-1).reduce((a,v)=>a+v,0)&127,127);
+  const b=[125,66,66,7,96,BANK_CRC,1,1,0,0,0,1,7,8,5,6,3,4,9,2];
+  b.push(127-(b.reduce((a,v)=>a+v,0)&127));
+  const reply=[240,...b,247];
+  assert.deepEqual(parseChecksum(reply,BANK_CRC,129,0),{crc:0x92345678});
+  assert.equal(parseChecksum(reply,BANK_CRC,130,0),null);
+  assert.throws(()=>checksumRequest(DRUM_CRC,1,56));
+  assert.throws(()=>checksumRequest(0x21,1,0));
+});
+test("transport refuses non-read-only messages before send",()=>{
+  let sends=0;
+  const c=new ReadOnlyMidi({state:"connected"},{state:"connected",send(){sends++;}});
+  assert.throws(()=>c.request([240,125,66,66,3,0x21,247],()=>null));
+  assert.equal(sends,0);
+});
