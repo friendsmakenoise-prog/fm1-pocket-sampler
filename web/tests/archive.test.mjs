@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {crc32,inspectProject,inspectProfile,compareSounds,unzip,sha256,crcHex} from "../archive.mjs";
 import {packedRequest,parsePacked,unpack128,PACKED_READ,PACKED_OPEN,ReadOnlyMidi} from "../protocol.mjs";
-import {projectLabel,discoverProfiles} from "../library.mjs";
+import {projectLabel,discoverProfiles,snapshotLabel} from "../library.mjs";
 test("CRC32 known vector and comparison",()=>{
   assert.equal(crc32(new TextEncoder().encode("123456789")),0xcbf43926);
   const b=new Uint8Array(76800);
@@ -48,4 +48,9 @@ test("nested sound snapshots discovered and single-bank backup inspected",async(
   m.sha256="bad";
   const damaged=fakeFolder("damaged",{"manifest.json":fakeFile("manifest.json",JSON.stringify(m)),"A.ulaw":fakeFile("A.ulaw",b)});
   await assert.rejects(()=>inspectProfile(damaged),/digest mismatch/);
+});
+
+test("snapshot labels preserve meaningful context without full path",()=>{
+  assert.equal(snapshotLabel("Legacy Imports/01 - Old/profiles/Studio/snapshots/20261129T120000000000Z","Legacy sound profile"),"Studio / 20261129T120000000000Z · Legacy sound profile");
+  assert.equal(snapshotLabel("Backups/Before A","Single-bank backup"),"Before A · Single-bank backup");
 });

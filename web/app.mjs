@@ -1,6 +1,6 @@
 import {ReadOnlyMidi,IDENTITY,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles} from "./library.mjs";
+import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel} from "./library.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle;
 const projectHandles=new Map(),profileHandles=new Map();
@@ -78,7 +78,8 @@ function clearSource(message){
 async function listProfiles(handle){
   const result=await discoverProfiles(handle);
   profileHandles.clear();$("profiles").replaceChildren(new Option("Choose a sound snapshot",""));
-  for(const p of result.profiles){profileHandles.set(p.path,p.handle);$("profiles").add(new Option(p.path+" · "+p.kind,p.path));}
+  for(const p of result.profiles){profileHandles.set(p.path,p.handle);const opt=new Option(snapshotLabel(p.path,p.kind),p.path);opt.title=p.path;$("profiles").add(opt);}
+  $("profilePath").textContent="";
   $("profileStatus").textContent=result.profiles.length+" sound snapshots found"+(result.truncated?" (scan limit reached)":"");
   controls();return result;
 }
@@ -125,10 +126,10 @@ async function inspectFile(file){
 }
 function loadProject(handle){return task(async()=>{try{await inspectFile(await handle.getFile());}catch(e){clearSource("Archive rejected: "+e.message);}});}
 $("projects").onchange=controls;
-$("openProject").onclick=()=>{$("projectFile").value="";$("profiles").value="";loadProject(projectHandles.get($("projects").value));};
+$("openProject").onclick=()=>{$("projectFile").value="";$("profiles").value="";$("profilePath").textContent="";loadProject(projectHandles.get($("projects").value));};
 $("projectFile").onchange=()=>task(async()=>{
   const file=$("projectFile").files[0];if(!file)return;
-  $("projects").value="";$("profiles").value="";
+  $("projects").value="";$("profiles").value="";$("profilePath").textContent="";
   try{await inspectFile(file);}catch(e){clearSource("Archive rejected: "+e.message);}
 });
 async function openProfile(dir){
@@ -137,7 +138,7 @@ async function openProfile(dir){
   try{showSource(await inspectProfile(dir),dir.name);}
   catch(e){clearSource("Profile rejected: "+e.message);}
 }
-$("profiles").onchange=controls;
+$("profiles").onchange=()=>{$("profilePath").textContent=$("profiles").value;controls();};
 $("openProfile").onclick=()=>task(async()=>openProfile(profileHandles.get($("profiles").value)));
 $("profile").onclick=()=>task(async()=>{
   try{
@@ -146,7 +147,7 @@ $("profile").onclick=()=>task(async()=>{
     $("projects").value="";$("projectFile").value="";
     const result=await listProfiles(dir);
     if(result.profiles.length===1){
-      $("profiles").value=result.profiles[0].path;await openProfile(result.profiles[0].handle);
+      $("profiles").value=result.profiles[0].path;$("profilePath").textContent=result.profiles[0].path;await openProfile(result.profiles[0].handle);
     }else clearSource(result.profiles.length?"Choose one of the discovered snapshots and click Inspect sound snapshot.":"No supported sound snapshots found. Choose a parent folder containing backups.");
   }catch(e){if(e.name!=="AbortError")clearSource("Profile scan stopped: "+e.message);}
 });

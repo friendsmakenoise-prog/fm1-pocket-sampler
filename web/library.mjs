@@ -70,3 +70,12 @@ export async function discoverProfiles(root,{maxDirs=3000,maxDepth=14}={}){
   await walk(root,"",0);
   return {profiles,visited,truncated};
 }
+
+// Short display label only; the exact path remains the option key.
+export function snapshotLabel(path,kind){
+  const parts=path.split("/").filter(Boolean);
+  const leaf=parts.at(-1)||"Snapshot";
+  const parent=parts.at(-2);
+  const context=parent==="snapshots"?parts.at(-3):parent;
+  return (context&&context!=="Backups"?context+" / ":"")+leaf+" · "+kind;
+}
