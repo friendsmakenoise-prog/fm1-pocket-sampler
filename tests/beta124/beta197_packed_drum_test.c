@@ -27,13 +27,13 @@ static uint8_t run(uint8_t op,uint8_t sector,uint16_t index,uint32_t x,uint32_t 
     assert(b197_receive(&s,&r,&f,target,1,physical,now,p,n,&a)==1);
     return a.status;
 }
-static void sector(uint8_t n){
+static void sector(uint8_t n,uint32_t now){
     uint8_t full[4096];uint32_t oldcrc,newcrc;unsigned i;
     memset(full,42,sizeof full);memset(payload,42,sizeof payload);
     oldcrc=b126_crc32(0,flash+n*4096,4096);newcrc=b126_crc32(0,full,4096);
-    assert(run(B197_SELECT,n,0,oldcrc,newcrc,0,10)==B126_ACCEPT);
-    for(i=0;i<32;i++)assert(run(B197_DATA,n,i,0,0,0,11+i)==B126_ACCEPT);
-    assert(run(B197_SEAL,n,0,0,0,0,44)==B126_VERIFIED);
+    assert(run(B197_SELECT,n,0,oldcrc,newcrc,0,now)==B126_ACCEPT);
+    for(i=0;i<32;i++)assert(run(B197_DATA,n,i,0,0,0,now+1+i)==B126_ACCEPT);
+    assert(run(B197_SEAL,n,0,0,0,0,now+34)==B126_VERIFIED);
 }
 int main(void){
     memset(flash,255,sizeof flash);
@@ -43,12 +43,12 @@ int main(void){
     assert(run(B197_BEGIN,8,0,1,2,1,4)==B126_ACCEPT);
     assert(run(B197_SELECT,0,0,0,1,0,5)==B126_LOCKED&&erased==0);
     assert(run(B197_BEGIN,8,0,1,2,1,6)==B126_ACCEPT);
-    sector(2);sector(0);sector(1);
-    assert(run(B197_VERIFY,0,0,0,0,0,45)==B126_VERIFIED);
+    sector(2,10);sector(0,50);sector(1,90);
+    assert(run(B197_VERIFY,0,0,0,0,0,125)==B126_VERIFIED);
     assert(erased==3&&programmed==384&&checks==1&&finals==1&&!s.active&&!r.mode);
-    assert(run(B197_BEGIN,8,0,1,2,1,50)==B126_ACCEPT);
-    b197_tick(&s,&r,1,10050);assert(!s.active&&!r.mode);
-    assert(run(B197_BEGIN,8,0,1,2,1,10051)==B126_ACCEPT);
-    assert(run(B197_VERIFY,0,0,0,0,0,10052)==B126_ORDER&&finals==1);
+    assert(run(B197_BEGIN,8,0,1,2,1,130)==B126_ACCEPT);
+    b197_tick(&s,&r,1,10130);assert(!s.active&&!r.mode);
+    assert(run(B197_BEGIN,8,0,1,2,1,10131)==B126_ACCEPT);
+    assert(run(B197_VERIFY,0,0,0,0,0,10132)==B126_ORDER&&finals==1);
     return 0;
 }
