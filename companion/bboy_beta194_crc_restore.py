@@ -36,6 +36,18 @@ def runtime_gate():
     old.runtime_gate()
     need(old.IDENTITY==reader.IDENTITY==ABC.IDENTITY==DX.IDENTITY==IDENTITY,
          "requires signed FM823 runtime")
+def traced(job,phase,progress):
+    start=time.monotonic()
+    path=job/"transfer-timing.jsonl"
+    need(not path.is_symlink(),"unsafe timing log")
+    def emit(stage,done,total):
+        elapsed=round(time.monotonic()-start,3)
+        event={"phase":phase,"stage":stage,"done":done,"total":total,"elapsed_seconds":elapsed}
+        with path.open("a",encoding="utf-8") as f:
+            f.write(json.dumps(event,sort_keys=True)+"\n")
+        progress(f"{stage} ({elapsed:.1f}s)",done,total)
+    return emit
+
 def checksum(blob):return zlib.crc32(blob)&0xffffffff
 def digest(blob):return hashlib.sha256(blob).hexdigest()
 def compare(target,selected,bank_crcs,drum_crcs):
@@ -148,6 +160,8 @@ def prepare(project,chosen,port,backup_parent,progress=lambda *a:None,*,full_aud
     parent=Path(backup_parent).expanduser()
     need(parent.is_dir() and not parent.is_symlink(),"choose ordinary backup directory")
     job=Path(tempfile.mkdtemp(prefix="B-Boy Selective Restore ",dir=parent))
+    progress=traced(job,"preview",progress)
+    progress("Checking local project",0,1)
     record,target,manifest=old.read_source(project,job)
     bank,drums=inventory(port,chosen,progress)
     changed,matched,drum_changed=compare(target,chosen,bank,drums)
@@ -157,6 +171,7 @@ def prepare(project,chosen,port,backup_parent,progress=lambda *a:None,*,full_aud
         old.full.legacy.save_file(path,prior)
         need(old.full.legacy.open_file(path)[0]==prior,"saved song readback mismatch")
     if "song" in chosen:old.ram.preflight(port,port,record)
+    progress("Checksum comparison ready",1,1)
     return Prepared(port,chosen,changed,matched,prior,record,manifest["record_sha256"],job,
                     bank,drums,digest((job/"source.bboyproj").read_bytes()))
 
@@ -194,6 +209,7 @@ def write_sample(slot,source,port,expected,backup_root,confirm,progress,source_s
             need(expected is not None and expected==actual==checksum(prev),"sample changed since preview or backup CRC differs")
             save_backup(backup_root,slot,prev,actual)
         else:need(expected is None,"previous valid sample disappeared")
+        progress("Awaiting physical confirmation",0,1)
         confirm()
         nonce=secrets.randbelow(16383)+1
         status,_=ABC._exchange(rx,tx,m,w,slot,w.CAPS,nonce)
@@ -228,6 +244,7 @@ def write_dx(source,port,expected,backup_root,confirm,progress,source_sha=None):
             need(expected is not None and expected==actual==checksum(prev),"synth bank changed since preview or backup CRC differs")
             save_backup(backup_root,"DX7+Bass",prev,actual)
         else:need(expected is None,"previous valid synth bank disappeared")
+        progress("Awaiting physical confirmation",0,1)
         confirm()
         nonce=secrets.randbelow(16383)+1
         status,_=DX._exchange(rx,tx,m,w,w.CAPS,nonce)
@@ -253,6 +270,8 @@ def execute(p,typed,*,confirm,progress=lambda *a:None,full_audit=False):
     need(not full_audit or p.selected==("song",),"full audit must use full preparation")
     need("drums" not in p.changed,"drum differences require explicit full audit or deselection")
     job=p.backup_path;clone=job/"source.bboyproj"
+    progress=traced(job,"restore",progress)
+    progress("Verifying source and selected state",0,1)
     need(digest(clone.read_bytes())==p.source_archive_sha,"source archive changed")
     doc=old.full.verify(clone)
     need(digest(p.song)==doc["record_sha256"]==p.source_digest,"song source changed")
@@ -284,6 +303,7 @@ def execute(p,typed,*,confirm,progress=lambda *a:None,full_audit=False):
     except Exception as exc:
         raise RuntimeError("Partial restore stopped; verified: "+", ".join(done or ["none"])+"; "+str(job)+"; "+str(exc)) from exc
     if done:
+        progress("Changed sounds verified; restore complete",1,1)
         return {"status":"SOUNDS_VERIFIED_REBOOT_REQUIRED","completed":done,
                 "all_sound_components_readback_verified":False,"changed_components_crc_verified":True,"song_written":False,
                 "song_pending":"song" in p.selected,
