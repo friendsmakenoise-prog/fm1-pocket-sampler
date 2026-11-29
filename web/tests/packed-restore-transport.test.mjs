@@ -88,3 +88,10 @@ test("combined bank replacement backs up 64 reads before 64 writes",async()=>{
   assert.equal((await m.c.restoreBank(3,raw,{saveBackup:async b=>{assert.deepEqual(b.bytes,old);saved=true;return "synth backup";},confirm:()=>saved})).state,"verified");
   assert.equal(m.sent.filter(x=>x===44).length,64);assert.equal(m.sent.filter(x=>x===DATA).length,64);
 });
+
+test("FM825 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_825"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_825");assert.deepEqual(b.bytes,old);saved=true;return "FM825 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});

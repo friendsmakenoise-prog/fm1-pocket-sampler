@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {identityRequest,pack7,unpack7,parseIdentity,checksumRequest,parseChecksum,BANK_CRC,DRUM_CRC,ReadOnlyMidi,supportedIdentity} from "../protocol.mjs";
+import {identityRequest,pack7,unpack7,parseIdentity,checksumRequest,parseChecksum,BANK_CRC,DRUM_CRC,ReadOnlyMidi,supportedIdentity,packedWriteIdentity} from "../protocol.mjs";
 test("identity matches Python request",()=>{
   assert.deepEqual(identityRequest(),[240,0,50,69,0,0,0,64,127,247]);
   const b=Array(27).fill(0);b.splice(0,8,...Buffer.from("FM-1_823"));
@@ -31,3 +31,5 @@ test("read-only preview supports only reviewed identities",()=>{
   assert.equal(supportedIdentity("FM-1_823"),true);assert.equal(supportedIdentity("FM-1_824"),true);
   assert.equal(supportedIdentity("FM-1_994"),false);assert.equal(supportedIdentity(null),false);
 });
+
+test("FM825 uses reviewed bank protocol; unknown identities remain locked",()=>{assert.equal(supportedIdentity("FM-1_825"),true);assert.equal(packedWriteIdentity("FM-1_825"),true);assert.equal(packedWriteIdentity("FM-1_823"),false);assert.equal(packedWriteIdentity("FM-1_826"),false);});

@@ -7,7 +7,7 @@
 <button id="access">Enable MIDI</button><div class="ports"><label>MIDI input<select id="in" disabled></select></label><label>MIDI output<select id="out" disabled></select></label></div>
 <button id="connect" disabled>Connect &amp; identify</button> <button id="disconnect" disabled>Disconnect</button>
 <p id="deviceInfo" aria-live="polite">No device commands sent.</p></section>
-<section><h2>Sound inventory</h2><p>Read checksums from FM823 or FM824 without downloading audio. Unknown does not mean erased.</p>
+<section><h2>Sound inventory</h2><p>Read checksums from FM823, FM824 or FM825 without downloading audio. Unknown does not mean erased.</p>
 <button id="inventory" disabled>Check sound banks</button><p id="progress" role="status"></p>
 <table><thead><tr><th>Bank</th><th>Device CRC32</th></tr></thead><tbody id="banks"></tbody></table>
 <details><summary>Drum sector checksums</summary><pre id="drums"></pre></details></section>
@@ -24,8 +24,8 @@
 <section><h2>Back up a sound</h2><p>Read one bank using packed MIDI, check device CRC before and after, and save it directly to the library. No device writes.</p>
 <label>Bank<select id="backupBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
 <button id="backup" disabled>Back up selected bank</button><p id="backupStatus" role="status"></p></section>
-<section><h2>Restore a sound · FM824</h2><p>Choose an inspected project or snapshot above. Restore one original A/B/C or DX7+Bass bank at a time. Existing valid sounds are backed up first. Unknown banks are accepted only if firmware proves the whole slot erased. No song or drum writes. Reboot before playing the restored bank.</p>
+<section><h2>Restore a sound · FM824 / FM825</h2><p>Choose an inspected project or snapshot above. Restore one original A/B/C or DX7+Bass bank at a time. Existing valid sounds are backed up first. Unknown banks are accepted only if firmware proves the whole slot erased. No song or drum writes. Reboot before playing the restored bank.</p>
 <label>Target bank<select id="restoreBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
 <button id="restoreSample" disabled>Prepare selected sound restore</button><p id="restoreStatus" role="status"></p></section></main>
-<footer>Development preview 0.2.5 · FM823 read-only / FM824 packed sound restore · No firmware updater · No network transfer of user files</footer>
+<footer>Development preview 0.2.6 · FM823 read-only / FM824–825 packed sound restore · No firmware updater · No network transfer of user files</footer>
 <script type="module" src="app.mjs"></script></body></html>

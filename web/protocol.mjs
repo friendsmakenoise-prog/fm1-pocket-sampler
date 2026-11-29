@@ -3,7 +3,8 @@ import * as write from "./packed-restore-codec.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
-export const supportedIdentity=id=>id==="FM-1_823"||id==="FM-1_824";
+export const packedWriteIdentity=id=>id==="FM-1_824"||id==="FM-1_825";
+export const supportedIdentity=id=>id==="FM-1_823"||packedWriteIdentity(id);
 export const BANK_CRC=0x2e,DRUM_CRC=0x2f;
 export const PACKED_CAPS=0x2a,PACKED_OPEN=0x2b,PACKED_READ=0x2c,PACKED_END=0x2d;
 const COUNTS=[600,600,600,64];
@@ -113,7 +114,7 @@ export class ReadOnlyMidi {
   async identify(){this.identity=await this.request(identityRequest(),parseIdentity);return this.identity;}
   async inventory(progress=()=>{}){
     const expected=this.identity;
-    if(!supportedIdentity(expected))throw Error("Checksum inventory requires FM823 or FM824");
+    if(!supportedIdentity(expected))throw Error("Checksum inventory requires FM823, FM824 or FM825");
     if(await this.identify()!==expected)throw Error("Firmware identity changed");
     const rows=[];
     for(const [op,count] of [[BANK_CRC,4],[DRUM_CRC,56]]){
@@ -127,7 +128,7 @@ export class ReadOnlyMidi {
     return rows;
   }
   async bankCRC(bank){
-    if(!supportedIdentity(this.identity))throw Error("FM823 or FM824 required");
+    if(!supportedIdentity(this.identity))throw Error("FM823, FM824 or FM825 required");
     const token=nonce();
     return this.request(checksumRequest(BANK_CRC,token,bank),f=>parseChecksum(f,BANK_CRC,token,bank));
   }
@@ -164,9 +165,10 @@ export class ReadOnlyMidi {
   // Shared packed engine, explicit consent and firmware physical gate.
   async restoreBank(bank,raw,{saveBackup,confirm,progress=()=>{}}={}){
     if(this.#restoreInProgress||this.active)throw Error("MIDI is busy");
-    if(this.identity!=="FM-1_824"||!Number.isInteger(bank)||bank<0||bank>3||
+    const expected=this.identity;
+    if(!packedWriteIdentity(expected)||!Number.isInteger(bank)||bank<0||bank>3||
        !(raw instanceof Uint8Array)||raw.length!==COUNTS[bank]*128||
-       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824 and a validated bank source required");
+       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824 or FM825 and a validated bank source required");
     const bytes=raw.slice(),targetCRC=crc32(bytes),token=nonce();
     let attempted=false,finished=false,backupPath=null;
     this.#restoreInProgress=true;
@@ -174,13 +176,13 @@ export class ReadOnlyMidi {
       f=>write.parseReply(f,op,token,op===write.CAPS?0:bank,index),8000);
     try{
       if(bank===3)await inspectSynthBank(bytes);
-      if(await this.#readRequest(identityRequest(),parseIdentity)!=="FM-1_824")throw Error("Firmware identity changed");
+      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
       await send(write.CAPS);
       const before=await this.#bankCRC(bank);
       if(!before.unknown&&before.crc===targetCRC)return {state:"unchanged"};
       let proof;
       if(!before.unknown){
-        const backup=await this.#readBank(bank,"FM-1_824",before,(n,t)=>progress("Backing up",n,t));
+        const backup=await this.#readBank(bank,expected,before,(n,t)=>progress("Backing up",n,t));
         if(bank===3)await inspectSynthBank(backup.bytes);
         proof=backup.proof;
         backupPath=await saveBackup(backup);
@@ -200,7 +202,7 @@ export class ReadOnlyMidi {
       await send(write.FINISH);finished=true;
       const after=await this.#bankCRC(bank);
       if(after.unknown||after.crc!==targetCRC)throw Error("Final device CRC mismatch");
-      if(await this.#readRequest(identityRequest(),parseIdentity)!=="FM-1_824")throw Error("Firmware identity changed after commit");
+      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed after commit");
       return {state:"verified",crc:targetCRC,backupPath};
     }catch(e){
       if(attempted&&!finished){

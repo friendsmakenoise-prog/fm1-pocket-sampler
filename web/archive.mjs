@@ -101,9 +101,9 @@ async function songArchive(m){
 async function soundManifest(get,kind){
   const meta=json(get(kind==="physical"?"fm821_sound_backup.json":"profile_backup.json"));
   if(kind==="physical"){
-    need(meta.schema==="BBOY-FM821-PHYSICAL-SOUND-BACKUP-V1"&&["FM-1_821","FM-1_822","FM-1_823","FM-1_824"].includes(meta.device_identity)&&["device_USB_03_04_05_read_only","device_USB_07_packed_read_only"].includes(meta.source)&&meta.physical_double_read_verified===true&&meta.pre_and_post_identity_matched===true&&meta.device_modified===false&&meta.firmware_and_drum_recovery_approved===false&&meta.project_snapshot_included===false&&meta.full_flash_bootloader_included===false,"Unsupported physical sound manifest");
+    need(meta.schema==="BBOY-FM821-PHYSICAL-SOUND-BACKUP-V1"&&["FM-1_821","FM-1_822","FM-1_823","FM-1_824","FM-1_825"].includes(meta.device_identity)&&["device_USB_03_04_05_read_only","device_USB_07_packed_read_only"].includes(meta.source)&&meta.physical_double_read_verified===true&&meta.pre_and_post_identity_matched===true&&meta.device_modified===false&&meta.firmware_and_drum_recovery_approved===false&&meta.project_snapshot_included===false&&meta.full_flash_bootloader_included===false,"Unsupported physical sound manifest");
   }else{
-    need(meta.schema==="BBOY-FM816-PROFILE-BACKUP-V1"&&["FM-1_816","FM-1_821","FM-1_822","FM-1_823","FM-1_824"].includes(meta.firmware_identity)&&meta.hardware_modified===false&&meta.source==="physical_USB_read_only"&&meta.drum_restore_requires_fw_compatibility===true,"Unsupported legacy profile");
+    need(meta.schema==="BBOY-FM816-PROFILE-BACKUP-V1"&&["FM-1_816","FM-1_821","FM-1_822","FM-1_823","FM-1_824","FM-1_825"].includes(meta.firmware_identity)&&meta.hardware_modified===false&&meta.source==="physical_USB_read_only"&&meta.drum_restore_requires_fw_compatibility===true,"Unsupported legacy profile");
   }
   const names=Object.keys(meta.files||{});
   need(names.every(n=>SOUND_FILES.includes(n))&&["drums_raw_encrypted.bin","drums.bbd1","drums.bbdk"].every(n=>names.includes(n)),"Sound manifest member mismatch");
@@ -153,7 +153,7 @@ export async function inspectProfile(dir){
   }
   if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1"){
     const i=BANKS.indexOf(m.file);
-    need(i>=0&&["FM-1_823","FM-1_824"].includes(m.firmware_identity)&&m.physical_reads===1,"Invalid single-bank backup manifest");
+    need(i>=0&&["FM-1_823","FM-1_824","FM-1_825"].includes(m.firmware_identity)&&m.physical_reads===1,"Invalid single-bank backup manifest");
     const b=blobs.get(m.file);
     need(b&&b.length===SIZES[i]&&m.bytes===b.length&&m.sha256===await sha256(b)&&m.crc32===crcHex(b),"Single-bank backup digest mismatch");
     if(m.schema)need(m.packed_read_end_verified===true&&m.device_crc_before_after_matched===true&&m.device_modified===false,"Unverified packed backup");

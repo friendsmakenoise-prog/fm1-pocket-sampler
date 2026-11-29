@@ -28,7 +28,7 @@ async function save(dir,name,bytes){
   if(await sha256(disk)!==await sha256(bytes))throw Error("Saved file checksum mismatch");
 }
 export async function saveBankBackup(lib,bank,result){
-  if(!["FM-1_823","FM-1_824"].includes(result.identity))throw Error("Unsupported backup firmware identity");
+  if(!["FM-1_823","FM-1_824","FM-1_825"].includes(result.identity))throw Error("Unsupported backup firmware identity");
   const names=["A.ulaw","B.ulaw","C.ulaw","dx7_bass_bank.bin"],labels=["Sample A","Sample B","Sample C","DX7 Bass"];
   if(!Number.isInteger(bank)||bank<0||bank>3||result.bytes.length!==(bank===3?8192:76800)||crcHex(result.bytes)!==result.crc.toString(16).padStart(8,"0"))throw Error("Invalid backup result");
   // A unique job name; not a reusable per-bank folder that could overwrite history.
