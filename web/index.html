@@ -11,7 +11,17 @@
 <button id="inventory" disabled>Check sound banks</button><p id="progress" role="status"></p>
 <table><thead><tr><th>Bank</th><th>Device CRC32</th></tr></thead><tbody id="banks"></tbody></table>
 <details><summary>Drum sector checksums</summary><pre id="drums"></pre></details></section>
-<section><h2>Library</h2><p>Choose your local B-Boy Library. Files stay on your computer. This preview lists projects; it does not modify them.</p>
-<button id="library">Choose library folder</button><p id="libStatus" role="status"></p><ul id="projects"></ul></section></main>
-<footer>Development preview 0.1 · FM823 · Read-only · No firmware updater · No network transfer of user files</footer>
+<section><h2>Library</h2><p>One local library. Projects are listed separately from automatic recovery copies.</p>
+<button id="library">Choose library folder</button> <button id="reopen" hidden>Reconnect library</button><p id="libStatus" role="status"></p>
+<label>Project<select id="projects"><option value="">Choose a project</option></select></label>
+<button id="openProject" disabled>Inspect selected project</button>
+<label class="filelabel">Or open a project file<input id="projectFile" type="file" accept=".bboyproj"></label>
+<button id="profile">Inspect sound-profile folder</button>
+<details><summary>Recovery project archives</summary><ul id="recovery"></ul></details></section>
+<section><h2>Project / sound comparison</h2><p id="sourceInfo" role="status">Open a project or sound profile to compare its sound data with the FM-1.</p>
+<button id="compare" disabled>Compare with FM-1</button><p id="compareStatus" role="status"></p><table><thead><tr><th>Component</th><th>Comparison</th></tr></thead><tbody id="differences"></tbody></table><p>CRC matches are not byte-exact proof. Archive checks here cover hashes, sizes, project structure and FX; full drum/synth semantic validation and restore are not enabled yet.</p></section>
+<section><h2>Back up a sound</h2><p>Read one bank using packed MIDI, check device CRC before and after, and save it directly to the library. No device writes.</p>
+<label>Bank<select id="backupBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
+<button id="backup" disabled>Back up selected bank</button><p id="backupStatus" role="status"></p></section></main>
+<footer>Development preview 0.2 · FM823 · Device read-only · No firmware updater · No network transfer of user files</footer>
 <script type="module" src="app.mjs"></script></body></html>

@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/bboy-web-library]
   pull_request:
-    paths: ['web/**', 'scripts/bboy_library_migrate.py', 'tests/test_bboy_library_migrate.py', '.github/workflows/bboy-web.yml']
+    paths: ['web/**', 'scripts/bboy_library_migrate.py', 'scripts/bboy_web_test_fixture.py', 'tests/test_bboy_library_migrate.py', '.github/workflows/bboy-web.yml']
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python3 scripts/bboy_web_test_fixture.py "$RUNNER_TEMP/fixture.bboyproj"
       - run: node --test web/tests/*.test.mjs
+        env:
+          BBOY_WEB_FIXTURE: ${{ runner.temp }}/fixture.bboyproj
       - run: node --check web/app.mjs
       - run: python3 -m unittest discover -s tests -p test_bboy_library_migrate.py -v

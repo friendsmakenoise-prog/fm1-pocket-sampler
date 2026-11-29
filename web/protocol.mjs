@@ -1,6 +1,9 @@
+import {crc32} from "./archive.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
 export const BANK_CRC=0x2e,DRUM_CRC=0x2f;
+export const PACKED_CAPS=0x2a,PACKED_OPEN=0x2b,PACKED_READ=0x2c,PACKED_END=0x2d;
+const COUNTS=[600,600,600,64];
 const PREFIX=[0x7d,0x42,0x42,0x07];
 const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 export function pack7(bytes){
@@ -48,6 +51,27 @@ export function parseChecksum(frame,op,nonce,item){
   let crc=0;for(let i=0;i<4;i++)crc|=((b[12+2*i]<<4)|b[13+2*i])<<(8*i);
   return {crc:crc>>>0};
 }
+export function packedRequest(op,nonce,bank=0,index=0){
+  if(![PACKED_CAPS,PACKED_OPEN,PACKED_READ,PACKED_END].includes(op)||!Number.isInteger(nonce)||nonce<1||nonce>16383||
+     !Number.isInteger(bank)||bank<0||bank>3||!Number.isInteger(index)||index<0||
+     (op===PACKED_CAPS?(bank!==0||index!==0):op===PACKED_READ?index>=COUNTS[bank]:index!==0))throw Error("Invalid packed read request");
+  const b=[...PREFIX,op,nonce&127,nonce>>7,bank,index&127,index>>7,0];
+  return [240,...b,127-sum(b),247];
+}
+export function unpack128(b){
+  if(b.length!==147||b.some(v=>v<0||v>=128))throw Error("Invalid packed payload");
+  const out=new Uint8Array(128);let p=0,i=0;
+  while(i<128){const n=Math.min(7,128-i),mask=b[p++];if(mask>>n)throw Error("Noncanonical mask");
+    for(let j=0;j<n;j++)out[i++]=b[p++]|(((mask>>j)&1)<<7);}
+  return out;
+}
+export function parsePacked(frame,op,nonce,bank=0,index=0){
+  packedRequest(op,nonce,bank,index);const b=body(frame);
+  if(!b||!equal(b.slice(0,11),[...PREFIX,0x60,op,nonce&127,nonce>>7,bank,index&127,index>>7]))return null;
+  const status=op===PACKED_CAPS?0:op===PACKED_END?9:1;
+  if(sum(b)!==127||b[11]!==status||b.length!==(op===PACKED_READ?160:13))throw Error("Packed read refused or malformed");
+  return op===PACKED_READ?unpack128(b.slice(12,-1)):true;
+}
 export function nonce(){const n=new Uint16Array(1);crypto.getRandomValues(n);return (n[0]%16383)+1;}
 export class ReadOnlyMidi {
   constructor(input,output){this.input=input;this.output=output;this.active=null;this.identity=null;}
@@ -58,7 +82,9 @@ export class ReadOnlyMidi {
     const b=body(frame);
     const allowed=equal(Array.from(frame),identityRequest())||
       (b?.length===12&&[BANK_CRC,DRUM_CRC].includes(b[4])&&
-       equal(Array.from(frame),checksumRequest(b[4],b[5]|b[6]<<7,b[7])));
+       equal(Array.from(frame),checksumRequest(b[4],b[5]|b[6]<<7,b[7])))||
+      (b?.length===12&&[PACKED_CAPS,PACKED_OPEN,PACKED_READ,PACKED_END].includes(b[4])&&
+       equal(Array.from(frame),packedRequest(b[4],b[5]|b[6]<<7,b[7],b[8]|b[9]<<7)));
     if(!allowed)throw Error("Non-read-only MIDI command refused");
     if(this.input.state!=="connected"||this.output.state!=="connected")throw Error("MIDI disconnected");
     return new Promise((resolve,reject)=>{
@@ -76,6 +102,7 @@ export class ReadOnlyMidi {
   async identify(){this.identity=await this.request(identityRequest(),parseIdentity);return this.identity;}
   async inventory(progress=()=>{}){
     if(this.identity!==IDENTITY)throw Error("Checksum inventory requires FM823");
+    if(await this.identify()!==IDENTITY)throw Error("Firmware identity changed");
     const rows=[];
     for(const [op,count] of [[BANK_CRC,4],[DRUM_CRC,56]]){
       for(let i=0;i<count;i++){
@@ -86,6 +113,28 @@ export class ReadOnlyMidi {
     }
     if(await this.identify()!==IDENTITY)throw Error("Firmware identity changed");
     return rows;
+  }
+  async bankCRC(bank){
+    if(this.identity!==IDENTITY)throw Error("FM823 required");
+    const token=nonce();
+    return this.request(checksumRequest(BANK_CRC,token,bank),f=>parseChecksum(f,BANK_CRC,token,bank));
+  }
+  async backupBank(bank,progress=()=>{}){
+    if(await this.identify()!==IDENTITY)throw Error("FM823 required");
+    const before=await this.bankCRC(bank);
+    if(before.unknown)throw Error("No valid bank; cannot back up");
+    const token=nonce(),read=(op,b=0,i=0)=>this.request(packedRequest(op,token,b,i),f=>parsePacked(f,op,token,b,i));
+    await read(PACKED_CAPS);await read(PACKED_OPEN,bank);
+    const bytes=new Uint8Array(COUNTS[bank]*128);
+    for(let i=0;i<COUNTS[bank];i++){
+      bytes.set(await read(PACKED_READ,bank,i),i*128);
+      if((i+1)%16===0||i+1===COUNTS[bank])progress(i+1,COUNTS[bank]);
+    }
+    await read(PACKED_END,bank);
+    const after=await this.bankCRC(bank);
+    if(after.unknown||before.crc!==after.crc||crc32(bytes)!==before.crc)throw Error("Bank changed or read CRC mismatch");
+    if(await this.identify()!==IDENTITY)throw Error("Firmware identity changed");
+    return {bytes,crc:before.crc,physicalReads:1};
   }
   cancel(){this.active?.();}
 }
