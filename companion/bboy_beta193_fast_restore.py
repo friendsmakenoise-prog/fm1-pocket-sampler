@@ -90,6 +90,7 @@ def current_song(port,progress=lambda *a:None):
     with midi.open_input(port) as rx,midi.open_output(port) as tx:
         tuple(rx.iter_pending())
         present,bank=old.ram.readonly_status(rx,tx)
+    old.ram.trusted_identity(port,port)
     if not present:return None
     record,_=old.song_reader.get_from_device(port,port,lambda a,b:progress("Previous song",a,b))
     return record
@@ -128,11 +129,13 @@ class Prepared:
                 "backup":str(self.backup_path),"drum_pads":[],
                 "reboot_between_sounds_and_song":bool(self.changed),
                 "song_pending_after_reboot":bool(self.changed) and "song" in self.selected,
-                "comparison_scope":"CRC32 matches; no byte-exact proof for skipped sounds"}
+                "comparison_scope":"CRC32 matches; no byte-exact proof for skipped sounds",
+                "unknown_banks":[k for i,k in enumerate(("sample_A","sample_B","sample_C","dx7_bass"))
+                                 if k in self.selected and self.bank_crcs.get(i) is None]}
 
 def prepare(project,chosen,port,backup_parent,progress=lambda *a:None,*,full_audit=False):
     runtime_gate();chosen=selection(chosen)
-    if full_audit:return full_restore.prepare(project,chosen,port,backup_parent,progress)
+    if full_audit and chosen!=("song",):return full_restore.prepare(project,chosen,port,backup_parent,progress)
     parent=Path(backup_parent).expanduser()
     need(parent.is_dir() and not parent.is_symlink(),"choose ordinary backup directory")
     job=Path(tempfile.mkdtemp(prefix="B-Boy Selective Restore ",dir=parent))
@@ -151,12 +154,13 @@ def prepare(project,chosen,port,backup_parent,progress=lambda *a:None,*,full_aud
     return Prepared(port,chosen,changed,matched,prior,record,manifest["record_sha256"],job,
                     bank,drums,digest((job/"source.bboyproj").read_bytes()))
 
-def write_sample(slot,source,port,expected,backup_root,confirm,progress):
+def write_sample(slot,source,port,expected,backup_root,confirm,progress,source_sha=None):
     """One legacy pre-read establishes existing firmware proof. One packed
     pre-read confirms exact old bytes; packed final read proves exact target.
     No new writer opcode; no replace-anyway path. Blank BEGIN still device gated.
     """
     data=ABC.prepare(source);w,u=ABC.modules()
+    need(source_sha is None or digest(data)==source_sha,"sample source changed")
     u.list_ports();old.ram.trusted_ports(port,port);old.ram.trusted_identity(port,port)
     m=u._mido();idx="ABC".index(slot)
     with m.open_input(port) as rx,m.open_output(port) as tx:
@@ -186,8 +190,9 @@ def write_sample(slot,source,port,expected,backup_root,confirm,progress):
     old.ram.trusted_identity(port,port)
     return {"slot":slot,"sha256":digest(data),"readback_verified":True}
 
-def write_dx(source,port,expected,backup_root,confirm,progress):
+def write_dx(source,port,expected,backup_root,confirm,progress,source_sha=None):
     w,u=DX._wire_and_usb();data=w.read_bank(source)
+    need(source_sha is None or digest(data)==source_sha,"synth source changed")
     old.ram.trusted_ports(port,port);old.ram.trusted_identity(port,port)
     m=u._mido()
     with m.open_input(port) as rx,m.open_output(port) as tx:
@@ -217,7 +222,7 @@ def execute(p,typed,*,confirm,progress=lambda *a:None,full_audit=False):
     if not isinstance(p,Prepared):
         return full_restore.execute(p,typed,confirm=confirm,progress=progress,full_audit=full_audit)
     runtime_gate();need(typed==CONSENT and callable(confirm),"explicit consent required")
-    need(not full_audit,"full audit must use full preparation")
+    need(not full_audit or p.selected==("song",),"full audit must use full preparation")
     job=p.backup_path;clone=job/"source.bboyproj"
     need(digest(clone.read_bytes())==p.source_archive_sha,"source archive changed")
     doc=old.full.verify(clone)
@@ -237,13 +242,15 @@ def execute(p,typed,*,confirm,progress=lambda *a:None,full_audit=False):
         for key in p.changed:
             if key.startswith("sample_"):
                 slot=key[-1];idx="ABC".index(slot);path=job/"sounds"/(slot+".ulaw")
-                receipt=write_sample(slot,path,p.port,bank[idx],job,confirm,progress)
+                receipt=write_sample(slot,path,p.port,bank[idx],job,confirm,progress,
+                    doc["component_sha256"][key]["sounds/"+slot+".ulaw"])
                 name="Sample "+slot
             else:
                 path=job/"sounds/dx7_bass_bank.bin"
-                receipt=write_dx(path,p.port,bank[3],job,confirm,progress)
+                receipt=write_dx(path,p.port,bank[3],job,confirm,progress,
+                    doc["component_sha256"][key]["sounds/dx7_bass_bank.bin"])
                 name="DX7 + Bass"
-            need(receipt["readback_verified"] and receipt["sha256"]==digest(path.read_bytes()),"writer receipt mismatch")
+            need(receipt["readback_verified"] and receipt["sha256"]==next(iter(doc["component_sha256"][key].values())),"writer receipt mismatch")
             done.append(name)
     except Exception as exc:
         raise RuntimeError("Partial restore stopped; verified: "+", ".join(done or ["none"])+"; "+str(job)+"; "+str(exc)) from exc
