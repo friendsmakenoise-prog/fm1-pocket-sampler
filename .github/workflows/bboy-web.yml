@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/bboy-web-library]
   pull_request:
-    paths: ['web/**', 'scripts/bboy_library_migrate.py', 'scripts/bboy_web_test_fixture.py', 'tests/test_bboy_library_migrate.py', '.github/workflows/bboy-web.yml']
+    paths: ['web/**', 'hardware/ac791n/project/beta195_*', 'scripts/beta195_*', 'tests/beta124/*beta195*', 'scripts/bboy_library_migrate.py', 'scripts/bboy_web_test_fixture.py', 'tests/test_bboy_library_migrate.py', '.github/workflows/bboy-web.yml']
 permissions:
   contents: read
 jobs:
@@ -23,3 +23,4 @@ jobs:
           BBOY_WEB_FIXTURE: ${{ runner.temp }}/fixture.bboyproj
       - run: node --check web/app.mjs
       - run: python3 -m unittest discover -s tests -p test_bboy_library_migrate.py -v
+      - run: python3 -m unittest discover -s tests/beta124 -p test_beta195_packed_restore.py -v
