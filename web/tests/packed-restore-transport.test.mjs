@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {ReadOnlyMidi,pack7,unpack128} from "../protocol.mjs";
+import {crc32} from "../archive.mjs";
+import {pack128,CAPS,BEGIN,DATA,FINISH,ABORT} from "../packed-restore-codec.mjs";
+function mock({initial=null,identity="FM-1_824",foreign=false,failData=false}={}){
+  const input=new EventTarget();input.state="connected";
+  let content=initial,proof=null,writing=false,newBytes=null,next=0;
+  const sent=[];
+  const respond=b=>{b.push(127-(b.reduce((a,v)=>a+v,0)&127));const e=new Event("midimessage");e.data=Uint8Array.from([240,...b,247]);input.dispatchEvent(e);};
+  const output={state:"connected",send(frame){
+    const b=[...frame].slice(1,-1);
+    if(b[0]!==125){sent.push("identity");proof=null;const n=Array(27).fill(0);n.splice(0,8,...Buffer.from(identity));const e=new Event("midimessage");e.data=Uint8Array.from([240,...pack7([0,89,17,27,0,0,...n,(~n.reduce((a,v)=>a+v,0))&255]),247]);input.dispatchEvent(e);return;}
+    const op=b[4],idx=b[8]|b[9]<<7,bank=b[7];sent.push(op);
+    const r=[125,66,66,7,96,op,b[5],b[6],bank,b[8],b[9],1];
+    if(op===46){
+      if(!content)r[11]=6;else{const c=crc32(content);for(let i=0;i<4;i++){const v=(c>>>(8*i))&255;r.push(v>>4,v&15);}}
+    }else if(op===CAPS||op===42){r[11]=0;proof=null;}
+    else if(op===43){assert.ok(content);proof=null;}
+    else if(op===44){r.push(...pack128(content.subarray(idx*128,(idx+1)*128)));}
+    else if(op===45){r[11]=9;proof={nonce:b[5]|b[6]<<7,crc:crc32(content)};}
+    else if(op===BEGIN){
+      if(foreign){r[11]=2;}else{
+        if(content){assert.equal(b[10],10);assert.ok(proof);const d=[];for(let i=0;i<10;i++)d.push((b[11+2*i]<<4)|b[12+2*i]);assert.equal(d[8]|d[9]<<8,proof.nonce);assert.equal((d[4]|d[5]<<8|d[6]<<16|d[7]<<24)>>>0,proof.crc);}
+        else assert.equal(b[10],4);
+        proof=null;writing=true;newBytes=new Uint8Array(76800);next=0;
+      }
+    }else if(op===DATA){assert.ok(writing);assert.equal(idx,next++);if(failData){r[11]=6;}else newBytes.set(unpack128(b.slice(11,-1)),idx*128);}
+    else if(op===FINISH){assert.equal(next,600);content=newBytes;writing=false;r[11]=9;}
+    else if(op===ABORT){writing=false;}
+    else assert.fail("unexpected op "+op);
+    respond(r);
+  }};
+  const c=new ReadOnlyMidi(input,output);c.identity=identity;return {c,sent,content:()=>content};
+}
+const source=new Uint8Array(76800).fill(42);
+test("unknown bank uses erased-only BEGIN, never claims prior backup",async()=>{
+  const m=mock();const result=await m.c.restoreSample(0,source,{saveBackup:()=>assert.fail(),confirm:info=>{assert.equal(info.unknown,true);return true;}});
+  assert.equal(result.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+  assert.deepEqual(m.sent.slice(0,4),["identity",CAPS,46,BEGIN]);
+});
+test("occupied bank durable save precedes consent, proof remains live",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old});let saved=false;
+  const result=await m.c.restoreSample(0,source,{saveBackup:async b=>{assert.deepEqual(b.bytes,old);assert.equal(b.identity,"FM-1_824");saved=true;return "backup";},confirm:info=>{assert.ok(saved);assert.equal(info.backupPath,"backup");assert.equal(info.unknown,false);return true;}});
+  assert.equal(result.state,"verified");assert.equal(m.sent.filter(x=>x===44).length,600);
+  assert.deepEqual(m.sent.slice(m.sent.indexOf(45),m.sent.indexOf(BEGIN)+1),[45,46,BEGIN]);
+});
+test("foreign bank refusal never sends DATA or retries BEGIN",async()=>{
+  const m=mock({foreign:true});
+  await assert.rejects(()=>m.c.restoreSample(0,source,{saveBackup:()=>assert.fail(),confirm:()=>true}),/Restore stopped/);
+  assert.equal(m.sent.filter(x=>x===BEGIN).length,1);assert.ok(!m.sent.includes(DATA));
+});
+test("cancel and failed backup cannot erase; FM823 and DX7 locked",async()=>{
+  const m=mock({initial:new Uint8Array(76800)});
+  await assert.rejects(()=>m.c.restoreSample(0,source,{saveBackup:()=>{throw Error("disk full");},confirm:()=>assert.fail()}),/before BEGIN/);
+  assert.ok(!m.sent.includes(BEGIN));
+  const n=mock();assert.equal((await n.c.restoreSample(0,source,{saveBackup:()=>assert.fail(),confirm:()=>false})).state,"cancelled");assert.ok(!n.sent.includes(BEGIN));
+  const o=mock({identity:"FM-1_823"});await assert.rejects(()=>o.c.restoreSample(0,source,{saveBackup:()=>{},confirm:()=>true}));assert.equal(o.sent.length,0);
+  await assert.rejects(()=>n.c.restoreSample(3,new Uint8Array(8192),{saveBackup:()=>{},confirm:()=>true}));
+});
+test("DATA error halts without finish or retry",async()=>{
+  const m=mock({failData:true});await assert.rejects(()=>m.c.restoreSample(0,source,{saveBackup:()=>assert.fail(),confirm:()=>true}));
+  assert.equal(m.sent.filter(x=>x===DATA).length,1);assert.ok(!m.sent.includes(FINISH));assert.ok(m.sent.includes(ABORT));
+});

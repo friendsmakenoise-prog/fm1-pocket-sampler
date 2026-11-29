@@ -2,7 +2,7 @@ import {ReadOnlyMidi,supportedIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel} from "./library.mjs";
 const $=id=>document.getElementById(id);
-let access,connection,busy=false,lib,source,savedHandle;
+let access,connection,busy=false,lib,source,savedHandle,sourceName="";
 const projectHandles=new Map(),profileHandles=new Map();
 function status(t){$("state").textContent=t;}
 function controls(){
@@ -16,6 +16,8 @@ function controls(){
   $("openProfile").disabled=busy||!$("profiles").value;
   $("backup").disabled=busy||!lib||!supportedIdentity(connection?.identity);
   $("openProject").disabled=busy||!$("projects").value;
+  $("restoreSample").disabled=busy||!lib||connection?.identity!=="FM-1_824"||!source?.sounds.has(["A.ulaw","B.ulaw","C.ulaw"][Number($("restoreBank").value)]);
+  $("restoreBank").disabled=busy;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
 }
 function listPorts(){
@@ -52,7 +54,7 @@ $("connect").onclick=()=>task(async()=>{
   try{
     const id=await candidate.identify();connection=candidate;
     status(supportedIdentity(id)?id.replace("FM-1_","FM")+" connected":"Other firmware");
-    $("deviceInfo").textContent=supportedIdentity(id)?id+" identified. Read-only inventory available.":id+" identified; sound inventory locked.";
+    $("deviceInfo").textContent=supportedIdentity(id)?id+" identified. "+(id==="FM-1_824"?"Packed sample trial available.":"Read-only inventory available."):id+" identified; sound inventory locked.";
   }catch(e){candidate.cancel();await Promise.allSettled([input.close(),output.close()]);throw e;}
 });
 $("disconnect").onclick=()=>task(async()=>{
@@ -73,7 +75,7 @@ $("inventory").onclick=()=>task(async()=>{
   $("progress").textContent="Inventory complete in "+((performance.now()-start)/1000).toFixed(2)+" s. CRCs are not byte-exact backup proof.";
 });
 function clearSource(message){
-  source=null;$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
+  source=null;sourceName="";$("restoreStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
 }
 async function listProfiles(handle){
   const result=await discoverProfiles(handle);
@@ -115,7 +117,7 @@ $("reopen").onclick=()=>task(async()=>{
   await loadLibrary(savedHandle);
 });
 function showSource(data,name){
-  source=data;$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
+  source=data;sourceName=name;$("restoreStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
   $("sourceInfo").textContent= name+" · "+data.kind+" · archive hashes checked"+(data.song?" · "+(data.song.fx?"FX included":"Legacy mixer"):"")+(data.identity?" · source "+data.identity:"");
   controls();
 }
@@ -173,6 +175,27 @@ $("backup").onclick=()=>task(async()=>{
     $("backupStatus").textContent="CRC-verified backup saved in Backups / "+folder+" · "+((performance.now()-start)/1000).toFixed(2)+" s. Device unchanged.";
     try{await listProfiles(lib.root);}catch(e){$("profileStatus").textContent="Backup saved; refresh library to list it."; }
   }catch(e){$("backupStatus").textContent="Backup stopped: "+e.message;}
+});
+$("restoreBank").onchange=()=>{$("restoreStatus").textContent="";controls();};
+$("restoreSample").onclick=()=>task(async()=>{
+  const bank=Number($("restoreBank").value),label="Sample "+"ABC"[bank],c=connection,selected=source,library=lib,name=sourceName;
+  $("restoreStatus").textContent="Preparing "+label+"...";
+  $("differences").replaceChildren();$("compareStatus").textContent="Comparison needs refreshing after restore.";
+  try{
+    if(await library.root.requestPermission({mode:"readwrite"})!=="granted")throw Error("Library write permission required");
+    const started=performance.now();
+    const result=await c.restoreSample(bank,selected.sounds.get(["A.ulaw","B.ulaw","C.ulaw"][bank]),{
+      saveBackup:b=>saveBankBackup(library,bank,b),
+      confirm:info=>{
+        const context=info.unknown?"Current bank is UNKNOWN. Firmware must independently prove the whole slot erased; foreign or invalid occupied data will be refused. No prior bank backup is possible.":"Current bank backed up to Backups / "+info.backupPath+".";
+        return window.confirm("Load "+label+" from "+name+"?\n\n"+context+"\n\nSingle-copy flash write: interruption may leave the slot unusable. Stop transport, release all musical keys, return to HOME. Hold HOME + SELECT on FM-1, then click OK while holding. Release the chord once upload begins. Cancel to leave the bank untouched.");
+      },
+      progress:(phase,n,t)=>{$("restoreStatus").textContent=phase+" "+n+" / "+t+" · "+label;}
+    });
+    if(result.state==="verified")$("restoreStatus").textContent=label+" restored; physical CRC "+result.crc.toString(16).padStart(8,"0").toUpperCase()+" verified · "+((performance.now()-started)/1000).toFixed(2)+" s including confirmation. Reboot before playback.";
+    else $("restoreStatus").textContent=result.state==="unchanged"?"CRC match: no write needed.":"Cancelled; no write requested.";
+    try{await listProfiles(library.root);}catch{}
+  }catch(e){$("restoreStatus").textContent=e.message;}
 });
 controls();
 (async()=>{

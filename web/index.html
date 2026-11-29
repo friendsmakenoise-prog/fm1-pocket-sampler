@@ -7,7 +7,7 @@
 <button id="access">Enable MIDI</button><div class="ports"><label>MIDI input<select id="in" disabled></select></label><label>MIDI output<select id="out" disabled></select></label></div>
 <button id="connect" disabled>Connect &amp; identify</button> <button id="disconnect" disabled>Disconnect</button>
 <p id="deviceInfo" aria-live="polite">No device commands sent.</p></section>
-<section><h2>Sound inventory</h2><p>Read checksums from FM823 or FM824 without downloading audio. No writes or erase commands in this preview.</p>
+<section><h2>Sound inventory</h2><p>Read checksums from FM823 or FM824 without downloading audio. Unknown does not mean erased.</p>
 <button id="inventory" disabled>Check sound banks</button><p id="progress" role="status"></p>
 <table><thead><tr><th>Bank</th><th>Device CRC32</th></tr></thead><tbody id="banks"></tbody></table>
 <details><summary>Drum sector checksums</summary><pre id="drums"></pre></details></section>
@@ -20,9 +20,12 @@
 <button id="openProfile" disabled>Inspect sound snapshot</button> <button id="profile">Find snapshots in another folder</button><p id="profileStatus" role="status"></p>
 <details><summary>Recovery project archives</summary><ul id="recovery"></ul></details></section>
 <section><h2>Project / sound comparison</h2><p id="sourceInfo" role="status">Open a project or sound profile to compare its sound data with the FM-1.</p>
-<button id="compare" disabled>Compare with FM-1</button><p id="compareStatus" role="status"></p><table><thead><tr><th>Component</th><th>Comparison</th></tr></thead><tbody id="differences"></tbody></table><p>CRC matches are not byte-exact proof. Archive checks here cover hashes, sizes, project structure and FX; full drum/synth semantic validation and restore are not enabled yet.</p></section>
+<button id="compare" disabled>Compare with FM-1</button><p id="compareStatus" role="status"></p><table><thead><tr><th>Component</th><th>Comparison</th></tr></thead><tbody id="differences"></tbody></table><p>CRC matches are not byte-exact proof. Archive checks here cover hashes, sizes, project structure and FX; drum/synth semantic validation and restore are not enabled yet. A/B/C sample trial below.</p></section>
 <section><h2>Back up a sound</h2><p>Read one bank using packed MIDI, check device CRC before and after, and save it directly to the library. No device writes.</p>
 <label>Bank<select id="backupBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
-<button id="backup" disabled>Back up selected bank</button><p id="backupStatus" role="status"></p></section></main>
-<footer>Development preview 0.2.3 · FM823 / FM824 · Device read-only · No firmware updater · No network transfer of user files</footer>
+<button id="backup" disabled>Back up selected bank</button><p id="backupStatus" role="status"></p></section>
+<section><h2>Restore a sample · FM824 trial</h2><p>Choose an inspected project or snapshot above. Restore one original A/B/C bank at a time. Existing valid sounds are backed up first. Unknown banks are accepted only if firmware proves the whole slot erased. No song, drum or synth writes.</p>
+<label>Target bank<select id="restoreBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option></select></label>
+<button id="restoreSample" disabled>Prepare selected sample restore</button><p id="restoreStatus" role="status"></p></section></main>
+<footer>Development preview 0.2.4 · FM823 read-only / FM824 packed sample trial · No firmware updater · No network transfer of user files</footer>
 <script type="module" src="app.mjs"></script></body></html>

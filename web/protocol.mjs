@@ -1,4 +1,5 @@
 import {crc32} from "./archive.mjs";
+import * as write from "./packed-restore-codec.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
 export const supportedIdentity=id=>id==="FM-1_823"||id==="FM-1_824";
@@ -75,10 +76,14 @@ export function parsePacked(frame,op,nonce,bank=0,index=0){
 }
 export function nonce(){const n=new Uint16Array(1);crypto.getRandomValues(n);return (n[0]%16383)+1;}
 export class ReadOnlyMidi {
+  #restoreInProgress=false;
   constructor(input,output){this.input=input;this.output=output;this.active=null;this.identity=null;}
   // Listener is installed before send; only one outstanding request.
   request(frame,parse,timeout=4000){
-    if(this.active)throw Error("A MIDI request is already active");
+    if(this.#restoreInProgress)throw Error("Packed restore owns MIDI");
+    return this.#readRequest(frame,parse,timeout);
+  }
+  #readRequest(frame,parse,timeout=4000){
     // Enforce allowlist again at transport boundary, even if called directly.
     const b=body(frame);
     const allowed=equal(Array.from(frame),identityRequest())||
@@ -87,6 +92,10 @@ export class ReadOnlyMidi {
       (b?.length===12&&[PACKED_CAPS,PACKED_OPEN,PACKED_READ,PACKED_END].includes(b[4])&&
        equal(Array.from(frame),packedRequest(b[4],b[5]|b[6]<<7,b[7],b[8]|b[9]<<7)));
     if(!allowed)throw Error("Non-read-only MIDI command refused");
+    return this.#exchange(frame,parse,timeout);
+  }
+  #exchange(frame,parse,timeout=4000){
+    if(this.active)throw Error("A MIDI request is already active");
     if(this.input.state!=="connected"||this.output.state!=="connected")throw Error("MIDI disconnected");
     return new Promise((resolve,reject)=>{
       const finish=(err,value)=>{
@@ -121,12 +130,13 @@ export class ReadOnlyMidi {
     const token=nonce();
     return this.request(checksumRequest(BANK_CRC,token,bank),f=>parseChecksum(f,BANK_CRC,token,bank));
   }
-  async backupBank(bank,progress=()=>{}){
-    const expected=this.identity;
-    if(!supportedIdentity(expected)||await this.identify()!==expected)throw Error("Firmware identity changed or unsupported");
-    const before=await this.bankCRC(bank);
+  async #bankCRC(bank){
+    const token=nonce();
+    return this.#readRequest(checksumRequest(BANK_CRC,token,bank),f=>parseChecksum(f,BANK_CRC,token,bank));
+  }
+  async #readBank(bank,expected,before,progress){
     if(before.unknown)throw Error("No valid bank; cannot back up");
-    const token=nonce(),read=(op,b=0,i=0)=>this.request(packedRequest(op,token,b,i),f=>parsePacked(f,op,token,b,i));
+    const token=nonce(),read=(op,b=0,i=0)=>this.#readRequest(packedRequest(op,token,b,i),f=>parsePacked(f,op,token,b,i));
     await read(PACKED_CAPS);await read(PACKED_OPEN,bank);
     const bytes=new Uint8Array(COUNTS[bank]*128);
     for(let i=0;i<COUNTS[bank];i++){
@@ -134,10 +144,64 @@ export class ReadOnlyMidi {
       if((i+1)%16===0||i+1===COUNTS[bank])progress(i+1,COUNTS[bank]);
     }
     await read(PACKED_END,bank);
-    const after=await this.bankCRC(bank);
+    const after=await this.#bankCRC(bank);
     if(after.unknown||before.crc!==after.crc||crc32(bytes)!==before.crc)throw Error("Bank changed or read CRC mismatch");
+    return {bytes,crc:before.crc,physicalReads:1,identity:expected,proof:{bank,nonce:token,crc:before.crc}};
+  }
+  async backupBank(bank,progress=()=>{}){
+    if(this.#restoreInProgress)throw Error("Packed restore owns MIDI");
+    const expected=this.identity;
+    if(!supportedIdentity(expected)||await this.identify()!==expected)throw Error("Firmware identity changed or unsupported");
+    const result=await this.#readBank(bank,expected,await this.bankCRC(bank),progress);
     if(await this.identify()!==expected)throw Error("Firmware identity changed");
-    return {bytes,crc:before.crc,physicalReads:1,identity:expected};
+    const {proof,...backup}=result;return backup;
+  }
+  // One selected A/B/C bank, explicit host consent + firmware physical gate.
+  // No generic write API. No automatic retry/fallback. DX7 held until semantic validation.
+  async restoreSample(bank,raw,{saveBackup,confirm,progress=()=>{}}={}){
+    if(this.#restoreInProgress||this.active)throw Error("MIDI is busy");
+    if(this.identity!=="FM-1_824"||!Number.isInteger(bank)||bank<0||bank>2||
+       !(raw instanceof Uint8Array)||raw.length!==76800||
+       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824 and a validated A/B/C source required");
+    const bytes=raw.slice(),targetCRC=crc32(bytes),token=nonce();
+    let attempted=false,finished=false,backupPath=null;
+    this.#restoreInProgress=true;
+    const send=(op,index=0,payload)=>this.#exchange(write.packet(op,token,op===write.CAPS?0:bank,index,payload),
+      f=>write.parseReply(f,op,token,op===write.CAPS?0:bank,index),8000);
+    try{
+      if(await this.#readRequest(identityRequest(),parseIdentity)!=="FM-1_824")throw Error("Firmware identity changed");
+      await send(write.CAPS);
+      const before=await this.#bankCRC(bank);
+      if(!before.unknown&&before.crc===targetCRC)return {state:"unchanged"};
+      let proof;
+      if(!before.unknown){
+        const backup=await this.#readBank(bank,"FM-1_824",before,(n,t)=>progress("Backing up",n,t));
+        proof=backup.proof;
+        backupPath=await saveBackup(backup);
+        if(typeof backupPath!=="string"||!backupPath)throw Error("Backup was not saved");
+      }
+      // Unknown is NOT blank. The short BEGIN asks firmware to prove erased-only.
+      // No identity, inventory or read restart between proof and BEGIN.
+      if(await confirm({bank,unknown:!!before.unknown,backupPath,targetCRC})!==true)return {state:"cancelled",backupPath};
+      attempted=true;
+      progress("Authorising",0,600);
+      await send(write.BEGIN,0,{newCRC:targetCRC,...(proof?{proof}:{})});
+      for(let i=0;i<600;i++){
+        await send(write.DATA,i,bytes.subarray(i*128,(i+1)*128));
+        if((i+1)%16===0||i===599)progress("Uploading",i+1,600);
+      }
+      progress("Verifying flash",600,600);
+      await send(write.FINISH);finished=true;
+      const after=await this.#bankCRC(bank);
+      if(after.unknown||after.crc!==targetCRC)throw Error("Final device CRC mismatch");
+      if(await this.#readRequest(identityRequest(),parseIdentity)!=="FM-1_824")throw Error("Firmware identity changed after commit");
+      return {state:"verified",crc:targetCRC,backupPath};
+    }catch(e){
+      if(attempted&&!finished){
+        try{await send(write.ABORT);}catch{}
+      }
+      throw Error((attempted?"Restore stopped after BEGIN was attempted; bank state must be rechecked. ":"Restore stopped before BEGIN. ")+e.message+(backupPath?" Backup: "+backupPath:""));
+    }finally{this.#restoreInProgress=false;}
   }
   cancel(){this.active?.();}
 }
