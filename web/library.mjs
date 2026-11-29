@@ -40,3 +40,33 @@ export async function saveBankBackup(lib,bank,result){
   await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));
   return folderName;
 }
+
+// Catalogue only candidate directories; full content verification happens on open.
+// Do not recurse through a selected snapshot's audio files or arbitrary disks.
+export async function discoverProfiles(root,{maxDirs=3000,maxDepth=14}={}){
+  const profiles=[];let visited=0,truncated=false;
+  async function walk(dir,path,depth){
+    if(visited>=maxDirs||depth>maxDepth){truncated=true;return;}
+    visited++;
+    const entries=[];for await(const e of dir.values())entries.push(e);
+    const files=new Map(entries.filter(e=>e.kind==="file").map(e=>[e.name,e]));
+    let kind=null;
+    if(files.has("fm821_sound_backup.json"))kind="Physical sound snapshot";
+    else if(files.has("profile_backup.json"))kind="Legacy sound profile";
+    else if(files.has("manifest.json")){
+      const f=await files.get("manifest.json").getFile();
+      if(f.size>0&&f.size<=100000)try{
+        const m=JSON.parse(await f.text());
+        if(m.schema==="BBOY-FM812-POSTRESTORE-NOR-BACKUP-V1")kind="Four-bank backup";
+        else if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1")kind="Single-bank backup";
+      }catch(e){if(!(e instanceof SyntaxError))throw e;}
+    }
+    if(kind)profiles.push({path:path||dir.name,kind,handle:dir});
+    for(const e of entries.filter(e=>e.kind==="directory").sort((a,b)=>a.name.localeCompare(b.name))){
+      if(visited>=maxDirs){truncated=true;break;}
+      await walk(e,path?path+"/"+e.name:e.name,depth+1);
+    }
+  }
+  await walk(root,"",0);
+  return {profiles,visited,truncated};
+}

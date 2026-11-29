@@ -1,9 +1,9 @@
 import {ReadOnlyMidi,IDENTITY,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup} from "./library.mjs";
+import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles} from "./library.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle;
-const projectHandles=new Map();
+const projectHandles=new Map(),profileHandles=new Map();
 function status(t){$("state").textContent=t;}
 function controls(){
   $("access").disabled=busy||!!access;
@@ -12,10 +12,11 @@ function controls(){
   $("connect").disabled=busy||!!connection||!$("in").value||!$("out").value;
   $("disconnect").disabled=busy||!connection;
   $("inventory").disabled=busy||connection?.identity!==IDENTITY;
-  $("compare").disabled=busy||!source||connection?.identity!==IDENTITY;
+  $("compare").disabled=busy||!source?.sounds.size||connection?.identity!==IDENTITY;
+  $("openProfile").disabled=busy||!$("profiles").value;
   $("backup").disabled=busy||!lib||connection?.identity!==IDENTITY;
   $("openProject").disabled=busy||!$("projects").value;
-  for(const id of ["library","reopen","projects","projectFile","profile","backupBank"])$(id).disabled=busy;
+  for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
 }
 function listPorts(){
   if(!access||connection||busy)return;
@@ -71,6 +72,16 @@ $("inventory").onclick=()=>task(async()=>{
   $("drums").textContent=rows.filter(r=>r.op!==BANK_CRC).map(r=>String(r.item).padStart(2,"0")+"  "+format(r)).join("\n");
   $("progress").textContent="Inventory complete in "+((performance.now()-start)/1000).toFixed(2)+" s. CRCs are not byte-exact backup proof.";
 });
+function clearSource(message){
+  source=null;$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
+}
+async function listProfiles(handle){
+  const result=await discoverProfiles(handle);
+  profileHandles.clear();$("profiles").replaceChildren(new Option("Choose a sound snapshot",""));
+  for(const p of result.profiles){profileHandles.set(p.path,p.handle);$("profiles").add(new Option(p.path+" · "+p.kind,p.path));}
+  $("profileStatus").textContent=result.profiles.length+" sound snapshots found"+(result.truncated?" (scan limit reached)":"");
+  controls();return result;
+}
 async function loadLibrary(handle){
   lib=await checkLibrary(handle);projectHandles.clear();
   $("projects").replaceChildren(new Option("Choose a project",""));$("recovery").replaceChildren();
@@ -89,6 +100,7 @@ async function loadLibrary(handle){
   }
   $("libStatus").textContent=handle.name+" · "+(items.length-recoveryCount)+" projects · "+recoveryCount+" recovery archives";
   $("reopen").hidden=true;
+  await listProfiles(handle);
   try{await remember(handle);}catch(e){$("libStatus").textContent+=" · Could not remember permission";}
   controls();
 }
@@ -102,25 +114,41 @@ $("reopen").onclick=()=>task(async()=>{
   await loadLibrary(savedHandle);
 });
 function showSource(data,name){
-  source=data;$("differences").replaceChildren();$("compareStatus").textContent="";
+  source=data;$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
   $("sourceInfo").textContent= name+" · "+data.kind+" · archive hashes checked"+(data.song?" · "+(data.song.fx?"FX included":"Legacy mixer"):"")+(data.identity?" · source "+data.identity:"");
   controls();
 }
 async function inspectFile(file){
-  source=null;$("differences").replaceChildren();$("sourceInfo").textContent="Checking archive...";
+  clearSource("Checking archive...");
   if(file.size>5000000)throw Error("Project archive too large");
   showSource(await inspectProject(new Uint8Array(await file.arrayBuffer())),file.name);
 }
-function loadProject(handle){return task(async()=>{try{await inspectFile(await handle.getFile());}catch(e){source=null;$("sourceInfo").textContent="Archive rejected: "+e.message;}});}
+function loadProject(handle){return task(async()=>{try{await inspectFile(await handle.getFile());}catch(e){clearSource("Archive rejected: "+e.message);}});}
 $("projects").onchange=controls;
-$("openProject").onclick=()=>loadProject(projectHandles.get($("projects").value));
+$("openProject").onclick=()=>{$("projectFile").value="";$("profiles").value="";loadProject(projectHandles.get($("projects").value));};
 $("projectFile").onchange=()=>task(async()=>{
   const file=$("projectFile").files[0];if(!file)return;
-  try{await inspectFile(file);}catch(e){source=null;$("sourceInfo").textContent="Archive rejected: "+e.message;}
+  $("projects").value="";$("profiles").value="";
+  try{await inspectFile(file);}catch(e){clearSource("Archive rejected: "+e.message);}
 });
+async function openProfile(dir){
+  clearSource("Checking sound snapshot...");
+  $("projects").value="";$("projectFile").value="";
+  try{showSource(await inspectProfile(dir),dir.name);}
+  catch(e){clearSource("Profile rejected: "+e.message);}
+}
+$("profiles").onchange=controls;
+$("openProfile").onclick=()=>task(async()=>openProfile(profileHandles.get($("profiles").value)));
 $("profile").onclick=()=>task(async()=>{
-  try{const dir=await window.showDirectoryPicker({mode:"read"});source=null;$("differences").replaceChildren();showSource(await inspectProfile(dir),dir.name);}
-  catch(e){if(e.name!=="AbortError"){source=null;$("sourceInfo").textContent="Profile rejected: "+e.message;}}
+  try{
+    const dir=await window.showDirectoryPicker({mode:"read"});
+    clearSource("Finding sound snapshots...");
+    $("projects").value="";$("projectFile").value="";
+    const result=await listProfiles(dir);
+    if(result.profiles.length===1){
+      $("profiles").value=result.profiles[0].path;await openProfile(result.profiles[0].handle);
+    }else clearSource(result.profiles.length?"Choose one of the discovered snapshots and click Inspect sound snapshot.":"No supported sound snapshots found. Choose a parent folder containing backups.");
+  }catch(e){if(e.name!=="AbortError")clearSource("Profile scan stopped: "+e.message);}
 });
 $("compare").onclick=()=>task(async()=>{
   $("differences").replaceChildren();const start=performance.now();
@@ -142,6 +170,7 @@ $("backup").onclick=()=>task(async()=>{
     const data=await connection.backupBank(bank,(n,t)=>{$("backupStatus").textContent="Packed read "+n+" / "+t;});
     const folder=await saveBankBackup(lib,bank,data);
     $("backupStatus").textContent="CRC-verified backup saved in Backups / "+folder+" · "+((performance.now()-start)/1000).toFixed(2)+" s. Device unchanged.";
+    try{await listProfiles(lib.root);}catch(e){$("profileStatus").textContent="Backup saved; refresh library to list it."; }
   }catch(e){$("backupStatus").textContent="Backup stopped: "+e.message;}
 });
 controls();

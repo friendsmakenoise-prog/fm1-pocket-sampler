@@ -139,8 +139,28 @@ export async function inspectProfile(dir){
     let handle;try{handle=await dir.getFileHandle(n);}catch(e){if(e.name==="NotFoundError")continue;throw e;}
     const file=await handle.getFile();need(file.size>0&&file.size<=MEMBER,"Profile file size invalid");blobs.set(n,new Uint8Array(await file.arrayBuffer()));
   }
-  const kind=blobs.has("fm821_sound_backup.json")?"physical":"legacy";
-  return {kind:"Sound profile",song:null,...await soundManifest(n=>blobs.get(n),kind)};
+  if(blobs.has("fm821_sound_backup.json")||blobs.has("profile_backup.json")){
+    const kind=blobs.has("fm821_sound_backup.json")?"physical":"legacy";
+    return {kind:"Sound profile",song:null,...await soundManifest(n=>blobs.get(n),kind)};
+  }
+  need(blobs.has("manifest.json"),"No sound-backup manifest in this folder. Choose a snapshot or browse the library profiles.");
+  const m=json(blobs.get("manifest.json"));
+  if(m.schema==="BBOY-FM812-POSTRESTORE-NOR-BACKUP-V1"){
+    need(m.read_only===true&&m.device_modified===false&&m.physical_double_read_verified===true&&m.dx7_format==="BK11+BBS1"&&m.dx7_voices===50&&m.bass_voices===10&&typeof m.firmware==="string"&&m.firmware.startsWith("FM-1_"),"Invalid four-bank manifest");
+    await verifyRows(m.content,BANKS,n=>blobs.get(n));
+    BANKS.forEach((n,i)=>need(blobs.get(n).length===SIZES[i],"Sound bank size mismatch"));
+    return {kind:"Four-bank sound backup",song:null,identity:m.firmware,sounds:new Map(BANKS.map(n=>[n,blobs.get(n)]))};
+  }
+  if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1"){
+    const i=BANKS.indexOf(m.file);
+    need(i>=0&&m.firmware_identity==="FM-1_823"&&m.physical_reads===1,"Invalid single-bank backup manifest");
+    const b=blobs.get(m.file);
+    need(b&&b.length===SIZES[i]&&m.bytes===b.length&&m.sha256===await sha256(b)&&m.crc32===crcHex(b),"Single-bank backup digest mismatch");
+    if(m.schema)need(m.packed_read_end_verified===true&&m.device_crc_before_after_matched===true&&m.device_modified===false,"Unverified packed backup");
+    else need(m.physical_read_end_verified===true&&m.independent_device_crc_matched===true,"Unverified legacy backup");
+    return {kind:"Single-bank backup",song:null,identity:m.firmware_identity,sounds:new Map([[m.file,b]])};
+  }
+  throw Error("This folder contains a different manifest type. Choose a sound snapshot.");
 }
 export function compareSounds(source,inventory){
   const rows=[];

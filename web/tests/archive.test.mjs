@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {crc32,inspectProject,compareSounds,unzip} from "../archive.mjs";
+import {crc32,inspectProject,inspectProfile,compareSounds,unzip,sha256,crcHex} from "../archive.mjs";
 import {packedRequest,parsePacked,unpack128,PACKED_READ,PACKED_OPEN,ReadOnlyMidi} from "../protocol.mjs";
-import {projectLabel} from "../library.mjs";
+import {projectLabel,discoverProfiles} from "../library.mjs";
 test("CRC32 known vector and comparison",()=>{
   assert.equal(crc32(new TextEncoder().encode("123456789")),0xcbf43926);
   const b=new Uint8Array(76800);
@@ -29,4 +29,23 @@ test("Python-produced V2 archive and corrupted archive",async()=>{
   const project=await inspectProject(raw);
   assert.equal(project.kind,"Complete project");assert.equal(project.sounds.get("A.ulaw").length,76800);
   const bad=raw.slice();bad[0]=0;await assert.rejects(()=>inspectProject(bad));
+});
+
+function fakeFolder(name,children){
+  return {kind:"directory",name,async *values(){yield* Object.values(children);},async getFileHandle(n){
+    if(!children[n]||children[n].kind!=="file"){const e=Error("missing");e.name="NotFoundError";throw e;}return children[n];}};
+}
+function fakeFile(name,bytes){return {kind:"file",name,async getFile(){return new Blob([bytes]);}};}
+test("nested sound snapshots discovered and single-bank backup inspected",async()=>{
+  const b=new Uint8Array(76800).fill(17);
+  const m={schema:"BBOY-WEB-CRC-BANK-BACKUP-V1",file:"A.ulaw",firmware_identity:"FM-1_823",physical_reads:1,bytes:b.length,sha256:await sha256(b),crc32:crcHex(b),packed_read_end_verified:true,device_crc_before_after_matched:true,device_modified:false};
+  const snapshot=fakeFolder("snapshot",{ "manifest.json":fakeFile("manifest.json",JSON.stringify(m)),"A.ulaw":fakeFile("A.ulaw",b)});
+  const root=fakeFolder("library",{Backups:fakeFolder("Backups",{snapshot})});
+  const found=await discoverProfiles(root);assert.equal(found.profiles.length,1);assert.equal(found.profiles[0].path,"Backups/snapshot");
+  const src=await inspectProfile(found.profiles[0].handle);
+  assert.equal(src.kind,"Single-bank backup");assert.deepEqual(src.sounds.get("A.ulaw"),b);
+  await assert.rejects(()=>inspectProfile(root),/No sound-backup manifest/);
+  m.sha256="bad";
+  const damaged=fakeFolder("damaged",{"manifest.json":fakeFile("manifest.json",JSON.stringify(m)),"A.ulaw":fakeFile("A.ulaw",b)});
+  await assert.rejects(()=>inspectProfile(damaged),/digest mismatch/);
 });

@@ -16,12 +16,13 @@
 <label>Project<select id="projects"><option value="">Choose a project</option></select></label>
 <button id="openProject" disabled>Inspect selected project</button>
 <label class="filelabel">Or open a project file<input id="projectFile" type="file" accept=".bboyproj"></label>
-<button id="profile">Inspect sound-profile folder</button>
+<label>Sound snapshot<select id="profiles"><option value="">Choose a sound snapshot</option></select></label>
+<button id="openProfile" disabled>Inspect sound snapshot</button> <button id="profile">Find snapshots in another folder</button><p id="profileStatus" role="status"></p>
 <details><summary>Recovery project archives</summary><ul id="recovery"></ul></details></section>
 <section><h2>Project / sound comparison</h2><p id="sourceInfo" role="status">Open a project or sound profile to compare its sound data with the FM-1.</p>
 <button id="compare" disabled>Compare with FM-1</button><p id="compareStatus" role="status"></p><table><thead><tr><th>Component</th><th>Comparison</th></tr></thead><tbody id="differences"></tbody></table><p>CRC matches are not byte-exact proof. Archive checks here cover hashes, sizes, project structure and FX; full drum/synth semantic validation and restore are not enabled yet.</p></section>
 <section><h2>Back up a sound</h2><p>Read one bank using packed MIDI, check device CRC before and after, and save it directly to the library. No device writes.</p>
 <label>Bank<select id="backupBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
 <button id="backup" disabled>Back up selected bank</button><p id="backupStatus" role="status"></p></section></main>
-<footer>Development preview 0.2 · FM823 · Device read-only · No firmware updater · No network transfer of user files</footer>
+<footer>Development preview 0.2.1 · FM823 · Device read-only · No firmware updater · No network transfer of user files</footer>
 <script type="module" src="app.mjs"></script></body></html>
