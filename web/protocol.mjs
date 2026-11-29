@@ -1,5 +1,6 @@
 import {crc32} from "./archive.mjs";
 import * as write from "./packed-restore-codec.mjs";
+import {inspectSynthBank} from "./synth-bank.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
 export const supportedIdentity=id=>id==="FM-1_823"||id==="FM-1_824";
@@ -156,19 +157,23 @@ export class ReadOnlyMidi {
     if(await this.identify()!==expected)throw Error("Firmware identity changed");
     const {proof,...backup}=result;return backup;
   }
-  // One selected A/B/C bank, explicit host consent + firmware physical gate.
-  // No generic write API. No automatic retry/fallback. DX7 held until semantic validation.
-  async restoreSample(bank,raw,{saveBackup,confirm,progress=()=>{}}={}){
+  async restoreSample(bank,raw,options){
+    if(!Number.isInteger(bank)||bank<0||bank>2)throw Error("A/B/C sample required");
+    return this.restoreBank(bank,raw,options);
+  }
+  // Shared packed engine, explicit consent and firmware physical gate.
+  async restoreBank(bank,raw,{saveBackup,confirm,progress=()=>{}}={}){
     if(this.#restoreInProgress||this.active)throw Error("MIDI is busy");
-    if(this.identity!=="FM-1_824"||!Number.isInteger(bank)||bank<0||bank>2||
-       !(raw instanceof Uint8Array)||raw.length!==76800||
-       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824 and a validated A/B/C source required");
+    if(this.identity!=="FM-1_824"||!Number.isInteger(bank)||bank<0||bank>3||
+       !(raw instanceof Uint8Array)||raw.length!==COUNTS[bank]*128||
+       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824 and a validated bank source required");
     const bytes=raw.slice(),targetCRC=crc32(bytes),token=nonce();
     let attempted=false,finished=false,backupPath=null;
     this.#restoreInProgress=true;
     const send=(op,index=0,payload)=>this.#exchange(write.packet(op,token,op===write.CAPS?0:bank,index,payload),
       f=>write.parseReply(f,op,token,op===write.CAPS?0:bank,index),8000);
     try{
+      if(bank===3)await inspectSynthBank(bytes);
       if(await this.#readRequest(identityRequest(),parseIdentity)!=="FM-1_824")throw Error("Firmware identity changed");
       await send(write.CAPS);
       const before=await this.#bankCRC(bank);
@@ -176,6 +181,7 @@ export class ReadOnlyMidi {
       let proof;
       if(!before.unknown){
         const backup=await this.#readBank(bank,"FM-1_824",before,(n,t)=>progress("Backing up",n,t));
+        if(bank===3)await inspectSynthBank(backup.bytes);
         proof=backup.proof;
         backupPath=await saveBackup(backup);
         if(typeof backupPath!=="string"||!backupPath)throw Error("Backup was not saved");
@@ -184,13 +190,13 @@ export class ReadOnlyMidi {
       // No identity, inventory or read restart between proof and BEGIN.
       if(await confirm({bank,unknown:!!before.unknown,backupPath,targetCRC})!==true)return {state:"cancelled",backupPath};
       attempted=true;
-      progress("Authorising",0,600);
+      progress("Authorising",0,COUNTS[bank]);
       await send(write.BEGIN,0,{newCRC:targetCRC,...(proof?{proof}:{})});
-      for(let i=0;i<600;i++){
+      for(let i=0;i<COUNTS[bank];i++){
         await send(write.DATA,i,bytes.subarray(i*128,(i+1)*128));
-        if((i+1)%16===0||i===599)progress("Uploading",i+1,600);
+        if((i+1)%16===0||i+1===COUNTS[bank])progress("Uploading",i+1,COUNTS[bank]);
       }
-      progress("Verifying flash",600,600);
+      progress("Verifying flash",COUNTS[bank],COUNTS[bank]);
       await send(write.FINISH);finished=true;
       const after=await this.#bankCRC(bank);
       if(after.unknown||after.crc!==targetCRC)throw Error("Final device CRC mismatch");

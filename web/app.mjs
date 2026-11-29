@@ -1,5 +1,5 @@
 import {ReadOnlyMidi,supportedIdentity,BANK_CRC} from "./protocol.mjs";
-import {inspectProject,inspectProfile,compareSounds} from "./archive.mjs";
+import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel} from "./library.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle,sourceName="";
@@ -16,7 +16,7 @@ function controls(){
   $("openProfile").disabled=busy||!$("profiles").value;
   $("backup").disabled=busy||!lib||!supportedIdentity(connection?.identity);
   $("openProject").disabled=busy||!$("projects").value;
-  $("restoreSample").disabled=busy||!lib||connection?.identity!=="FM-1_824"||!source?.sounds.has(["A.ulaw","B.ulaw","C.ulaw"][Number($("restoreBank").value)]);
+  $("restoreSample").disabled=busy||!lib||connection?.identity!=="FM-1_824"||!source?.sounds.has(BANKS[Number($("restoreBank").value)]);
   $("restoreBank").disabled=busy;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
 }
@@ -54,7 +54,7 @@ $("connect").onclick=()=>task(async()=>{
   try{
     const id=await candidate.identify();connection=candidate;
     status(supportedIdentity(id)?id.replace("FM-1_","FM")+" connected":"Other firmware");
-    $("deviceInfo").textContent=supportedIdentity(id)?id+" identified. "+(id==="FM-1_824"?"Packed sample trial available.":"Read-only inventory available."):id+" identified; sound inventory locked.";
+    $("deviceInfo").textContent=supportedIdentity(id)?id+" identified. "+(id==="FM-1_824"?"Packed bank restore available.":"Read-only inventory available."):id+" identified; sound inventory locked.";
   }catch(e){candidate.cancel();await Promise.allSettled([input.close(),output.close()]);throw e;}
 });
 $("disconnect").onclick=()=>task(async()=>{
@@ -178,13 +178,13 @@ $("backup").onclick=()=>task(async()=>{
 });
 $("restoreBank").onchange=()=>{$("restoreStatus").textContent="";controls();};
 $("restoreSample").onclick=()=>task(async()=>{
-  const bank=Number($("restoreBank").value),label="Sample "+"ABC"[bank],c=connection,selected=source,library=lib,name=sourceName;
+  const bank=Number($("restoreBank").value),label=["Sample A","Sample B","Sample C","DX7 + Bass"][bank],c=connection,selected=source,library=lib,name=sourceName;
   $("restoreStatus").textContent="Preparing "+label+"...";
   $("differences").replaceChildren();$("compareStatus").textContent="Comparison needs refreshing after restore.";
   try{
     if(await library.root.requestPermission({mode:"readwrite"})!=="granted")throw Error("Library write permission required");
     const started=performance.now();
-    const result=await c.restoreSample(bank,selected.sounds.get(["A.ulaw","B.ulaw","C.ulaw"][bank]),{
+    const result=await c.restoreBank(bank,selected.sounds.get(BANKS[bank]),{
       saveBackup:b=>saveBankBackup(library,bank,b),
       confirm:info=>{
         const context=info.unknown?"Current bank is UNKNOWN. Firmware must independently prove the whole slot erased; foreign or invalid occupied data will be refused. No prior bank backup is possible.":"Current bank backed up to Backups / "+info.backupPath+".";

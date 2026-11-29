@@ -16,3 +16,11 @@ song=target.parent/"fixture-song.bboyproj";full.legacy.save_file(song,valid_reco
 with patch.object(backup.bass,"inspect_bank",return_value={"dx7_voices":50,"bass_voices":10}):
     saved=backup.save_snapshot(library,"Fixture",old.profiled())
     full.create_from_existing(song,saved,target)
+
+# Real combined format fixture, using established Python bank builder.
+sys.path.insert(0,str(ROOT/"tests/beta123"))
+from test_bass_bank import legacy,voice
+from bboy_beta123_bass_bank import assemble_bass,inspect_bank
+bank=assemble_bass(legacy(),[voice(i) for i in range(10)])
+inspect_bank(bank,require_bass=True)
+(target.parent/"fixture-synth.bin").write_bytes(bank)

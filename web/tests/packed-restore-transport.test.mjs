@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {inspectSynthBank} from "../synth-bank.mjs";
 import {ReadOnlyMidi,pack7,unpack128} from "../protocol.mjs";
 import {crc32} from "../archive.mjs";
 import {pack128,CAPS,BEGIN,DATA,FINISH,ABORT} from "../packed-restore-codec.mjs";
-function mock({initial=null,identity="FM-1_824",foreign=false,failData=false}={}){
+function mock({initial=null,identity="FM-1_824",foreign=false,failData=false,bankSize=76800}={}){
   const input=new EventTarget();input.state="connected";
   let content=initial,proof=null,writing=false,newBytes=null,next=0;
   const sent=[];
@@ -23,10 +25,10 @@ function mock({initial=null,identity="FM-1_824",foreign=false,failData=false}={}
       if(foreign){r[11]=2;}else{
         if(content){assert.equal(b[10],10);assert.ok(proof);const d=[];for(let i=0;i<10;i++)d.push((b[11+2*i]<<4)|b[12+2*i]);assert.equal(d[8]|d[9]<<8,proof.nonce);assert.equal((d[4]|d[5]<<8|d[6]<<16|d[7]<<24)>>>0,proof.crc);}
         else assert.equal(b[10],4);
-        proof=null;writing=true;newBytes=new Uint8Array(76800);next=0;
+        proof=null;writing=true;newBytes=new Uint8Array(bankSize);next=0;
       }
     }else if(op===DATA){assert.ok(writing);assert.equal(idx,next++);if(failData){r[11]=6;}else newBytes.set(unpack128(b.slice(11,-1)),idx*128);}
-    else if(op===FINISH){assert.equal(next,600);content=newBytes;writing=false;r[11]=9;}
+    else if(op===FINISH){assert.equal(next,bankSize/128);content=newBytes;writing=false;r[11]=9;}
     else if(op===ABORT){writing=false;}
     else assert.fail("unexpected op "+op);
     respond(r);
@@ -61,4 +63,28 @@ test("cancel and failed backup cannot erase; FM823 and DX7 locked",async()=>{
 test("DATA error halts without finish or retry",async()=>{
   const m=mock({failData:true});await assert.rejects(()=>m.c.restoreSample(0,source,{saveBackup:()=>assert.fail(),confirm:()=>true}));
   assert.equal(m.sent.filter(x=>x===DATA).length,1);assert.ok(!m.sent.includes(FINISH));assert.ok(m.sent.includes(ABORT));
+});
+
+test("Python combined bank validates and uploads exactly 64 blocks",async()=>{
+  const raw=new Uint8Array(await readFile(process.env.BBOY_WEB_SYNTH_FIXTURE));
+  assert.deepEqual(await inspectSynthBank(raw),{format:"BK11+BBS1",dx7Voices:50,bassVoices:10});
+  const m=mock({bankSize:8192});
+  assert.equal((await m.c.restoreBank(3,raw,{saveBackup:()=>assert.fail(),confirm:()=>true})).state,"verified");
+  assert.equal(m.sent.filter(x=>x===DATA).length,64);assert.deepEqual(m.content(),raw);
+  const invalid=raw.slice();invalid[6608]=255;
+  const n=mock({bankSize:8192});
+  await assert.rejects(()=>n.c.restoreBank(3,invalid,{saveBackup:()=>assert.fail(),confirm:()=>assert.fail()}),/BBS1 CRC/);
+  assert.equal(n.sent.length,0);
+  new DataView(invalid.buffer).setUint32(6604,crc32(invalid.subarray(6608,8158)),true);
+  await assert.rejects(()=>inspectSynthBank(invalid),/Bass operator/);
+  const old=raw.slice();old[8158]=0;
+  await assert.rejects(()=>inspectSynthBank(old),/padding/);
+});
+test("combined bank replacement backs up 64 reads before 64 writes",async()=>{
+  const raw=new Uint8Array(await readFile(process.env.BBOY_WEB_SYNTH_FIXTURE));
+  const old=raw.slice();old[6608]=1;new DataView(old.buffer).setUint32(6604,crc32(old.subarray(6608,8158)),true);
+  const m=mock({initial:old,bankSize:8192});
+  let saved=false;
+  assert.equal((await m.c.restoreBank(3,raw,{saveBackup:async b=>{assert.deepEqual(b.bytes,old);saved=true;return "synth backup";},confirm:()=>saved})).state,"verified");
+  assert.equal(m.sent.filter(x=>x===44).length,64);assert.equal(m.sent.filter(x=>x===DATA).length,64);
 });

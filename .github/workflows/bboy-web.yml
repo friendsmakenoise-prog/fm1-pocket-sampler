@@ -21,6 +21,7 @@ jobs:
       - run: node --test web/tests/*.test.mjs
         env:
           BBOY_WEB_FIXTURE: ${{ runner.temp }}/fixture.bboyproj
+          BBOY_WEB_SYNTH_FIXTURE: ${{ runner.temp }}/fixture-synth.bin
       - run: node --check web/app.mjs
       - run: python3 -m unittest discover -s tests -p test_bboy_library_migrate.py -v
       - run: python3 -m unittest discover -s tests/beta124 -p test_beta195_packed_restore.py -v
