@@ -1,4 +1,4 @@
-import {ReadOnlyMidi,IDENTITY,BANK_CRC} from "./protocol.mjs";
+import {ReadOnlyMidi,supportedIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel} from "./library.mjs";
 const $=id=>document.getElementById(id);
@@ -11,10 +11,10 @@ function controls(){
   $("out").disabled=busy||!access||!!connection;
   $("connect").disabled=busy||!!connection||!$("in").value||!$("out").value;
   $("disconnect").disabled=busy||!connection;
-  $("inventory").disabled=busy||connection?.identity!==IDENTITY;
-  $("compare").disabled=busy||!source?.sounds.size||connection?.identity!==IDENTITY;
+  $("inventory").disabled=busy||!supportedIdentity(connection?.identity);
+  $("compare").disabled=busy||!source?.sounds.size||!supportedIdentity(connection?.identity);
   $("openProfile").disabled=busy||!$("profiles").value;
-  $("backup").disabled=busy||!lib||connection?.identity!==IDENTITY;
+  $("backup").disabled=busy||!lib||!supportedIdentity(connection?.identity);
   $("openProject").disabled=busy||!$("projects").value;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
 }
@@ -51,8 +51,8 @@ $("connect").onclick=()=>task(async()=>{
   const candidate=new ReadOnlyMidi(input,output);
   try{
     const id=await candidate.identify();connection=candidate;
-    status(id===IDENTITY?"FM823 connected":"Other firmware");
-    $("deviceInfo").textContent=id===IDENTITY?"FM823 identified. Read-only inventory available.":id+" identified; sound inventory locked.";
+    status(supportedIdentity(id)?id.replace("FM-1_","FM")+" connected":"Other firmware");
+    $("deviceInfo").textContent=supportedIdentity(id)?id+" identified. Read-only inventory available.":id+" identified; sound inventory locked.";
   }catch(e){candidate.cancel();await Promise.allSettled([input.close(),output.close()]);throw e;}
 });
 $("disconnect").onclick=()=>task(async()=>{

@@ -1,6 +1,7 @@
 import {crc32} from "./archive.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
+export const supportedIdentity=id=>id==="FM-1_823"||id==="FM-1_824";
 export const BANK_CRC=0x2e,DRUM_CRC=0x2f;
 export const PACKED_CAPS=0x2a,PACKED_OPEN=0x2b,PACKED_READ=0x2c,PACKED_END=0x2d;
 const COUNTS=[600,600,600,64];
@@ -101,8 +102,9 @@ export class ReadOnlyMidi {
   }
   async identify(){this.identity=await this.request(identityRequest(),parseIdentity);return this.identity;}
   async inventory(progress=()=>{}){
-    if(this.identity!==IDENTITY)throw Error("Checksum inventory requires FM823");
-    if(await this.identify()!==IDENTITY)throw Error("Firmware identity changed");
+    const expected=this.identity;
+    if(!supportedIdentity(expected))throw Error("Checksum inventory requires FM823 or FM824");
+    if(await this.identify()!==expected)throw Error("Firmware identity changed");
     const rows=[];
     for(const [op,count] of [[BANK_CRC,4],[DRUM_CRC,56]]){
       for(let i=0;i<count;i++){
@@ -111,16 +113,17 @@ export class ReadOnlyMidi {
         rows.push({op,item:i,...value});progress(rows.length,60);
       }
     }
-    if(await this.identify()!==IDENTITY)throw Error("Firmware identity changed");
+    if(await this.identify()!==expected)throw Error("Firmware identity changed");
     return rows;
   }
   async bankCRC(bank){
-    if(this.identity!==IDENTITY)throw Error("FM823 required");
+    if(!supportedIdentity(this.identity))throw Error("FM823 or FM824 required");
     const token=nonce();
     return this.request(checksumRequest(BANK_CRC,token,bank),f=>parseChecksum(f,BANK_CRC,token,bank));
   }
   async backupBank(bank,progress=()=>{}){
-    if(await this.identify()!==IDENTITY)throw Error("FM823 required");
+    const expected=this.identity;
+    if(!supportedIdentity(expected)||await this.identify()!==expected)throw Error("Firmware identity changed or unsupported");
     const before=await this.bankCRC(bank);
     if(before.unknown)throw Error("No valid bank; cannot back up");
     const token=nonce(),read=(op,b=0,i=0)=>this.request(packedRequest(op,token,b,i),f=>parsePacked(f,op,token,b,i));
@@ -133,8 +136,8 @@ export class ReadOnlyMidi {
     await read(PACKED_END,bank);
     const after=await this.bankCRC(bank);
     if(after.unknown||before.crc!==after.crc||crc32(bytes)!==before.crc)throw Error("Bank changed or read CRC mismatch");
-    if(await this.identify()!==IDENTITY)throw Error("Firmware identity changed");
-    return {bytes,crc:before.crc,physicalReads:1};
+    if(await this.identify()!==expected)throw Error("Firmware identity changed");
+    return {bytes,crc:before.crc,physicalReads:1,identity:expected};
   }
   cancel(){this.active?.();}
 }
