@@ -28,7 +28,7 @@ static int b195_start(void*ctx,uint8_t bank,uint16_t nonce,uint32_t crc,int back
     (void)ctx;
     if(bank<3u){
         bf_store f=stagebi_store();f.invalidate_playback=beta100_dismount;f.erase4k=beta101_hal_erase;
-        beta100_backed_up_on_wire[bank]=0u;
+        beta100_backed_up_on_wire[bank]=0u;stagebi_usb_receiver.committed=0u;
         return bf_start(&stagebi_usb_receiver.upload,&f,bank,nonce,crc,1,1,backed,!backed,1);
     }
     if(bank==3u){
@@ -74,7 +74,15 @@ static __attribute__((noinline,used,minsize)) uint32_t b195_usb_service(void){
      * No other SysEx reaches a writer while active. Any interleaving
      * aborts the single-copy transaction, never executes that frame. */
     b195_tick(&b195_live,&backend,idle,now);
-    if(!ota_frame_get(&frame,&n))return 0u;
+    /* OTA/bootloader requests are latched by USB polling outside the SysEx
+     * dispatcher. Never enter either path during a packed NOR transaction.
+     * Drop the overlapping request; the owner must start it again explicitly. */
+    if(was&&(usb.ota_req||usb.uboot_req)){
+        b195_cancel(&b195_live,&backend);usb.ota_req=0u;usb.uboot_req=0u;
+        if(ota_frame_get(&frame,&n))ota_frame_done();
+        return 1u;
+    }
+    if(!ota_frame_get(&frame,&n))return was?1u:0u;
     if(n<5u||frame[0]!=0x7du||frame[1]!=0x42u||frame[2]!=0x42u||frame[3]!=0x07u||
        frame[4]<B195_CAPS||frame[4]>B195_ABORT){
         if(was){b195_cancel(&b195_live,&backend);ota_frame_done();return 1u;}
@@ -89,6 +97,9 @@ static __attribute__((noinline,used,minsize)) uint32_t b195_usb_service(void){
     if(b183_review_tx_failed||b186_tx_failed){b195_cancel(&b195_live,&backend);ota_frame_done();return 1u;}
     (void)b195_receive(&b195_live,&backend,idle,b170_physical_chord(),now,frame,n,&answer);
     ota_frame_done();
+    if((was||b195_live.active)&&(usb.ota_req||usb.uboot_req)){
+        b195_cancel(&b195_live,&backend);usb.ota_req=0u;usb.uboot_req=0u;answer.status=B183_LOCKED;
+    }
     if(b183_reply(&answer,out,sizeof(out))!=sizeof(out)||ota_wire_send(out,sizeof(out))!=0){
         b195_cancel(&b195_live,&backend);b183_review_tx_failed=1u;
     }
