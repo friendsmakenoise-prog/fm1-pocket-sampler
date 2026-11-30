@@ -1,4 +1,4 @@
-import {crc32,parseSong,hex} from "./archive.mjs";
+import {crc32,parseSong,hex,BANKS} from "./archive.mjs";
 import * as song from "./song-sync.mjs";
 import * as write from "./packed-restore-codec.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
@@ -180,6 +180,37 @@ export class ReadOnlyMidi {
     if(parseSong(record).bankSha!==bankSha)throw Error("Song bank tag mismatch");
     if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
     return {record,bankSha};
+  }
+  async captureComplete(progress=()=>{}){
+    const expected=this.identity;
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(expected))throw Error("FM824/825 and idle MIDI required");
+    this.#restoreInProgress=true;
+    try{
+      const start=await this.#readSong(expected);
+      if(!start.record)throw Error("No valid RAM snapshot; capture with onboard SAVE first");
+      const rounds=[];
+      for(let round=1;round<=2;round++){
+        const assets=new Map();
+        for(let i=0;i<4;i++){
+          if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+          const data=await this.#readBank(i,expected,await this.#bankCRC(i),(n,t)=>progress("Pass "+round+"/2 · "+BANKS[i],n,t));
+          assets.set(BANKS[i],data.bytes);
+          if(round===2&&!equal(data.bytes,rounds[0].get(BANKS[i])))throw Error("Sound changed between reads: "+BANKS[i]);
+        }
+        const d=await this.#captureDrums(expected,(n,t)=>progress("Pass "+round+"/2 · Drums",n,t));
+        assets.set("drums_raw_encrypted.bin",d.raw);
+        if(round===2&&!equal(d.raw,rounds[0].get("drums_raw_encrypted.bin")))throw Error("Drum bank changed between reads");
+        rounds.push(assets);
+      }
+      const end=await this.#readSong(expected);
+      if(!end.record||!equal(start.record,end.record)||start.bankSha!==end.bankSha)throw Error("Song changed during complete capture");
+      // Recheck all device sound CRCs against the captured bytes at the end.
+      for(let i=0;i<4;i++){const c=await this.#bankCRC(i);if(c.unknown||c.crc!==crc32(rounds[0].get(BANKS[i])))throw Error("Bank changed before capture completed");}
+      const crc=await this.#drumChecks(),raw=rounds[0].get("drums_raw_encrypted.bin");
+      if(crc.some((c,i)=>c!==crc32(raw.subarray(i*4096,(i+1)*4096))))throw Error("Drums changed before capture completed");
+      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+      return {identity:expected,record:start.record,recordAfter:end.record,first:rounds[0],second:rounds[1]};
+    }finally{this.#restoreInProgress=false;}
   }
   async captureSong(progress=()=>{}){
     if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(this.identity))throw Error("FM824/825 and idle MIDI required");

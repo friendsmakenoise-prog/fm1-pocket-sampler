@@ -2,6 +2,7 @@
 import {sha256,crcHex,crc32} from "./archive.mjs";
 import {cryptDrums,inspectDrums} from "./drum-plan.mjs";
 import {songZip} from "./song-sync.mjs";
+import {completeZip} from "./complete-project.mjs";
 function db(){return new Promise((resolve,reject)=>{
   const r=indexedDB.open("bboy-library",1);r.onupgradeneeded=()=>r.result.createObjectStore("settings");
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
@@ -138,4 +139,10 @@ export async function saveEditedBank(lib,bank,bytes,name,original=null,metadata=
   if(metadata)manifest.sample_preparation=metadata;
   await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));
   return dir;
+}
+
+export async function saveCompleteProject(lib,capture,name){
+  const title=String(name).replace(/[^a-zA-Z0-9 _-]/g," ").trim().slice(0,60)||"Project";
+  const file=title+" - Complete - "+crypto.randomUUID().replace(/-/g,"").slice(0,16)+".bboyproj";
+  await save(lib.projects,file,await completeZip(capture));return file;
 }

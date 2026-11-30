@@ -74,3 +74,14 @@ test("synth rename, duplicate and Yamaha voice import preserve unselected bytes"
   const copy=await editPreset(bass,"Bass",2,{fromId:1});assert.deepEqual(copy.slice(6608,6763),copy.slice(6763,6918));await inspectSynthBank(copy);
   assert.deepEqual(base,old);f[4102]^=1;assert.throws(()=>parseSyx(f));
 });
+
+test("complete V2 archive includes independently matched captures, refuses altered second read",async()=>{
+  const {completeZip}=await import("../complete-project.mjs"),raw=await fixture();
+  const synth=new Uint8Array(await readFile(process.env.BBOY_WEB_SYNTH_FIXTURE)),drums=new Uint8Array(await readFile(process.env.BBOY_WEB_DRUM_DIR+"/drum-old.raw"));
+  const first=new Map([["A.ulaw",new Uint8Array(76800).fill(1)],["B.ulaw",new Uint8Array(76800).fill(2)],["C.ulaw",new Uint8Array(76800).fill(3)],["dx7_bass_bank.bin",synth],["drums_raw_encrypted.bin",drums]]);
+  const second=new Map([...first].map(([k,v])=>[k,v.slice()]));
+  const capture={identity:"FM-1_825",record:raw,recordAfter:raw.slice(),first,second};
+  const z=await completeZip(capture),got=await inspectProject(z);
+  assert.equal(got.kind,"Complete project");assert.deepEqual(got.song.record,raw);assert.deepEqual(got.sounds.get("dx7_bass_bank.bin"),synth);
+  second.get("A.ulaw")[0]^=1;await assert.rejects(()=>completeZip(capture),/Double-read mismatch/);
+});

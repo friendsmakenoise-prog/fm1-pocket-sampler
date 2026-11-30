@@ -9,7 +9,7 @@ Web is the main Companion; desktop recovery tools retained. Hardware evidence: S
 - [x] Web 0.3.0 song-only save and RAM recall, prior snapshot backup, exact readback. Host/physical acceptance pending.
 - [x] Web 0.3.0 guided changed-sound queue, per-bank/pad confirmation, verified backups, reboot then song recall. Host/physical acceptance pending.
 - [ ] Single physical confirmation batch lease; firmware integration.
-- [ ] Complete project capture/save (song plus all sounds) with truthful provenance, no false double-read claim.
+- [x] Complete V2 project save: actual two sound reads, song before/after, final CRCs, editable BBDK and original manifest format. Physical acceptance pending.
 - [ ] Playback/reboot and recovery validation.
 
 ## Sample editing — explicit deliverable

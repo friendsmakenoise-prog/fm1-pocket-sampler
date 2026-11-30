@@ -32,7 +32,7 @@
 <button id="drumTestSource" disabled>Create test kit (no device writes)</button><p>Creates a short, quiet synthetic tone on the selected pad in a separate local kit. The current physical kit is saved first.</p>
 <button id="drumPrepare" disabled>Back up &amp; prepare pad</button> <button id="drumRestore" disabled>Restore selected pad</button><p id="drumStatus" role="status"></p></section>
 <section><h2>Song save &amp; recall</h2><p>Capture the device RAM snapshot or recall the selected archive. Onboard SAVE is separate. Complete projects must have matching sounds before recall.</p>
-<label>Song name<input id="songName" value="Song" maxlength="60"></label><button id="songSave" disabled>Save FM-1 song</button> <button id="songRecall" disabled>Recall song into RAM</button><p id="songStatus" role="status"></p></section>
+<label>Song name<input id="songName" value="Song" maxlength="60"></label><button id="songSave" disabled>Save song only</button> <button id="completeSave" disabled>Save complete project</button> <button id="songRecall" disabled>Recall song into RAM</button><p id="songStatus" role="status"></p></section>
 <section><h2>Complete project restore</h2><p>Restore only differing sounds, using existing guarded transfers. Each changed bank or pad still needs physical confirmation. Reboot and recall song separately.</p><button id="projectSounds" disabled>Restore changed project sounds</button><p id="projectRestoreStatus" role="status"></p></section>
 <section class="editor"><h2>Sample editor</h2><p>Local audio import, mono conversion, non-destructive selection and 14.4 kHz mu-law preparation. Maximum 5.333 seconds per slot.</p>
 <label>Audio file<input id="sampleFile" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg"></label>

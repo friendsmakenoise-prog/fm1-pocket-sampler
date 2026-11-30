@@ -1,6 +1,6 @@
 import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveSong,saveEditedBank} from "./library.mjs";
+import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
 import {installEditors} from "./editors.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
@@ -26,6 +26,7 @@ function controls(){
   $("drumRestore").disabled=$("drumPrepare").disabled||(source?.testPad!==undefined&&source.testPad!==Number($("drumPad").value));
   $("drumTestSource").disabled=busy||!lib||connection?.identity!=="FM-1_825";
   $("songSave").disabled=busy||!lib||!packedWriteIdentity(connection?.identity);
+  $("completeSave").disabled=$("songSave").disabled;
   $("songRecall").disabled=busy||!lib||!source?.song||!packedWriteIdentity(connection?.identity);
   $("projectSounds").disabled=busy||!lib||source?.kind!=="Complete project"||connection?.identity!=="FM-1_825";
   for(const el of document.querySelectorAll(".editor button,.editor input,.editor select"))el.disabled=busy;
@@ -286,6 +287,16 @@ $("songSave").onclick=()=>task(async()=>{
     await loadLibrary(lib.root);$("projects").value=name;await inspectFile(await projectHandles.get(name).getFile());
     $("songStatus").textContent="Saved "+name+" · song and mixer/FX only, sound banks not embedded.";
   }catch(e){$("songStatus").textContent=e.message;}
+});
+$("completeSave").onclick=()=>task(async()=>{
+  try{
+    await permission(lib);const started=performance.now();
+    const capture=await connection.captureComplete((p,n,t)=>{$("songStatus").textContent=p+" · "+n+" / "+t;});
+    $("songStatus").textContent="Building and verifying complete V2 archive...";
+    const name=await saveCompleteProject(lib,capture,$("songName").value);
+    await loadLibrary(lib.root);$("projects").value=name;await inspectFile(await projectHandles.get(name).getFile());
+    $("songStatus").textContent="Complete project saved · "+((performance.now()-started)/1000).toFixed(2)+" s · two exact sound captures and matching song before/after. No device writes.";
+  }catch(e){$("songStatus").textContent="Complete save stopped: "+e.message;}
 });
 $("songRecall").onclick=()=>task(async()=>{
   try{
