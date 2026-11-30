@@ -76,6 +76,17 @@ export function parsePacked(frame,op,nonce,bank=0,index=0){
   if(sum(b)!==127||b[11]!==status||b.length!==(op===PACKED_READ?160:13))throw Error("Packed read refused or malformed");
   return op===PACKED_READ?unpack128(b.slice(12,-1)):true;
 }
+export const DRUM_PACK_CAPS=0x28,DRUM_PACK_READ=0x29;
+export function drumReadRequest(op,token,sector=0,index=0){
+  if(![DRUM_PACK_CAPS,DRUM_PACK_READ].includes(op)||!Number.isInteger(token)||token<1||token>16383||!Number.isInteger(sector)||sector<0||sector>=56||!Number.isInteger(index)||index<0||index>=32||(op===DRUM_PACK_CAPS&&(sector||index)))throw Error("Invalid packed drum read");
+  const b=[...PREFIX,op,token&127,token>>7,sector,index,0,0];return [240,...b,127-sum(b),247];
+}
+export function parseDrumRead(frame,op,token,sector=0,index=0){
+  drumReadRequest(op,token,sector,index);
+  const b=body(frame);if(!b||!equal(b.slice(0,11),[...PREFIX,96,op,token&127,token>>7,sector,index,0]))return null;
+  if(sum(b)!==127||b[11]!== (op===DRUM_PACK_CAPS?0:1)||b.length!==(op===DRUM_PACK_CAPS?13:160))throw Error("Packed drum read refused or malformed");
+  return op===DRUM_PACK_CAPS?true:unpack128(b.slice(12,-1));
+}
 export function nonce(){const n=new Uint16Array(1);crypto.getRandomValues(n);return (n[0]%16383)+1;}
 export class ReadOnlyMidi {
   #restoreInProgress=false;
@@ -92,7 +103,8 @@ export class ReadOnlyMidi {
       (b?.length===12&&[BANK_CRC,DRUM_CRC].includes(b[4])&&
        equal(Array.from(frame),checksumRequest(b[4],b[5]|b[6]<<7,b[7])))||
       (b?.length===12&&[PACKED_CAPS,PACKED_OPEN,PACKED_READ,PACKED_END].includes(b[4])&&
-       equal(Array.from(frame),packedRequest(b[4],b[5]|b[6]<<7,b[7],b[8]|b[9]<<7)));
+       equal(Array.from(frame),packedRequest(b[4],b[5]|b[6]<<7,b[7],b[8]|b[9]<<7)))||
+      (b?.length===12&&[DRUM_PACK_CAPS,DRUM_PACK_READ].includes(b[4])&&equal(Array.from(frame),drumReadRequest(b[4],b[5]|b[6]<<7,b[7],b[8]|b[9]<<7)));
     if(!allowed)throw Error("Non-read-only MIDI command refused");
     return this.#exchange(frame,parse,timeout);
   }
@@ -149,6 +161,22 @@ export class ReadOnlyMidi {
     const after=await this.#bankCRC(bank);
     if(after.unknown||before.crc!==after.crc||crc32(bytes)!==before.crc)throw Error("Bank changed or read CRC mismatch");
     return {bytes,crc:before.crc,physicalReads:1,identity:expected,proof:{bank,nonce:token,crc:before.crc}};
+  }
+  async backupDrums(progress=()=>{}){
+    if(this.#restoreInProgress||this.active||!supportedIdentity(this.identity))throw Error("MIDI busy or unsupported firmware");
+    const expected=this.identity,token=nonce(),read=(op,sector=0,index=0)=>this.#readRequest(drumReadRequest(op,token,sector,index),f=>parseDrumRead(f,op,token,sector,index));
+    this.#restoreInProgress=true;
+    try{
+      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+      const checks=async()=>{const a=[];for(let i=0;i<56;i++){const n=nonce(),v=await this.#readRequest(checksumRequest(DRUM_CRC,n,i),f=>parseChecksum(f,DRUM_CRC,n,i));if(v.unknown)throw Error("Unknown drum sector "+i);a.push(v.crc);}return a;};
+      const before=await checks(),raw=new Uint8Array(229376);
+      await read(DRUM_PACK_CAPS);
+      for(let s=0;s<56;s++){for(let j=0;j<32;j++)raw.set(await read(DRUM_PACK_READ,s,j),s*4096+j*128);progress(s+1,56);}
+      const after=await checks();
+      for(let s=0;s<56;s++)if(before[s]!==after[s]||crc32(raw.subarray(s*4096,(s+1)*4096))!==before[s])throw Error("Drum sector CRC changed: "+s);
+      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+      return {raw,identity:expected,sectorCRCs:before,physicalReads:1};
+    }finally{this.#restoreInProgress=false;}
   }
   async backupBank(bank,progress=()=>{}){
     if(this.#restoreInProgress)throw Error("Packed restore owns MIDI");

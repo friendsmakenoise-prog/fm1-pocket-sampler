@@ -1,6 +1,7 @@
 import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel} from "./library.mjs";
+import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup} from "./library.mjs";
+import {validateArchivedDrums,inspectDrums,cryptDrums,planPad} from "./drum-plan.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle,sourceName="";
 const projectHandles=new Map(),profileHandles=new Map();
@@ -18,6 +19,8 @@ function controls(){
   $("openProject").disabled=busy||!$("projects").value;
   $("restoreSample").disabled=busy||!lib||!packedWriteIdentity(connection?.identity)||!source?.sounds.has(BANKS[Number($("restoreBank").value)]);
   $("restoreBank").disabled=busy;
+  $("drumPrepare").disabled=busy||!lib||connection?.identity!=="FM-1_825"||!source?.sounds.has("drums.bbd1");
+  $("drumPad").disabled=busy;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
 }
 function listPorts(){
@@ -75,7 +78,7 @@ $("inventory").onclick=()=>task(async()=>{
   $("progress").textContent="Inventory complete in "+((performance.now()-start)/1000).toFixed(2)+" s. CRCs are not byte-exact backup proof.";
 });
 function clearSource(message){
-  source=null;sourceName="";$("restoreStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
+  source=null;sourceName="";$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
 }
 async function listProfiles(handle){
   const result=await discoverProfiles(handle);
@@ -117,7 +120,7 @@ $("reopen").onclick=()=>task(async()=>{
   await loadLibrary(savedHandle);
 });
 function showSource(data,name){
-  source=data;sourceName=name;$("restoreStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
+  source=data;sourceName=name;$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
   $("sourceInfo").textContent= name+" · "+data.kind+" · archive hashes checked"+(data.song?" · "+(data.song.fx?"FX included":"Legacy mixer"):"")+(data.identity?" · source "+data.identity:"");
   controls();
 }
@@ -196,6 +199,25 @@ $("restoreSample").onclick=()=>task(async()=>{
     else $("restoreStatus").textContent=result.state==="unchanged"?"CRC match: no write needed.":"Cancelled; no write requested.";
     try{await listProfiles(library.root);}catch{}
   }catch(e){$("restoreStatus").textContent=e.message;}
+});
+for(let i=1;i<=16;i++)$("drumPad").add(new Option("Pad "+String(i).padStart(2,"0"),String(i)));
+$("drumPad").onchange=()=>{$("drumStatus").textContent="";};
+$("drumPrepare").onclick=()=>task(async()=>{
+  const key=Number($("drumPad").value),c=connection,library=lib,selected=source;
+  try{
+    $("drumStatus").textContent="Validating source drum kit...";
+    // Obtain permission before expensive read, while browser gesture remains valid.
+    if(await library.root.requestPermission({mode:"readwrite"})!=="granted")throw Error("Library write permission required");
+    const target=await validateArchivedDrums(selected.sounds);
+    const started=performance.now();
+    const current=await c.backupDrums((n,t)=>{$("drumStatus").textContent="Reading current kit "+n+" / "+t+" sectors";});
+    inspectDrums(cryptDrums(current.raw));
+    const saved=await saveDrumBackup(library,current);
+    const elapsed=((performance.now()-started)/1000).toFixed(2);
+    const plan=planPad(current.raw,target,key);
+    $("drumStatus").textContent=(plan.state==="unchanged"?"Pad already matches.":plan.oldName+" → "+plan.newName+" · "+plan.changes.length+" sectors · "+(plan.changes.length*32)+" packed data packets · CRC16 preserved.")+" Full drum backup saved in "+saved+" · "+elapsed+" s capture/save. No device writes.";
+    try{await listProfiles(library.root);}catch{}
+  }catch(e){$("drumStatus").textContent="Preparation stopped: "+e.message;}
 });
 controls();
 (async()=>{

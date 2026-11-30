@@ -151,6 +151,13 @@ export async function inspectProfile(dir){
     BANKS.forEach((n,i)=>need(blobs.get(n).length===SIZES[i],"Sound bank size mismatch"));
     return {kind:"Four-bank sound backup",song:null,identity:m.firmware,sounds:new Map(BANKS.map(n=>[n,blobs.get(n)]))};
   }
+  if(m.schema==="BBOY-WEB-DRUM-CRC-BACKUP-V1"){
+    const names=["drums_raw_encrypted.bin","drums.bbd1"];
+    need(["FM-1_823","FM-1_824","FM-1_825"].includes(m.firmware_identity)&&m.physical_reads===1&&m.device_crc_before_after_matched===true&&m.device_modified===false&&Array.isArray(m.sector_crcs)&&m.sector_crcs.length===56,"Invalid drum backup manifest");
+    await verifyRows(m.files,names,n=>blobs.get(n),true);
+    const raw=blobs.get(names[0]);need(names.every(n=>blobs.get(n).length===229376)&&m.sector_crcs.every((c,i)=>c===crcHex(raw.subarray(i*4096,(i+1)*4096))),"Drum backup sector mismatch");
+    return {kind:"Drum backup",song:null,identity:m.firmware_identity,sounds:new Map(names.map(n=>[n,blobs.get(n)]))};
+  }
   if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1"){
     const i=BANKS.indexOf(m.file);
     need(i>=0&&["FM-1_823","FM-1_824","FM-1_825"].includes(m.firmware_identity)&&m.physical_reads===1,"Invalid single-bank backup manifest");

@@ -1,5 +1,6 @@
 // Persistent local directory handle, permission rechecked every session.
-import {sha256,crcHex} from "./archive.mjs";
+import {sha256,crcHex,crc32} from "./archive.mjs";
+import {cryptDrums,inspectDrums} from "./drum-plan.mjs";
 function db(){return new Promise((resolve,reject)=>{
   const r=indexedDB.open("bboy-library",1);r.onupgradeneeded=()=>r.result.createObjectStore("settings");
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
@@ -59,6 +60,7 @@ export async function discoverProfiles(root,{maxDirs=3000,maxDepth=14}={}){
       if(f.size>0&&f.size<=100000)try{
         const m=JSON.parse(await f.text());
         if(m.schema==="BBOY-FM812-POSTRESTORE-NOR-BACKUP-V1")kind="Four-bank backup";
+        else if(m.schema==="BBOY-WEB-DRUM-CRC-BACKUP-V1")kind="Drum backup";
         else if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1")kind="Single-bank backup";
       }catch(e){if(!(e instanceof SyntaxError))throw e;}
     }
@@ -79,4 +81,15 @@ export function snapshotLabel(path,kind){
   const parent=parts.at(-2);
   const context=parent==="snapshots"?parts.at(-3):parent;
   return (context&&context!=="Backups"?context+" / ":"")+leaf+" · "+kind;
+}
+
+export async function saveDrumBackup(lib,result){
+  if(!["FM-1_823","FM-1_824","FM-1_825"].includes(result.identity)||result.raw.length!==229376||result.sectorCRCs.length!==56||result.physicalReads!==1)throw Error("Invalid drum backup");
+  const raw=result.raw,plain=cryptDrums(raw);inspectDrums(plain);
+  if(!result.sectorCRCs.every((c,i)=>c===crc32(raw.subarray(i*4096,(i+1)*4096))))throw Error("Drum backup CRC mismatch");
+  const name=new Date().toISOString().replace(/[-:.]/g,"")+" - Drum backup - "+crypto.randomUUID().slice(0,8);
+  const dir=await lib.backups.getDirectoryHandle(name,{create:true}),files={};
+  for(const [n,b] of [["drums_raw_encrypted.bin",raw],["drums.bbd1",plain]]){await save(dir,n,b);files[n]={bytes:b.length,sha256:await sha256(b),crc32:crcHex(b)};}
+  const manifest={schema:"BBOY-WEB-DRUM-CRC-BACKUP-V1",firmware_identity:result.identity,files,physical_reads:1,sector_crcs:result.sectorCRCs.map(c=>c.toString(16).padStart(8,"0")),device_crc_before_after_matched:true,independent_double_read_verified:false,device_modified:false};
+  await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));return name;
 }
