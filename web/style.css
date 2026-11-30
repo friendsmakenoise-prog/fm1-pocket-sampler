@@ -3,3 +3,5 @@
 
 /* Native select intrinsic sizing must not expand a grid card. */
 main>section,label,.ports{min-width:0}label{grid-template-columns:minmax(0,1fr)}select,input[type=file]{width:100%;min-width:0;max-width:100%}#sourceInfo,#profileStatus,#profilePath,#backupStatus,#compareStatus{overflow-wrap:anywhere}#profilePath{font-size:.78rem;margin:6px 0;color:#b5c1b6}header>div{min-width:0}#state{flex-shrink:0}
+
+#waveform{width:100%;height:150px;display:block;border:1px solid #536457;border-radius:4px;cursor:crosshair}.editor input:not([type=checkbox]){max-width:100%;width:100%;min-width:0}.editor input[type=checkbox]{width:auto;justify-self:start}.editor input[type=range]{accent-color:#e9aa64}#songStatus,#projectRestoreStatus,#sampleEditStatus,#synthStatus{overflow-wrap:anywhere}

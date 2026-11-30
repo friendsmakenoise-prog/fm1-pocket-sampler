@@ -1,7 +1,9 @@
 import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource} from "./library.mjs";
+import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveSong,saveEditedBank} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
+import {installEditors} from "./editors.mjs";
+import {inspectSynthBank} from "./synth-bank.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle,sourceName="",drumRecoveryLock=false;
 const projectHandles=new Map(),profileHandles=new Map();
@@ -23,6 +25,11 @@ function controls(){
   $("drumPad").disabled=busy;
   $("drumRestore").disabled=$("drumPrepare").disabled||(source?.testPad!==undefined&&source.testPad!==Number($("drumPad").value));
   $("drumTestSource").disabled=busy||!lib||connection?.identity!=="FM-1_825";
+  $("songSave").disabled=busy||!lib||!packedWriteIdentity(connection?.identity);
+  $("songRecall").disabled=busy||!lib||!source?.song||!packedWriteIdentity(connection?.identity);
+  $("projectSounds").disabled=busy||!lib||source?.kind!=="Complete project"||connection?.identity!=="FM-1_825";
+  for(const el of document.querySelectorAll(".editor button,.editor input,.editor select"))el.disabled=busy;
+  $("sampleSave").disabled=busy||!lib;$("synthSave").disabled=busy||!lib;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
   if(drumRecoveryLock||connection?.drumRecoveryRequired){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
 }
@@ -38,7 +45,7 @@ function listPorts(){
   }
   controls();
 }
-async function task(fn){if(drumRecoveryLock||connection?.drumRecoveryRequired)return;busy=true;controls();try{await fn();}catch(err){$("deviceInfo").textContent=err.message;status("Attention");}finally{busy=false;controls();}}
+async function task(fn){if(busy||drumRecoveryLock||connection?.drumRecoveryRequired)return;busy=true;controls();try{await fn();}catch(err){$("deviceInfo").textContent=err.message;status("Attention");}finally{busy=false;controls();}}
 $("access").onclick=()=>task(async()=>{
   if(!navigator.requestMIDIAccess)throw Error("Web MIDI unavailable. Use Chrome or Edge on desktop over HTTPS or localhost.");
   access=await navigator.requestMIDIAccess({sysex:true});
@@ -124,7 +131,7 @@ $("reopen").onclick=()=>task(async()=>{
   await loadLibrary(savedHandle);
 });
 function showSource(data,name){
-  source=data;sourceName=name;if(data.testPad!==undefined)$("drumPad").value=String(data.testPad);$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
+  source=data;sourceName=name;$("songStatus").textContent="";$("projectRestoreStatus").textContent="";if(data.testPad!==undefined)$("drumPad").value=String(data.testPad);$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
   $("sourceInfo").textContent= name+" · "+data.kind+" · archive hashes checked"+(data.song?" · "+(data.song.fx?"FX included":"Legacy mixer"):"")+(data.identity?" · source "+data.identity:"");
   controls();
 }
@@ -169,7 +176,7 @@ $("compare").onclick=()=>task(async()=>{
       for(const val of [r.name,r.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}
       $("differences").append(tr);
     }
-    $("compareStatus").textContent="Compared in "+((performance.now()-start)/1000).toFixed(2)+" s. "+(source.song?"Song present; RAM song comparison not implemented.":"Sound profile only.");
+    $("compareStatus").textContent="Compared in "+((performance.now()-start)/1000).toFixed(2)+" s. "+(source.song?"Song present. Use Song save & recall below.":"Sound profile only.");
   }catch(e){$("compareStatus").textContent="Comparison stopped: "+e.message;}
 });
 $("backup").onclick=()=>task(async()=>{
@@ -266,6 +273,92 @@ $("drumRestore").onclick=()=>task(async()=>{
   }catch(e){$("drumStatus").textContent=e.message;if(c.drumRecoveryRequired){drumRecoveryLock=true;status("Drum recovery required");$("deviceInfo").textContent="Do not power off, disconnect or reboot. Preserve recovery files and report the error.";}}
   finally{if(protectedWrite&&!c.drumRecoveryRequired)window.removeEventListener("beforeunload",preventUnload);}
 });
+async function permission(library){
+  if(await library.root.requestPermission({mode:"readwrite"})!=="granted")throw Error("Library write permission required");
+}
+$("songSave").onclick=()=>task(async()=>{
+  try{
+    await permission(lib);
+    const c=connection;
+    const got=await c.captureSong((n,t)=>{$("songStatus").textContent="Reading snapshot "+n+" / "+t;});
+    if(!got.record)throw Error("No valid RAM snapshot. Stop playback, return HOME and capture a snapshot with the device SAVE function first.");
+    const name=await saveSong(lib,got.record,$("songName").value);
+    await loadLibrary(lib.root);$("projects").value=name;await inspectFile(await projectHandles.get(name).getFile());
+    $("songStatus").textContent="Saved "+name+" · song and mixer/FX only, sound banks not embedded.";
+  }catch(e){$("songStatus").textContent=e.message;}
+});
+$("songRecall").onclick=()=>task(async()=>{
+  try{
+    await permission(lib);
+    const c=connection,selected=source,library=lib;
+    if(selected.kind==="Complete project"){
+      const rows=await c.inventory();
+      const differences=compareSounds(selected,rows).filter(r=>r.bank!==undefined&&r.status!=="CRC match");
+      if(differences.length)throw Error("Complete project sample/synth banks differ. Restore sounds first.");
+      const actual=inspectDrums(cryptDrums((await c.backupDrums()).raw)).pads,target=await validateArchivedDrums(selected.sounds);
+      if(actual.some((p,i)=>p.name!==target[i].name||p.audio.length!==target[i].audio.length||!p.audio.every((v,j)=>v===target[i].audio[j])))throw Error("Complete project drum sounds differ. Restore sounds first.");
+    }
+    const got=await c.restoreSong(selected.song.record,{
+      saveBackup:b=>saveSong(library,b,"Before Song"),
+      confirm:info=>window.confirm("Recall "+sourceName+" into RAM? Stop playback, release keys, return HOME. "+(info.backupPath?"Previous snapshot saved: "+info.backupPath:"No previous RAM snapshot exists.")+"\nSong-only archives do not prove actual sound content. This does not write the onboard SAVE journal."),
+      progress:(n,t)=>{$("songStatus").textContent="Recalling RAM song "+n+" / "+t;}
+    });
+    await loadLibrary(library.root);
+    $("songStatus").textContent=got.state==="verified"?"Song recalled; exact BBP1 readback verified. Use onboard SAVE to persist.":got.state==="unchanged"?"RAM snapshot already matches.":"Cancelled; previous snapshot retained.";
+  }catch(e){$("songStatus").textContent=e.message;}
+});
+$("projectSounds").onclick=()=>task(async()=>{
+  const selected=source,c=connection,library=lib,name=sourceName;
+  let completed=[],protectedWrite=false;
+  const preventUnload=e=>{e.preventDefault();e.returnValue="";};
+  try{
+    await permission(library);
+    await inspectSynthBank(selected.sounds.get(BANKS[3]));
+    const target=await validateArchivedDrums(selected.sounds);
+    const rows=await c.inventory(),bankRows=compareSounds(selected,rows).filter(r=>r.bank!==undefined&&r.status!=="CRC match");
+    const actual=inspectDrums(cryptDrums((await c.backupDrums()).raw)).pads;
+    const changed=actual.filter((p,i)=>p.name!==target[i].name||p.audio.length!==target[i].audio.length||!p.audio.every((v,j)=>v===target[i].audio[j])).sort((a,b)=>a.key-b.key);
+    // Refuse unsupported name-only changes before any sound writes.
+    for(const p of changed)if(p.audio.length===target[p.voice].audio.length&&p.audio.every((v,j)=>v===target[p.voice].audio[j]))throw Error("Name-only drum change unsupported: pad "+p.key);
+    const prior=await c.captureSong();
+    if(prior.record){const saved=await saveSong(library,prior.record,"Before Restore");$("projectRestoreStatus").textContent="Previous RAM snapshot saved: "+saved;}
+    if(!bankRows.length&&!changed.length){$("projectRestoreStatus").textContent="All archived sounds match. Recall the song below.";return;}
+    if(!window.confirm("Restore changed sounds from "+name+"?\n"+bankRows.map(r=>r.name+": "+r.status).join("\n")+"\nDrum pads: "+(changed.map(p=>p.key).join(", ")||"none")+"\nEach replacement requires its own physical confirmation. Cancel stops the remaining queue. Song recall is separate after reboot."))return;
+    for(const r of bankRows){
+      const result=await c.restoreBank(r.bank,selected.sounds.get(BANKS[r.bank]),{
+        saveBackup:b=>saveBankBackup(library,r.bank,b),
+        confirm:info=>window.confirm("Restore "+r.name+"? "+(info.unknown?"Unknown state; erased-only firmware gate.":"Original backed up: "+info.backupPath)+"\nStop playback and hold HOME + SELECT while clicking OK. Release when upload begins."),
+        progress:(p,n,t)=>{$("projectRestoreStatus").textContent=r.name+" · "+p+" "+n+" / "+t;}
+      });
+      if(result.state==="cancelled")throw Error("Cancelled remaining queue");
+      completed.push(r.name);
+    }
+    for(const p of changed){
+      const result=await c.restoreDrumPad(p.key,selected.sounds,{
+        saveBackup:(b,plan)=>saveDrumBackup(library,b,plan),
+        confirm:info=>{
+          const ok=window.confirm("Restore drum pad "+p.key+" — "+info.oldName+" → "+info.newName+"? Original and planned bank saved: "+info.backupPath+"\nBoot-critical write: maintain power and USB. Hold HOME + SELECT while clicking OK. Release once upload begins.");
+          if(ok){window.addEventListener("beforeunload",preventUnload);protectedWrite=true;}return ok;
+        },
+        progress:(phase,n,t)=>{$("projectRestoreStatus").textContent="Pad "+p.key+" · "+phase+" "+n+" / "+t;}
+      });
+      if(result.state==="cancelled")throw Error("Cancelled remaining queue");completed.push("Pad "+p.key);
+      if(protectedWrite){window.removeEventListener("beforeunload",preventUnload);protectedWrite=false;}
+    }
+    $("projectRestoreStatus").textContent="Verified: "+completed.join(", ")+". Reboot, reconnect, inspect the same project and click Recall song into RAM. No song write yet.";
+    await loadLibrary(library.root);
+  }catch(e){
+    $("projectRestoreStatus").textContent="Stopped. Completed: "+(completed.join(", ")||"none")+". "+e.message;
+    if(c.drumRecoveryRequired){drumRecoveryLock=true;status("Drum recovery required");$("deviceInfo").textContent="Keep FM-1 powered and connected. Do not reboot or retry.";}
+  }finally{if(protectedWrite&&!c.drumRecoveryRequired)window.removeEventListener("beforeunload",preventUnload);}
+});
+installEditors({getSource:()=>source,run:task,saveEdited:async(bank,bytes,name,original,meta)=>{
+  if(!lib)throw Error("Choose B-Boy Library first");await permission(lib);
+  const dir=await saveEditedBank(lib,bank,bytes,name,original,meta);
+  const checked=await inspectProfile(dir);await listProfiles(lib.root);
+  $("projects").value="";$("projectFile").value="";$("profiles").value=(bank===3?"Synth Banks/":"Samples/")+dir.name;
+  $("profilePath").textContent=$("profiles").value;showSource(checked,dir.name);$("restoreBank").value=String(bank);controls();
+}});
 controls();
 (async()=>{
   try{savedHandle=await remembered();if(!savedHandle)return;

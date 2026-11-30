@@ -24,12 +24,29 @@
 <section><h2>Back up a sound</h2><p>Read one bank using packed MIDI, check device CRC before and after, and save it directly to the library. No device writes.</p>
 <label>Bank<select id="backupBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
 <button id="backup" disabled>Back up selected bank</button><p id="backupStatus" role="status"></p></section>
-<section><h2>Restore a sound · FM824 / FM825</h2><p>Choose an inspected project or snapshot above. Restore one original A/B/C or DX7+Bass bank at a time. Existing valid sounds are backed up first. Unknown banks are accepted only if firmware proves the whole slot erased. No song or drum writes. Reboot before playing the restored bank.</p>
+<section><h2>Restore a sound · FM824 / FM825</h2><p>Choose an inspected project or snapshot above. Restore one original A/B/C or DX7+Bass bank at a time. Existing valid sounds are backed up first. Unknown banks are accepted only if firmware proves the whole slot erased. Sound panel writes only the selected bank. Reboot before playing the restored bank.</p>
 <label>Target bank<select id="restoreBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
 <button id="restoreSample" disabled>Prepare selected sound restore</button><p id="restoreStatus" role="status"></p></section>
 <section><h2>Drum restore · FM825 trial</h2><p>Inspect a complete project or drum snapshot. Prepare a selected pad without writing, or restore it with a fresh full-bank backup and exact readback. Drum writes are boot-critical: keep power and USB connected.</p>
 <label>Physical pad<select id="drumPad"></select></label>
 <button id="drumTestSource" disabled>Create test kit (no device writes)</button><p>Creates a short, quiet synthetic tone on the selected pad in a separate local kit. The current physical kit is saved first.</p>
-<button id="drumPrepare" disabled>Back up &amp; prepare pad</button> <button id="drumRestore" disabled>Restore selected pad</button><p id="drumStatus" role="status"></p></section></main>
-<footer>Development preview 0.2.9 · FM823 read-only / FM824–825 packed sound restore · No firmware updater · No network transfer of user files</footer>
+<button id="drumPrepare" disabled>Back up &amp; prepare pad</button> <button id="drumRestore" disabled>Restore selected pad</button><p id="drumStatus" role="status"></p></section>
+<section><h2>Song save &amp; recall</h2><p>Capture the device RAM snapshot or recall the selected archive. Onboard SAVE is separate. Complete projects must have matching sounds before recall.</p>
+<label>Song name<input id="songName" value="Song" maxlength="60"></label><button id="songSave" disabled>Save FM-1 song</button> <button id="songRecall" disabled>Recall song into RAM</button><p id="songStatus" role="status"></p></section>
+<section><h2>Complete project restore</h2><p>Restore only differing sounds, using existing guarded transfers. Each changed bank or pad still needs physical confirmation. Reboot and recall song separately.</p><button id="projectSounds" disabled>Restore changed project sounds</button><p id="projectRestoreStatus" role="status"></p></section>
+<section class="editor"><h2>Sample editor</h2><p>Local audio import, mono conversion, non-destructive selection and 14.4 kHz mu-law preparation. Maximum 5.333 seconds per slot.</p>
+<label>Audio file<input id="sampleFile" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg"></label>
+<canvas id="waveform" width="640" height="150" aria-label="Waveform; left click start, right click end"></canvas><p>Left click start · right click end, or enter seconds.</p>
+<label>Start (s)<input id="sampleStart" type="number" step="0.000001" min="0" value="0"></label><label>End (s)<input id="sampleEnd" type="number" step="0.000001" min="0" value="0"></label>
+<label>Zoom<input id="sampleZoom" type="range" min="1" max="32" value="1"></label><label>Pan<input id="samplePan" type="range" min="0" max="100" value="0"></label>
+<label>Gain (0–4)<input id="sampleGain" type="number" min="0" max="4" step=".1" value="1"></label><label><span>Normalise</span><input id="sampleNormalize" type="checkbox"></label><label>Fade in/out (ms)<input id="sampleFade" type="number" min="0" max="1000" value="5"></label>
+<button id="sampleAudition">Audition selection</button> <button id="sampleEncoded">Audition prepared audio</button> <button id="sampleStop">Stop</button>
+<label>Target<select id="sampleTarget"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option></select></label>
+<button id="sampleSave" disabled>Save prepared sample</button><p id="sampleEditStatus" role="status"></p></section>
+<section class="editor"><h2>Synth bank editor</h2><p>Load the selected project or sound snapshot as a working copy. Replace, rename or duplicate mapped DX7 and Bass presets without changing other slots.</p><button id="synthLoad">Load selected synth bank</button>
+<label>Target preset<select id="synthTarget"></select></label><label>Preset name<input id="synthName" maxlength="10"></label><button id="synthRename">Rename preset</button>
+<label>Copy from preset<select id="synthCopy"></select></label><button id="synthDuplicate">Duplicate into target</button>
+<label>Import DX7 .syx<input id="synthSyx" type="file" accept=".syx"></label><label>Imported voice<select id="synthVoice"></select></label><button id="synthReplace">Replace target voice</button>
+<button id="synthSave" disabled>Save edited synth bank</button><p id="synthStatus" role="status"></p></section></main>
+<footer>Development preview 0.3.0 · FM823 read-only / FM824–825 packed sound restore · No firmware updater · No network transfer of user files</footer>
 <script type="module" src="app.mjs"></script></body></html>

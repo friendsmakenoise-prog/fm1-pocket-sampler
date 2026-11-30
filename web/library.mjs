@@ -126,7 +126,7 @@ export async function saveSong(lib,raw,name="Song"){
   const file=title+" - "+new Date().toISOString().replace(/[:.]/g,"")+" - "+crypto.randomUUID().slice(0,8)+".bboyproj";
   await save(lib.projects,file,await songZip(raw));return file;
 }
-export async function saveEditedBank(lib,bank,bytes,name,original=null){
+export async function saveEditedBank(lib,bank,bytes,name,original=null,metadata=null){
   const file=["A.ulaw","B.ulaw","C.ulaw","dx7_bass_bank.bin"][bank];
   if(!file||bytes.length!==(bank===3?8192:76800))throw Error("Edited bank size invalid");
   const root=await lib.root.getDirectoryHandle(bank===3?"Synth Banks":"Samples",{create:true});
@@ -135,6 +135,7 @@ export async function saveEditedBank(lib,bank,bytes,name,original=null){
   await save(dir,file,bytes);
   const manifest={schema:"BBOY-WEB-EDITED-BANK-V1",device_modified:false,physical_backup:false,file,bytes:bytes.length,sha256:await sha256(bytes),crc32:crcHex(bytes)};
   if(original){await save(dir,"source-audio.bin",original);manifest.original_sha256=await sha256(original);}
+  if(metadata)manifest.sample_preparation=metadata;
   await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));
   return dir;
 }
