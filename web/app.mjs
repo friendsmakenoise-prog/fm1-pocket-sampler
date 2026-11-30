@@ -89,7 +89,7 @@ $("inventory").onclick=()=>task(async()=>{
   $("progress").textContent="Inventory complete in "+((performance.now()-start)/1000).toFixed(2)+" s. CRCs are not byte-exact backup proof.";
 });
 function clearSource(message){
-  source=null;sourceName="";$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
+  source=null;sourceName="";$("songStatus").textContent="";$("projectRestoreStatus").textContent="";$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
 }
 async function listProfiles(handle){
   const result=await discoverProfiles(handle);
@@ -322,7 +322,7 @@ $("projectSounds").onclick=()=>task(async()=>{
     for(const p of changed)if(p.audio.length===target[p.voice].audio.length&&p.audio.every((v,j)=>v===target[p.voice].audio[j]))throw Error("Name-only drum change unsupported: pad "+p.key);
     const prior=await c.captureSong();
     if(prior.record){const saved=await saveSong(library,prior.record,"Before Restore");$("projectRestoreStatus").textContent="Previous RAM snapshot saved: "+saved;}
-    if(!bankRows.length&&!changed.length){$("projectRestoreStatus").textContent="All archived sounds match. Recall the song below.";return;}
+    if(!bankRows.length&&!changed.length){$("projectRestoreStatus").textContent="All archived sounds match. Recall the song in Song save & recall.";return;}
     if(!window.confirm("Restore changed sounds from "+name+"?\n"+bankRows.map(r=>r.name+": "+r.status).join("\n")+"\nDrum pads: "+(changed.map(p=>p.key).join(", ")||"none")+"\nEach replacement requires its own physical confirmation. Cancel stops the remaining queue. Song recall is separate after reboot."))return;
     for(const r of bankRows){
       const result=await c.restoreBank(r.bank,selected.sounds.get(BANKS[r.bank]),{
