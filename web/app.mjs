@@ -3,7 +3,7 @@ import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad} from "./drum-plan.mjs";
 const $=id=>document.getElementById(id);
-let access,connection,busy=false,lib,source,savedHandle,sourceName="";
+let access,connection,busy=false,lib,source,savedHandle,sourceName="",drumRecoveryLock=false;
 const projectHandles=new Map(),profileHandles=new Map();
 function status(t){$("state").textContent=t;}
 function controls(){
@@ -22,7 +22,7 @@ function controls(){
   $("drumPrepare").disabled=busy||!lib||connection?.identity!=="FM-1_825"||!source?.sounds.has("drums.bbd1");
   $("drumPad").disabled=busy;
   $("drumRestore").disabled=$("drumPrepare").disabled;
-  if(connection?.drumRecoveryRequired){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
+  if(drumRecoveryLock||connection?.drumRecoveryRequired){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
 }
 function listPorts(){
@@ -37,12 +37,13 @@ function listPorts(){
   }
   controls();
 }
-async function task(fn){if(connection?.drumRecoveryRequired)return;busy=true;controls();try{await fn();}catch(err){$("deviceInfo").textContent=err.message;status("Attention");}finally{busy=false;controls();}}
+async function task(fn){if(drumRecoveryLock||connection?.drumRecoveryRequired)return;busy=true;controls();try{await fn();}catch(err){$("deviceInfo").textContent=err.message;status("Attention");}finally{busy=false;controls();}}
 $("access").onclick=()=>task(async()=>{
   if(!navigator.requestMIDIAccess)throw Error("Web MIDI unavailable. Use Chrome or Edge on desktop over HTTPS or localhost.");
   access=await navigator.requestMIDIAccess({sysex:true});
   access.onstatechange=()=>{
     if(connection&&(connection.input.state!=="connected"||connection.output.state!=="connected")){
+      if(connection.drumRecoveryRequired||drumRecoveryLock){drumRecoveryLock=true;status("Drum recovery required");$("deviceInfo").textContent="Connection lost during drum recovery. Keep device powered; report error.";controls();return;}
       connection.cancel();connection=null;status("Disconnected");$("deviceInfo").textContent="Device disconnected.";
     }
     listPorts();controls();
@@ -243,7 +244,7 @@ $("drumRestore").onclick=()=>task(async()=>{
     $("drumStatus").textContent=result.state==="verified"?"Pad "+key+" restored: "+result.name+" · "+result.sectors+" sectors · exact full-bank readback and firmware boot CRC checks passed · "+((performance.now()-started)/1000).toFixed(2)+" s including backup, confirmation and verification. Test playback before reboot.":result.state==="unchanged"?"Pad already matches. No device writes.":"Cancelled. No device writes. Backup retained.";
     if(result.state==="verified"){$("differences").replaceChildren();$("compareStatus").textContent="Comparison needs refreshing after restore.";}
     try{await listProfiles(library.root);}catch{}
-  }catch(e){$("drumStatus").textContent=e.message;if(c.drumRecoveryRequired){status("Drum recovery required");$("deviceInfo").textContent="Do not power off, disconnect or reboot. Preserve recovery files and report the error.";}}
+  }catch(e){$("drumStatus").textContent=e.message;if(c.drumRecoveryRequired){drumRecoveryLock=true;status("Drum recovery required");$("deviceInfo").textContent="Do not power off, disconnect or reboot. Preserve recovery files and report the error.";}}
   finally{if(protectedWrite&&!c.drumRecoveryRequired)window.removeEventListener("beforeunload",preventUnload);}
 });
 controls();
