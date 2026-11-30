@@ -151,6 +151,11 @@ export async function inspectProfile(dir){
     BANKS.forEach((n,i)=>need(blobs.get(n).length===SIZES[i],"Sound bank size mismatch"));
     return {kind:"Four-bank sound backup",song:null,identity:m.firmware,sounds:new Map(BANKS.map(n=>[n,blobs.get(n)]))};
   }
+  if(m.schema==="BBOY-WEB-EDITED-BANK-V1"){
+    const i=BANKS.indexOf(m.file),b=blobs.get(m.file);
+    need(i>=0&&b&&b.length===SIZES[i]&&m.bytes===b.length&&m.sha256===await sha256(b)&&m.crc32===crcHex(b)&&m.device_modified===false&&m.physical_backup===false,"Invalid edited bank");
+    return {kind:"Edited sound (local)",song:null,sounds:new Map([[m.file,b]])};
+  }
   if(m.schema==="BBOY-WEB-DRUM-TEST-SOURCE-V1"){
     const names=["drums_raw_encrypted.bin","drums.bbd1"];
     need(m.source==="synthetic_test_tone"&&m.physical_backup===false&&m.device_modified===false&&Number.isInteger(m.physical_pad)&&m.physical_pad>=1&&m.physical_pad<=16&&typeof m.original_backup==="string"&&/^Backups\/[^/\\]+$/.test(m.original_backup)&&/^[0-9a-f]{64}$/.test(m.original_raw_sha256),"Invalid synthetic test source manifest");

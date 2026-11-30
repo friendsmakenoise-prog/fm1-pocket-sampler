@@ -1,4 +1,5 @@
-import {crc32} from "./archive.mjs";
+import {crc32,parseSong,hex} from "./archive.mjs";
+import * as song from "./song-sync.mjs";
 import * as write from "./packed-restore-codec.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
 import * as drum from "./drum-write-codec.mjs";
@@ -110,7 +111,8 @@ export class ReadOnlyMidi {
       (b?.length===12&&[PACKED_CAPS,PACKED_OPEN,PACKED_READ,PACKED_END].includes(b[4])&&
        equal(Array.from(frame),packedRequest(b[4],b[5]|b[6]<<7,b[7],b[8]|b[9]<<7)))||
       (b?.length===12&&[DRUM_PACK_CAPS,DRUM_PACK_READ].includes(b[4])&&equal(Array.from(frame),drumReadRequest(b[4],b[5]|b[6]<<7,b[7],b[8]|b[9]<<7)));
-    if(!allowed)throw Error("Non-read-only MIDI command refused");
+    const songRead=b&&b[0]===125&&b[1]===66&&b[2]===66&&b[3]===1&&[song.INFO,song.READ].includes(b[4])&&equal(Array.from(frame),song.songPacket(b[4],b[5]|b[6]<<7,b[4]===song.READ?(b[7]|b[8]<<7):0));
+    if(!allowed&&!songRead)throw Error("Non-read-only MIDI command refused");
     return this.#exchange(frame,parse,timeout);
   }
   #exchange(frame,parse,timeout=4000){
@@ -166,6 +168,48 @@ export class ReadOnlyMidi {
     const after=await this.#bankCRC(bank);
     if(after.unknown||before.crc!==after.crc||crc32(bytes)!==before.crc)throw Error("Bank changed or read CRC mismatch");
     return {bytes,crc:before.crc,physicalReads:1,identity:expected,proof:{bank,nonce:token,crc:before.crc}};
+  }
+  async #readSong(expected,progress=()=>{}){
+    if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+    const token=nonce(),read=(op,index=0)=>this.#readRequest(song.songPacket(op,token,index),f=>song.songReply(f,op,token,index));
+    const info=await read(song.INFO),bankSha=hex(info.data);
+    if(info.empty)return {record:null,bankSha};
+    const raw=new Uint8Array(Math.ceil(info.ack/32)*32);
+    for(let i=0;i<raw.length/32;i++){raw.set((await read(song.READ,i)).data,i*32);progress(Math.min((i+1)*32,info.ack),info.ack);}
+    const record=raw.slice(0,info.ack);
+    if(parseSong(record).bankSha!==bankSha)throw Error("Song bank tag mismatch");
+    if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+    return {record,bankSha};
+  }
+  async captureSong(progress=()=>{}){
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(this.identity))throw Error("FM824/825 and idle MIDI required");
+    this.#restoreInProgress=true;
+    try{return await this.#readSong(this.identity,progress);}finally{this.#restoreInProgress=false;}
+  }
+  async restoreSong(raw,{saveBackup,confirm,progress=()=>{}}={}){
+    const expected=this.identity;
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(expected)||!(raw instanceof Uint8Array)||typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("Song restore unavailable");
+    const record=raw.slice(),parsed=parseSong(record),token=nonce();
+    this.#restoreInProgress=true;let begun=false,backupPath=null;
+    const send=(op,index=0,data)=>this.#exchange(song.songPacket(op,token,index,data),f=>song.songReply(f,op,token,index),8000);
+    try{
+      const prior=await this.#readSong(expected);
+      if(prior.bankSha!==parsed.bankSha)throw Error("Device project bank tag differs; no RAM write");
+      if(prior.record&&equal(prior.record,record))return {state:"unchanged"};
+      if(prior.record){backupPath=await saveBackup(prior.record.slice());if(typeof backupPath!=="string"||!backupPath)throw Error("Previous song not saved");}
+      if(await confirm({backupPath,empty:!prior.record})!==true)return {state:"cancelled",backupPath};
+      const check=await this.#readSong(expected);
+      if(check.bankSha!==prior.bankSha||!!check.record!==!!prior.record||(check.record&&!equal(check.record,prior.record)))throw Error("RAM snapshot changed since backup");
+      begun=true;await send(song.BEGIN,record.length);
+      const blocks=Math.ceil(record.length/32);
+      for(let i=0;i<blocks;i++){const b=new Uint8Array(32);b.set(record.subarray(i*32,(i+1)*32));await send(song.WRITE,i,b);progress(Math.min((i+1)*32,record.length),record.length);}
+      if((await send(song.COMMIT)).ack!==blocks)throw Error("COMMIT count mismatch");
+      const got=await this.#readSong(expected);
+      if(!got.record||!equal(got.record,record))throw Error("Song exact readback mismatch");
+      return {state:"verified",backupPath};
+    }catch(e){if(begun){try{await send(song.ABORT);}catch{}}
+      throw Error((begun?"RAM recall failed; previous saved snapshot may need restoring. ":"No song BEGIN sent. ")+e.message+(backupPath?" Backup: "+backupPath:""));
+    }finally{this.#restoreInProgress=false;}
   }
   async #drumChecks(){
     const a=[];

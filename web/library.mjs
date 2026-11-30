@@ -1,6 +1,7 @@
 // Persistent local directory handle, permission rechecked every session.
 import {sha256,crcHex,crc32} from "./archive.mjs";
 import {cryptDrums,inspectDrums} from "./drum-plan.mjs";
+import {songZip} from "./song-sync.mjs";
 function db(){return new Promise((resolve,reject)=>{
   const r=indexedDB.open("bboy-library",1);r.onupgradeneeded=()=>r.result.createObjectStore("settings");
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
@@ -62,6 +63,7 @@ export async function discoverProfiles(root,{maxDirs=3000,maxDepth=14}={}){
         if(m.schema==="BBOY-FM812-POSTRESTORE-NOR-BACKUP-V1")kind="Four-bank backup";
         else if(m.schema==="BBOY-WEB-DRUM-CRC-BACKUP-V1")kind="Drum backup";
         else if(m.schema==="BBOY-WEB-DRUM-TEST-SOURCE-V1")kind="Synthetic test kit";
+        else if(m.schema==="BBOY-WEB-EDITED-BANK-V1")kind="Edited sound";
         else if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1")kind="Single-bank backup";
       }catch(e){if(!(e instanceof SyntaxError))throw e;}
     }
@@ -117,4 +119,22 @@ export async function saveTestDrumSource(lib,result,plan,originalPath){
   const manifest={schema:"BBOY-WEB-DRUM-TEST-SOURCE-V1",source:"synthetic_test_tone",physical_backup:false,device_modified:false,physical_pad:plan.key,original_backup:"Backups/"+originalPath,original_raw_sha256:await sha256(result.raw),files};
   await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));
   return {dir,path:"Drum Kits/"+name};
+}
+
+export async function saveSong(lib,raw,name="Song"){
+  const title=String(name).replace(/[^a-zA-Z0-9 _-]/g," ").trim().slice(0,60)||"Song";
+  const file=title+" - "+new Date().toISOString().replace(/[:.]/g,"")+" - "+crypto.randomUUID().slice(0,8)+".bboyproj";
+  await save(lib.projects,file,await songZip(raw));return file;
+}
+export async function saveEditedBank(lib,bank,bytes,name,original=null){
+  const file=["A.ulaw","B.ulaw","C.ulaw","dx7_bass_bank.bin"][bank];
+  if(!file||bytes.length!==(bank===3?8192:76800))throw Error("Edited bank size invalid");
+  const root=await lib.root.getDirectoryHandle(bank===3?"Synth Banks":"Samples",{create:true});
+  const title=String(name).replace(/[^a-zA-Z0-9 _-]/g," ").trim().slice(0,50)||"Edited bank";
+  const dir=await root.getDirectoryHandle(title+" - "+crypto.randomUUID(),{create:true});
+  await save(dir,file,bytes);
+  const manifest={schema:"BBOY-WEB-EDITED-BANK-V1",device_modified:false,physical_backup:false,file,bytes:bytes.length,sha256:await sha256(bytes),crc32:crcHex(bytes)};
+  if(original){await save(dir,"source-audio.bin",original);manifest.original_sha256=await sha256(original);}
+  await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));
+  return dir;
 }
