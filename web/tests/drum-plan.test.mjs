@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {cryptDrums,inspectDrums,inspectKit,planPad,crc16} from "../drum-plan.mjs";
+import {cryptDrums,inspectDrums,inspectKit,planPad,crc16,makeTestDrumSource} from "../drum-plan.mjs";
 import {drumReadRequest,parseDrumRead,ReadOnlyMidi,pack7} from "../protocol.mjs";
 import {pack128} from "../packed-restore-codec.mjs";
 import {crc32} from "../archive.mjs";
@@ -34,4 +34,21 @@ test("read-only physical drum capture checks all 56 sectors twice",async()=>{
   const c=new ReadOnlyMidi(input,output);c.identity="FM-1_825";
   assert.deepEqual((await c.backupDrums()).raw,raw);assert.equal(reads,1792);assert.equal(checks,112);
   assert.throws(()=>drumReadRequest(41,1,56,0));assert.throws(()=>drumReadRequest(41,1,0,32));
+});
+
+test("synthetic test source changes exactly one pad, preserves old bytes and region CRC",async()=>{
+  const raw=await load("drum-old.raw"),before=raw.slice(),old=inspectDrums(cryptDrums(raw)).pads;
+  for(const key of [1,16]){
+    const plan=makeTestDrumSource(raw,key),next=inspectDrums(plan.plain).pads;
+    assert.deepEqual(raw,before);assert.equal(plan.state,"prepared");
+    assert.equal(crc16(plan.plain),crc16(cryptDrums(raw)));
+    assert.deepEqual(plan.changes.map(s=>s.sector).slice(-2),[0,1]);
+    for(let i=0;i<16;i++){
+      if(old[i].key===key){assert.equal(next[i].name,"TEST TONE");assert.notDeepEqual(next[i].audio,old[i].audio);assert.equal(next[i].audio.length,Math.round(old[i].rate*0.12));}
+      else assert.deepEqual(next[i],old[i]);
+    }
+    const back=planPad(plan.raw,old,key);assert.equal(back.state,"prepared");
+    assert.deepEqual(inspectDrums(back.plain).pads,old);
+    assert.throws(()=>makeTestDrumSource(plan.raw,key),/already present/);
+  }
 });

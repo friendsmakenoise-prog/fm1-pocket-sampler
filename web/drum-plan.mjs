@@ -100,3 +100,23 @@ export function planPad(oldRaw,target,key){
   need(changes.length>=3&&changes.at(-2).sector===0&&changes.at(-1).sector===1&&crc32(old)!==crc32(next),"Firmware requires audio then both metadata sectors");
   return {state:"prepared",key,oldName:p.name,newName:t.name,oldCRC:crc32(old),newCRC:crc32(next),crc16:before,nonce,changes,plain:next,raw:nextRaw};
 }
+
+// A deliberately short, low-level synthetic tone; never modifies the source.
+// Standard G.711 mu-law encoding, with the pad's existing sample rate.
+export function makeTestDrumSource(raw,key){
+  need(Number.isInteger(key)&&key>=1&&key<=16,"Choose physical pad 1–16");
+  const pads=inspectDrums(cryptDrums(raw)).pads,v=KEY_TO_VOICE[key-1],p=pads[v];
+  const n=Math.min(p.cap,Math.round(p.rate*0.12));
+  const audio=Uint8Array.from({length:n},(_,i)=>{
+    const t=i/p.rate,envelope=Math.min(1,t/0.005)*Math.exp(-t/0.035)*Math.min(1,(n-i)/(p.rate*0.008));
+    const sample=Math.round(5500*envelope*Math.sin(2*Math.PI*330*t));
+    let x=Math.min(32635,Math.abs(sample))+132,exponent=7,mask=0x4000;
+    while(exponent>0&&!(x&mask)){exponent--;mask>>=1;}
+    return (~((sample<0?128:0)|(exponent<<4)|((x>>(exponent+3))&15)))&255;
+  });
+  need(!equal(audio,p.audio),"Test sound already present; restore the original backup first or choose another pad");
+  const target=pads.map((x,i)=>i===v?{...x,name:"TEST TONE",audio}:x);
+  const plan=planPad(raw,target,key);
+  need(plan.state==="prepared","Test plan did not change the selected pad");
+  return plan;
+}

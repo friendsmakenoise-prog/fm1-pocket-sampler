@@ -29,6 +29,7 @@
 <button id="restoreSample" disabled>Prepare selected sound restore</button><p id="restoreStatus" role="status"></p></section>
 <section><h2>Drum restore · FM825 trial</h2><p>Inspect a complete project or drum snapshot. Prepare a selected pad without writing, or restore it with a fresh full-bank backup and exact readback. Drum writes are boot-critical: keep power and USB connected.</p>
 <label>Physical pad<select id="drumPad"></select></label>
+<button id="drumTestSource" disabled>Create test kit (no device writes)</button><p>Creates a short, quiet synthetic tone on the selected pad in a separate local kit. The current physical kit is saved first.</p>
 <button id="drumPrepare" disabled>Back up &amp; prepare pad</button> <button id="drumRestore" disabled>Restore selected pad</button><p id="drumStatus" role="status"></p></section></main>
-<footer>Development preview 0.2.8 · FM823 read-only / FM824–825 packed sound restore · No firmware updater · No network transfer of user files</footer>
+<footer>Development preview 0.2.9 · FM823 read-only / FM824–825 packed sound restore · No firmware updater · No network transfer of user files</footer>
 <script type="module" src="app.mjs"></script></body></html>

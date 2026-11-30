@@ -1,7 +1,7 @@
 import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup} from "./library.mjs";
-import {validateArchivedDrums,inspectDrums,cryptDrums,planPad} from "./drum-plan.mjs";
+import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource} from "./library.mjs";
+import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle,sourceName="",drumRecoveryLock=false;
 const projectHandles=new Map(),profileHandles=new Map();
@@ -21,9 +21,10 @@ function controls(){
   $("restoreBank").disabled=busy;
   $("drumPrepare").disabled=busy||!lib||connection?.identity!=="FM-1_825"||!source?.sounds.has("drums.bbd1");
   $("drumPad").disabled=busy;
-  $("drumRestore").disabled=$("drumPrepare").disabled;
-  if(drumRecoveryLock||connection?.drumRecoveryRequired){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
+  $("drumRestore").disabled=$("drumPrepare").disabled||(source?.testPad!==undefined&&source.testPad!==Number($("drumPad").value));
+  $("drumTestSource").disabled=busy||!lib||connection?.identity!=="FM-1_825";
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
+  if(drumRecoveryLock||connection?.drumRecoveryRequired){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
 }
 function listPorts(){
   if(!access||connection||busy)return;
@@ -123,7 +124,7 @@ $("reopen").onclick=()=>task(async()=>{
   await loadLibrary(savedHandle);
 });
 function showSource(data,name){
-  source=data;sourceName=name;$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
+  source=data;sourceName=name;if(data.testPad!==undefined)$("drumPad").value=String(data.testPad);$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
   $("sourceInfo").textContent= name+" · "+data.kind+" · archive hashes checked"+(data.song?" · "+(data.song.fx?"FX included":"Legacy mixer"):"")+(data.identity?" · source "+data.identity:"");
   controls();
 }
@@ -204,7 +205,25 @@ $("restoreSample").onclick=()=>task(async()=>{
   }catch(e){$("restoreStatus").textContent=e.message;}
 });
 for(let i=1;i<=16;i++)$("drumPad").add(new Option("Pad "+String(i).padStart(2,"0"),String(i)));
-$("drumPad").onchange=()=>{$("drumStatus").textContent="";};
+$("drumPad").onchange=()=>{$("drumStatus").textContent="";controls();};
+$("drumTestSource").onclick=()=>task(async()=>{
+  const key=Number($("drumPad").value),c=connection,library=lib;
+  try{
+    if(await library.root.requestPermission({mode:"readwrite"})!=="granted")throw Error("Library write permission required");
+    $("drumStatus").textContent="Capturing original drum bank for a synthetic test source...";
+    const current=await c.backupDrums((n,t)=>{$("drumStatus").textContent="Reading original kit "+n+" / "+t+" sectors";});
+    const original=await saveDrumBackup(library,current);
+    const plan=makeTestDrumSource(current.raw,key);
+    const created=await saveTestDrumSource(library,current,plan,original);
+    const checked=await inspectProfile(created.dir);
+    await validateArchivedDrums(checked.sounds);
+    await listProfiles(library.root);
+    $("projects").value="";$("projectFile").value="";
+    $("profiles").value=created.path;$("profilePath").textContent=created.path;
+    showSource(checked,created.dir.name);
+    $("drumStatus").textContent="Test source ready and selected: Pad "+key+" → TEST TONE · "+plan.changes.length+" sectors. Original saved in Backups/"+original+". No device writes. To restore the original later, select that Drum backup and the same pad.";
+  }catch(e){$("drumStatus").textContent="Test source creation stopped: "+e.message;}
+});
 $("drumPrepare").onclick=()=>task(async()=>{
   const key=Number($("drumPad").value),c=connection,library=lib,selected=source;
   try{
