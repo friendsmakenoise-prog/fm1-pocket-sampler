@@ -21,6 +21,8 @@ function controls(){
   $("restoreBank").disabled=busy;
   $("drumPrepare").disabled=busy||!lib||connection?.identity!=="FM-1_825"||!source?.sounds.has("drums.bbd1");
   $("drumPad").disabled=busy;
+  $("drumRestore").disabled=$("drumPrepare").disabled;
+  if(connection?.drumRecoveryRequired){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
 }
 function listPorts(){
@@ -35,7 +37,7 @@ function listPorts(){
   }
   controls();
 }
-async function task(fn){busy=true;controls();try{await fn();}catch(err){$("deviceInfo").textContent=err.message;status("Attention");}finally{busy=false;controls();}}
+async function task(fn){if(connection?.drumRecoveryRequired)return;busy=true;controls();try{await fn();}catch(err){$("deviceInfo").textContent=err.message;status("Attention");}finally{busy=false;controls();}}
 $("access").onclick=()=>task(async()=>{
   if(!navigator.requestMIDIAccess)throw Error("Web MIDI unavailable. Use Chrome or Edge on desktop over HTTPS or localhost.");
   access=await navigator.requestMIDIAccess({sysex:true});
@@ -214,10 +216,35 @@ $("drumPrepare").onclick=()=>task(async()=>{
     inspectDrums(cryptDrums(current.raw));
     const saved=await saveDrumBackup(library,current);
     const elapsed=((performance.now()-started)/1000).toFixed(2);
+    const actual=inspectDrums(cryptDrums(current.raw)).pads;
+    const changed=actual.filter((p,i)=>p.name!==target[i].name||p.audio.length!==target[i].audio.length||!p.audio.every((v,j)=>v===target[i].audio[j])).map(p=>String(p.key).padStart(2,"0")).sort();
     const plan=planPad(current.raw,target,key);
-    $("drumStatus").textContent=(plan.state==="unchanged"?"Pad already matches.":plan.oldName+" → "+plan.newName+" · "+plan.changes.length+" sectors · "+(plan.changes.length*32)+" packed data packets · CRC16 preserved.")+" Full drum backup saved in "+saved+" · "+elapsed+" s capture/save. No device writes.";
+    $("drumStatus").textContent=(plan.state==="unchanged"?"Pad already matches.":plan.oldName+" → "+plan.newName+" · "+plan.changes.length+" sectors · "+(plan.changes.length*32)+" packed data packets · CRC16 preserved.")+" Full drum backup saved in "+saved+" · "+elapsed+" s capture/save. Different pads: "+(changed.join(", ")||"none")+". No device writes.";
     try{await listProfiles(library.root);}catch{}
   }catch(e){$("drumStatus").textContent="Preparation stopped: "+e.message;}
+});
+$("drumRestore").onclick=()=>task(async()=>{
+  const key=Number($("drumPad").value),c=connection,library=lib,selected=source;
+  const started=performance.now();
+  $("drumStatus").textContent="Validating and preparing pad "+key+"...";
+  const preventUnload=e=>{e.preventDefault();e.returnValue="";};
+  let protectedWrite=false;
+  try{
+    if(await library.root.requestPermission({mode:"readwrite"})!=="granted")throw Error("Library write permission required");
+    const result=await c.restoreDrumPad(key,selected.sounds,{
+      saveBackup:(b,p)=>saveDrumBackup(library,b,p),
+      confirm:info=>{
+        const ok=window.confirm("FM825 experimental drum write — Pad "+key+"\n"+info.oldName+" → "+info.newName+"\n"+info.sectors+" sectors, full original and planned bank saved:\nBackups / "+info.backupPath+"\n\nKeep stable power and USB connected. A failed/interrupted drum write may prevent boot; independent boot recovery is not proven. Do not close this page, switch firmware or power off. Stop playback, release musical keys, return HOME. Hold HOME + SELECT and click OK, then release the chord once writing begins.");
+        if(ok){window.addEventListener("beforeunload",preventUnload);protectedWrite=true;}
+        return ok;
+      },
+      progress:(phase,n,t)=>{$("drumStatus").textContent=phase+" "+n+" / "+t+" · Pad "+key;},
+    });
+    $("drumStatus").textContent=result.state==="verified"?"Pad "+key+" restored: "+result.name+" · "+result.sectors+" sectors · exact full-bank readback and firmware boot CRC checks passed · "+((performance.now()-started)/1000).toFixed(2)+" s including backup, confirmation and verification. Test playback before reboot.":result.state==="unchanged"?"Pad already matches. No device writes.":"Cancelled. No device writes. Backup retained.";
+    if(result.state==="verified"){$("differences").replaceChildren();$("compareStatus").textContent="Comparison needs refreshing after restore.";}
+    try{await listProfiles(library.root);}catch{}
+  }catch(e){$("drumStatus").textContent=e.message;if(c.drumRecoveryRequired){status("Drum recovery required");$("deviceInfo").textContent="Do not power off, disconnect or reboot. Preserve recovery files and report the error.";}}
+  finally{if(protectedWrite&&!c.drumRecoveryRequired)window.removeEventListener("beforeunload",preventUnload);}
 });
 controls();
 (async()=>{

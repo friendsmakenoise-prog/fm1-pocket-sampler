@@ -20,15 +20,15 @@
 <button id="openProfile" disabled>Inspect sound snapshot</button> <button id="profile">Find snapshots in another folder</button><p id="profileStatus" role="status"></p>
 <details><summary>Recovery project archives</summary><ul id="recovery"></ul></details></section>
 <section><h2>Project / sound comparison</h2><p id="sourceInfo" role="status">Open a project or sound profile to compare its sound data with the FM-1.</p>
-<button id="compare" disabled>Compare with FM-1</button><p id="compareStatus" role="status"></p><table><thead><tr><th>Component</th><th>Comparison</th></tr></thead><tbody id="differences"></tbody></table><p>CRC matches are not byte-exact proof. Archive checks here cover hashes, sizes, project structure and FX; Drum preparation validates kit semantics; drum writes remain disabled. DX7+Bass bank is validated before upload.</p></section>
+<button id="compare" disabled>Compare with FM-1</button><p id="compareStatus" role="status"></p><table><thead><tr><th>Component</th><th>Comparison</th></tr></thead><tbody id="differences"></tbody></table><p>CRC matches are not byte-exact proof. Archive checks here cover hashes, sizes, project structure and FX; Drum preparation validates kit semantics; one-pad drum trial available on FM825. DX7+Bass bank is validated before upload.</p></section>
 <section><h2>Back up a sound</h2><p>Read one bank using packed MIDI, check device CRC before and after, and save it directly to the library. No device writes.</p>
 <label>Bank<select id="backupBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
 <button id="backup" disabled>Back up selected bank</button><p id="backupStatus" role="status"></p></section>
 <section><h2>Restore a sound · FM824 / FM825</h2><p>Choose an inspected project or snapshot above. Restore one original A/B/C or DX7+Bass bank at a time. Existing valid sounds are backed up first. Unknown banks are accepted only if firmware proves the whole slot erased. No song or drum writes. Reboot before playing the restored bank.</p>
 <label>Target bank<select id="restoreBank"><option value="0">Sample A</option><option value="1">Sample B</option><option value="2">Sample C</option><option value="3">DX7 + Bass</option></select></label>
 <button id="restoreSample" disabled>Prepare selected sound restore</button><p id="restoreStatus" role="status"></p></section>
-<section><h2>Drum preparation · FM825</h2><p>Inspect a complete project or drum snapshot. Capture all 56 physical sectors and save a verified local backup, then calculate a CRC-neutral change for one selected pad. This preview cannot write drums.</p>
+<section><h2>Drum restore · FM825 trial</h2><p>Inspect a complete project or drum snapshot. Prepare a selected pad without writing, or restore it with a fresh full-bank backup and exact readback. Drum writes are boot-critical: keep power and USB connected.</p>
 <label>Physical pad<select id="drumPad"></select></label>
-<button id="drumPrepare" disabled>Back up &amp; prepare pad</button><p id="drumStatus" role="status"></p></section></main>
-<footer>Development preview 0.2.7 · FM823 read-only / FM824–825 packed sound restore · No firmware updater · No network transfer of user files</footer>
+<button id="drumPrepare" disabled>Back up &amp; prepare pad</button> <button id="drumRestore" disabled>Restore selected pad</button><p id="drumStatus" role="status"></p></section></main>
+<footer>Development preview 0.2.8 · FM823 read-only / FM824–825 packed sound restore · No firmware updater · No network transfer of user files</footer>
 <script type="module" src="app.mjs"></script></body></html>

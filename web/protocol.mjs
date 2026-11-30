@@ -1,6 +1,8 @@
 import {crc32} from "./archive.mjs";
 import * as write from "./packed-restore-codec.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
+import * as drum from "./drum-write-codec.mjs";
+import {validateArchivedDrums,planPad,cryptDrums,inspectDrums} from "./drum-plan.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
 export const packedWriteIdentity=id=>id==="FM-1_824"||id==="FM-1_825";
@@ -90,9 +92,12 @@ export function parseDrumRead(frame,op,token,sector=0,index=0){
 export function nonce(){const n=new Uint16Array(1);crypto.getRandomValues(n);return (n[0]%16383)+1;}
 export class ReadOnlyMidi {
   #restoreInProgress=false;
+  #drumRecoveryRequired=false;
+  get drumRecoveryRequired(){return this.#drumRecoveryRequired;}
   constructor(input,output){this.input=input;this.output=output;this.active=null;this.identity=null;}
   // Listener is installed before send; only one outstanding request.
   request(frame,parse,timeout=4000){
+    if(this.#drumRecoveryRequired)throw Error("Drum recovery required; keep power connected");
     if(this.#restoreInProgress)throw Error("Packed restore owns MIDI");
     return this.#readRequest(frame,parse,timeout);
   }
@@ -162,20 +167,83 @@ export class ReadOnlyMidi {
     if(after.unknown||before.crc!==after.crc||crc32(bytes)!==before.crc)throw Error("Bank changed or read CRC mismatch");
     return {bytes,crc:before.crc,physicalReads:1,identity:expected,proof:{bank,nonce:token,crc:before.crc}};
   }
+  async #drumChecks(){
+    const a=[];
+    for(let i=0;i<56;i++){
+      const n=nonce(),v=await this.#readRequest(checksumRequest(DRUM_CRC,n,i),f=>parseChecksum(f,DRUM_CRC,n,i));
+      if(v.unknown)throw Error("Unknown drum sector "+i);a.push(v.crc);
+    }
+    return a;
+  }
+  async #captureDrums(expected,progress){
+    const token=nonce(),read=(op,sector=0,index=0)=>this.#readRequest(drumReadRequest(op,token,sector,index),f=>parseDrumRead(f,op,token,sector,index));
+    if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+    const before=await this.#drumChecks(),raw=new Uint8Array(229376);
+    await read(DRUM_PACK_CAPS);
+    for(let s=0;s<56;s++){for(let j=0;j<32;j++)raw.set(await read(DRUM_PACK_READ,s,j),s*4096+j*128);progress(s+1,56);}
+    const after=await this.#drumChecks();
+    for(let s=0;s<56;s++)if(before[s]!==after[s]||crc32(raw.subarray(s*4096,(s+1)*4096))!==before[s])throw Error("Drum sector CRC changed: "+s);
+    if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
+    return {raw,identity:expected,sectorCRCs:before,physicalReads:1};
+  }
   async backupDrums(progress=()=>{}){
-    if(this.#restoreInProgress||this.active||!supportedIdentity(this.identity))throw Error("MIDI busy or unsupported firmware");
-    const expected=this.identity,token=nonce(),read=(op,sector=0,index=0)=>this.#readRequest(drumReadRequest(op,token,sector,index),f=>parseDrumRead(f,op,token,sector,index));
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!supportedIdentity(this.identity))throw Error("MIDI busy, recovery required or unsupported firmware");
     this.#restoreInProgress=true;
+    try{return await this.#captureDrums(this.identity,progress);}
+    finally{this.#restoreInProgress=false;}
+  }
+  // Plan internally from fresh physical bytes. Never accept a caller-supplied
+  // raw flash plan, never send archived encrypted sectors as an upload.
+  async restoreDrumPad(key,sounds,{saveBackup,confirm,progress=()=>{}}={}){
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active)throw Error("MIDI busy or drum recovery required");
+    if(this.identity!=="FM-1_825"||!Number.isInteger(key)||key<1||key>16||typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM825, physical pad and backup/confirmation callbacks required");
+    this.#restoreInProgress=true;
+    const token=nonce();
+    let beginAttempted=false,eraseAttempted=false,finishAck=false,backupPath=null;
+    const send=(op,sector=0,index=0,payload)=>this.#exchange(drum.packet(op,token,sector,index,payload),f=>drum.reply(f,op,token,sector,index),op===drum.VERIFY||op===drum.BEGIN?15000:8000);
     try{
-      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
-      const checks=async()=>{const a=[];for(let i=0;i<56;i++){const n=nonce(),v=await this.#readRequest(checksumRequest(DRUM_CRC,n,i),f=>parseChecksum(f,DRUM_CRC,n,i));if(v.unknown)throw Error("Unknown drum sector "+i);a.push(v.crc);}return a;};
-      const before=await checks(),raw=new Uint8Array(229376);
-      await read(DRUM_PACK_CAPS);
-      for(let s=0;s<56;s++){for(let j=0;j<32;j++)raw.set(await read(DRUM_PACK_READ,s,j),s*4096+j*128);progress(s+1,56);}
-      const after=await checks();
-      for(let s=0;s<56;s++)if(before[s]!==after[s]||crc32(raw.subarray(s*4096,(s+1)*4096))!==before[s])throw Error("Drum sector CRC changed: "+s);
-      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
-      return {raw,identity:expected,sectorCRCs:before,physicalReads:1};
+      const target=await validateArchivedDrums(sounds);
+      const current=await this.#captureDrums("FM-1_825",(n,t)=>progress("Backing up current kit",n,t));
+      const plan=planPad(current.raw,target,key);
+      if(plan.state==="unchanged")return {state:"unchanged",key};
+      // Independent copies to the storage callback: cannot mutate our plan.
+      backupPath=await saveBackup({...current,raw:current.raw.slice(),sectorCRCs:[...current.sectorCRCs]},
+        {key,oldName:plan.oldName,newName:plan.newName,oldCRC:plan.oldCRC,newCRC:plan.newCRC,crc16:plan.crc16,raw:plan.raw.slice(),plain:plan.plain.slice(),sectors:plan.changes.map(s=>({sector:s.sector,oldCRC:s.oldCRC,newCRC:s.newCRC}))});
+      if(typeof backupPath!=="string"||!backupPath)throw Error("Recovery files not saved");
+      // Recheck after potentially slow local I/O, before asking for physical consent.
+      if(await this.#readRequest(identityRequest(),parseIdentity)!=="FM-1_825")throw Error("Firmware identity changed");
+      const now=await this.#drumChecks();
+      if(now.some((c,i)=>c!==current.sectorCRCs[i]))throw Error("Drum bank changed since backup");
+      await send(drum.CAPS);
+      if(await confirm({key,oldName:plan.oldName,newName:plan.newName,sectors:plan.changes.length,backupPath})!==true)return {state:"cancelled",backupPath};
+      beginAttempted=true;progress("Authorising pad",0,plan.changes.length);
+      await send(drum.BEGIN,key,0,{oldCRC:plan.oldCRC,newCRC:plan.newCRC});
+      let done=0;
+      for(const s of plan.changes){
+        eraseAttempted=true; // SELECT can erase even if its ACK is lost.
+        progress("Writing sector "+s.sector,done,plan.changes.length*32);
+        await send(drum.SELECT,s.sector,0,{oldCRC:s.oldCRC,newCRC:s.newCRC});
+        for(let i=0;i<32;i++){
+          await send(drum.DATA,s.sector,i,s.bytes.subarray(i*128,(i+1)*128));
+          done++;if(i%8===7)progress("Writing sector "+s.sector,done,plan.changes.length*32);
+        }
+        await send(drum.SEAL,s.sector);
+      }
+      progress("Verifying bank and boot CRCs",0,1);
+      await send(drum.VERIFY);finishAck=true;
+      // Full exact physical readback, not CRC-only, for first drum write trials.
+      const after=await this.#captureDrums("FM-1_825",(n,t)=>progress("Reading back verified kit",n,t));
+      if(!equal(after.raw,plan.raw))throw Error("Final physical byte comparison failed");
+      inspectDrums(cryptDrums(after.raw));
+      return {state:"verified",key,name:plan.newName,sectors:plan.changes.length,crc:plan.newCRC,backupPath};
+    }catch(e){
+      // No retry of BEGIN/SELECT or DATA, no legacy fallback. ABORT never repairs
+      // erased flash. If SELECT may have run, lock out all other commands.
+      if(beginAttempted&&!finishAck){try{await send(drum.ABORT);}catch{}}
+      if(eraseAttempted)this.#drumRecoveryRequired=true;
+      const warning=eraseAttempted?"DRUM RECOVERY REQUIRED — keep FM-1 powered and USB connected. Do not reboot, flash, retry or play. ":
+        beginAttempted?"Stopped before any SELECT was sent; no drum erase requested, mount state may have changed. ":"Stopped before BEGIN; no drum write requested. ";
+      throw Error(warning+e.message+(backupPath?" Recovery files: "+backupPath:""));
     }finally{this.#restoreInProgress=false;}
   }
   async backupBank(bank,progress=()=>{}){
@@ -192,7 +260,7 @@ export class ReadOnlyMidi {
   }
   // Shared packed engine, explicit consent and firmware physical gate.
   async restoreBank(bank,raw,{saveBackup,confirm,progress=()=>{}}={}){
-    if(this.#restoreInProgress||this.active)throw Error("MIDI is busy");
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active)throw Error("MIDI is busy or drum recovery required");
     const expected=this.identity;
     if(!packedWriteIdentity(expected)||!Number.isInteger(bank)||bank<0||bank>3||
        !(raw instanceof Uint8Array)||raw.length!==COUNTS[bank]*128||

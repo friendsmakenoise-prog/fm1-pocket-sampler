@@ -83,7 +83,7 @@ export function snapshotLabel(path,kind){
   return (context&&context!=="Backups"?context+" / ":"")+leaf+" · "+kind;
 }
 
-export async function saveDrumBackup(lib,result){
+export async function saveDrumBackup(lib,result,plan=null){
   if(!["FM-1_823","FM-1_824","FM-1_825"].includes(result.identity)||result.raw.length!==229376||result.sectorCRCs.length!==56||result.physicalReads!==1)throw Error("Invalid drum backup");
   const raw=result.raw,plain=cryptDrums(raw);inspectDrums(plain);
   if(!result.sectorCRCs.every((c,i)=>c===crc32(raw.subarray(i*4096,(i+1)*4096))))throw Error("Drum backup CRC mismatch");
@@ -91,5 +91,14 @@ export async function saveDrumBackup(lib,result){
   const dir=await lib.backups.getDirectoryHandle(name,{create:true}),files={};
   for(const [n,b] of [["drums_raw_encrypted.bin",raw],["drums.bbd1",plain]]){await save(dir,n,b);files[n]={bytes:b.length,sha256:await sha256(b),crc32:crcHex(b)};}
   const manifest={schema:"BBOY-WEB-DRUM-CRC-BACKUP-V1",firmware_identity:result.identity,files,physical_reads:1,sector_crcs:result.sectorCRCs.map(c=>c.toString(16).padStart(8,"0")),device_crc_before_after_matched:true,independent_double_read_verified:false,device_modified:false};
+  if(plan){
+    if(!Number.isInteger(plan.key)||plan.key<1||plan.key>16||plan.raw.length!==229376||plan.plain.length!==229376||
+      crc32(plain)!==plan.oldCRC||crc32(plan.plain)!==plan.newCRC||!cryptDrums(plan.raw).every((v,i)=>v===plan.plain[i]))throw Error("Invalid recovery plan");
+    inspectDrums(plan.plain);
+    const proposed={};
+    for(const [n,b] of [["planned_drums_raw_encrypted.bin",plan.raw],["planned_drums.bbd1",plan.plain]]){await save(dir,n,b);proposed[n]={bytes:b.length,sha256:await sha256(b),crc32:crcHex(b)};}
+    const journal={schema:"BBOY-WEB-DRUM-WRITE-PLAN-V1",firmware_identity:result.identity,key:plan.key,old_name:plan.oldName,new_name:plan.newName,old_crc32:plan.oldCRC,new_crc32:plan.newCRC,region_crc16:plan.crc16,sectors:plan.sectors,original:files,planned:proposed,status:"prepared only — not evidence of write or completion"};
+    await save(dir,"planned-restore.json",new TextEncoder().encode(JSON.stringify(journal,null,2)+"\n"));
+  }
   await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));return name;
 }
