@@ -15,5 +15,13 @@ export function installWorkspace(root=document){
     });
   }
   for(const button of root.querySelectorAll("[data-jump]"))button.addEventListener("click",()=>activate(button.dataset.jump,true));
+  const tiers=[...root.querySelectorAll("[data-tier]")];
+  const setTier=id=>{
+    if(!["simple","advanced"].includes(id))return;
+    root.body.dataset.view=id;
+    for(const t of tiers)t.setAttribute("aria-pressed",String(t.dataset.tier===id));
+  };
+  for(const t of tiers)t.addEventListener("click",()=>{if(!t.disabled)setTier(t.dataset.tier);});
+  setTier("simple");
   activate("projects");
 }

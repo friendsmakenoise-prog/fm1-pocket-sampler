@@ -14,10 +14,17 @@ test("navigation preserves one workspace, shared transfer controls and keyboard 
  const pages=["projects","samples","drums","synth","library","device"],nodes=new Map();
  const el=(id,dataset={})=>{const x={id,dataset,events:{},attrs:{},hidden:false,disabled:false,addEventListener(k,f){this.events[k]=f;},setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k];},focus(){this.focused=true;}};nodes.set(id,x);return x;};
  const tabs=pages.map(id=>{el("page-"+id);const t=el("tab-"+id,{page:id});t.attrs["aria-controls"]="page-"+id;return t;});
- const tools=el("soundTools"),jump=el("jump",{jump:"library"}),root={getElementById:id=>nodes.get(id),querySelectorAll:s=>s==="[data-page]"?tabs:[jump]};
- installWorkspace(root);assert.equal(nodes.get("page-projects").hidden,false);assert.equal(tools.hidden,true);
+ const tools=el("soundTools"),jump=el("jump",{jump:"library"}),simple=el("simple",{tier:"simple"}),advanced=el("advanced",{tier:"advanced"}),root={body:{dataset:{}},getElementById:id=>nodes.get(id),querySelectorAll:s=>s==="[data-page]"?tabs:s==="[data-tier]"?[simple,advanced]:[jump]};
+ installWorkspace(root);assert.equal(root.body.dataset.view,"simple");advanced.events.click();assert.equal(root.body.dataset.view,"advanced");assert.equal(advanced.attrs["aria-pressed"],"true");simple.disabled=true;simple.events.click();assert.equal(root.body.dataset.view,"advanced");simple.disabled=false;simple.events.click();assert.equal(root.body.dataset.view,"simple");assert.equal(nodes.get("page-projects").hidden,false);assert.equal(tools.hidden,true);
  tabs[1].events.click();assert.equal(nodes.get("page-samples").hidden,false);assert.equal(nodes.get("page-projects").hidden,true);assert.equal(tools.hidden,false);
  tabs[1].events.keydown({key:"ArrowDown",preventDefault(){}});assert.equal(nodes.get("page-drums").hidden,false);assert.equal(tools.hidden,true);assert.ok(tabs[2].focused);
  jump.events.click();assert.equal(nodes.get("page-library").hidden,false);assert.ok(tabs[4].focused);
  tabs[5].events.click();assert.equal(tools.hidden,false);assert.equal(pages.filter(p=>!nodes.get("page-"+p).hidden).length,1);
+});
+
+test("two detail levels retain safety and all essential workflow controls",async()=>{
+ const html=await read("index.html"),css=await read("style.css"),app=await read("app.mjs");
+ assert.ok(html.includes('body data-view="simple"'));assert.ok(html.includes('data-tier="advanced"'));assert.ok(css.includes('body[data-view=simple] [data-advanced]'));
+ for(const id of ["completeSave","songRecall","projectSounds","sampleSave","drumRestore","synthSave","restoreSample","library","connect","globalActivity"])assert.ok(html.includes('id="'+id+'"'));
+ assert.ok(html.includes('class="caution">Boot-critical write'));assert.ok(app.includes('[data-page],[data-jump],[data-tier]'));
 });

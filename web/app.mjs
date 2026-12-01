@@ -34,7 +34,7 @@ function controls(){
   $("sampleSave").disabled=busy||!lib;$("synthSave").disabled=busy||!lib;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
   const locked=drumRecoveryLock||connection?.drumRecoveryRequired;
-  for(const el of document.querySelectorAll("[data-page],[data-jump]"))el.disabled=busy||!!locked;
+  for(const el of document.querySelectorAll("[data-page],[data-jump],[data-tier]"))el.disabled=busy||!!locked;
   $("globalActivity").hidden=!busy&&!locked;
   $("globalActivity").textContent=locked?"Drum recovery required. Keep power and USB connected; do not reboot or retry.":busy?"Working… keep this page open.":"";
   if(locked){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
