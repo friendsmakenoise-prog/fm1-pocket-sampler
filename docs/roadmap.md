@@ -1,5 +1,7 @@
 # Roadmap
 
+**Active FM824 development:** [B-Boy Web roadmap](BBOY_WEB_ROADMAP.md), including sample editing and unified packed transfers.
+
 ## Phase 0 — portable sampler core
 
 - [x] WAV PCM import core

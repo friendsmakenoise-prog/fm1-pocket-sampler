@@ -1,0 +1,33 @@
+name: B-Boy Web and library
+on:
+  push:
+    branches: [feature/bboy-web-library]
+  pull_request:
+    paths: ['web/**', 'hardware/ac791n/project/beta195_*', 'hardware/ac791n/project/beta197_*', 'scripts/beta197_*', 'scripts/beta198_*', 'tests/beta124/*beta198*', 'tests/beta124/*beta197*', 'scripts/beta195_*', 'tests/beta124/*beta195*', 'scripts/bboy_library_migrate.py', 'scripts/bboy_web_test_fixture.py', 'tests/test_bboy_library_migrate.py', '.github/workflows/bboy-web.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 scripts/bboy_web_test_fixture.py "$RUNNER_TEMP/fixture.bboyproj"
+      - run: node --test web/tests/*.test.mjs
+        env:
+          BBOY_WEB_FIXTURE: ${{ runner.temp }}/fixture.bboyproj
+          BBOY_WEB_SYNTH_FIXTURE: ${{ runner.temp }}/fixture-synth.bin
+          BBOY_WEB_DRUM_DIR: ${{ runner.temp }}
+      - run: node --check web/app.mjs && node --check web/editors.mjs
+      - run: PYTHONPATH=companion python3 -c 'import sys,bboy_projectfile as p; p.open_file(sys.argv[1])' "$RUNNER_TEMP/web-song.bboyproj"
+      - run: python3 -m unittest discover -s tests -p test_bboy_library_migrate.py -v
+      - run: python3 -m unittest discover -s tests/beta124 -p test_beta195_packed_restore.py -v
+
+      - run: python3 -m unittest discover -s tests/beta124 -p test_beta197_packed_drum.py -v
+
+      - run: python3 -m unittest discover -s tests/beta124 -p test_beta198_exact_drum_package.py -v
