@@ -3,11 +3,12 @@ import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
 import {installEditors} from "./editors.mjs";
+import {installWorkspace} from "./workspace.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle,sourceName="",drumRecoveryLock=false;
 const projectHandles=new Map(),profileHandles=new Map();
-function status(t){$("state").textContent=t;}
+function status(t){$("state").textContent=t;$("state").dataset.kind=/recovery|attention/i.test(t)?"warning":/^FM\d+ connected$/.test(t)?"connected":"idle";}
 function controls(){
   $("access").disabled=busy||!!access;
   $("in").disabled=busy||!access||!!connection;
@@ -32,7 +33,11 @@ function controls(){
   for(const el of document.querySelectorAll(".editor button,.editor input,.editor select"))el.disabled=busy;
   $("sampleSave").disabled=busy||!lib;$("synthSave").disabled=busy||!lib;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
-  if(drumRecoveryLock||connection?.drumRecoveryRequired){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
+  const locked=drumRecoveryLock||connection?.drumRecoveryRequired;
+  for(const el of document.querySelectorAll("[data-page],[data-jump]"))el.disabled=busy||!!locked;
+  $("globalActivity").hidden=!busy&&!locked;
+  $("globalActivity").textContent=locked?"Drum recovery required. Keep power and USB connected; do not reboot or retry.":busy?"Working… keep this page open.":"";
+  if(locked){for(const el of document.querySelectorAll("main button,main select,main input"))el.disabled=true;}
 }
 function listPorts(){
   if(!access||connection||busy)return;
@@ -132,7 +137,7 @@ $("reopen").onclick=()=>task(async()=>{
   await loadLibrary(savedHandle);
 });
 function showSource(data,name){
-  source=data;sourceName=name;$("songStatus").textContent="";$("projectRestoreStatus").textContent="";if(data.testPad!==undefined)$("drumPad").value=String(data.testPad);$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare. Song recall is not implemented yet.";
+  source=data;sourceName=name;$("songStatus").textContent="";$("projectRestoreStatus").textContent="";if(data.testPad!==undefined)$("drumPad").value=String(data.testPad);$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare.";
   $("sourceInfo").textContent= name+" · "+data.kind+" · archive hashes checked"+(data.song?" · "+(data.song.fx?"FX included":"Legacy mixer"):"")+(data.identity?" · source "+data.identity:"");
   controls();
 }
@@ -177,7 +182,7 @@ $("compare").onclick=()=>task(async()=>{
       for(const val of [r.name,r.status]){const td=document.createElement("td");td.textContent=val;tr.append(td);}
       $("differences").append(tr);
     }
-    $("compareStatus").textContent="Compared in "+((performance.now()-start)/1000).toFixed(2)+" s. "+(source.song?"Song present. Use Song save & recall below.":"Sound profile only.");
+    $("compareStatus").textContent="Compared in "+((performance.now()-start)/1000).toFixed(2)+" s. "+(source.song?"Song present. Use Save & recall.":"Sound profile only.");
   }catch(e){$("compareStatus").textContent="Comparison stopped: "+e.message;}
 });
 $("backup").onclick=()=>task(async()=>{
@@ -363,6 +368,7 @@ $("projectSounds").onclick=()=>task(async()=>{
     if(c.drumRecoveryRequired){drumRecoveryLock=true;status("Drum recovery required");$("deviceInfo").textContent="Keep FM-1 powered and connected. Do not reboot or retry.";}
   }finally{if(protectedWrite&&!c.drumRecoveryRequired)window.removeEventListener("beforeunload",preventUnload);}
 });
+installWorkspace();
 installEditors({getSource:()=>source,run:task,saveEdited:async(bank,bytes,name,original,meta)=>{
   if(!lib)throw Error("Choose B-Boy Library first");await permission(lib);
   const dir=await saveEditedBank(lib,bank,bytes,name,original,meta);
