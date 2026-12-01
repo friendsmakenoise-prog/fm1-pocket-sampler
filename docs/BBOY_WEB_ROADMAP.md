@@ -1,4 +1,4 @@
-# B-Boy Web active roadmap — FM825 / 0.3.0
+# B-Boy active roadmap — FM825 / Web 0.3.2 review
 
 Web is the main Companion; desktop recovery tools retained. Hardware evidence: Sample A restored CRC B6F990C5 in 9.68s, user reports C 8.49s; packed backup previously measured 3.98s on FM823. Occupied replacement and reboot playback confirmation outstanding.
 
@@ -28,5 +28,9 @@ Web is the main Companion; desktop recovery tools retained. Hardware evidence: S
 - [ ] Synth audition and full parameter editing; not a requirement for bank librarian functionality.
 - [ ] Extended groovebox/editor, sequencers, mixer/FX and library refinements.
 - [ ] Firmware: cross-bar overlaps, reverse slice playback, UI/LED refinements and CPU profiling.
+- [ ] Firmware Synth piano roll: pitch/time grid, note placement, selection, velocity and gate/duration editing; preserve polyphony, transport and sequence semantics.
+- [ ] Firmware Bass piano roll: same navigation and note editing as Synth, preserving monophonic behaviour.
+- [ ] Firmware Sampler gate mode: key-held slice playback with clean release, selectable alongside existing playback modes; record and replay note duration where supported, preserve one-shot and loop behaviour. Audit existing gated playback before changing it.
+- [x] Companion 0.3.2 review: Simple default and Advanced detail tier, compact navigation, retain existing workflows and safety controls; visual/physical acceptance pending.
 - [ ] Multiple save slots and storage allocation review.
 - [ ] Windows/macOS/Linux Chrome/Edge tests; licensing review before public hosting.
