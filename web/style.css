@@ -122,3 +122,6 @@ body[data-view=simple] .one-shot h2{display:block}
 .caution{color:#ffd0a4;border-color:#fa795f}.activity{background:#47302e;color:#ffddbf;border-color:#fa795f}
 @media(max-width:850px){.navigation [role=tablist]{gap:0}button.nav-tab{padding:10px}.pad-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:680px){.device-dock .ports{flex-basis:100%}.brand-mark{width:43px;height:43px}.page-heading:after{width:68px}.device-dock{padding:9px}.navigation{padding:0 8px}}
+
+/* Local drag-and-drop: the editing waveform is the drop target. */
+.audio-drop{position:relative;outline:2px dashed transparent;outline-offset:3px;border-radius:4px}.audio-drop.drag-active{outline-color:var(--gold)}.audio-drop.drag-active canvas{opacity:.65}.drop-hint{position:absolute;right:9px;top:8px;color:var(--muted);font-size:11px;pointer-events:none;background:var(--bg);padding:3px 6px;border-radius:3px}.audio-drop.drag-active .drop-hint{color:var(--bg);background:var(--gold)}

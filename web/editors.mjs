@@ -1,3 +1,4 @@
+import {installAudioDrop} from "./audio-drop.mjs";
 import {prepareSample,decodeMuLaw,RATE,CAP} from "./sample-edit.mjs";
 import {inspectSynthBank,listPresets,editPreset,parseSyx,voiceName} from "./synth-bank.mjs";
 export function installEditors({getSource,saveEdited,run}){
@@ -42,10 +43,10 @@ export function installEditors({getSource,saveEdited,run}){
     const point=Math.max(0,Math.min(mono.length,Math.round(off+span*(e.clientX-rect.left)/rect.width)));
     $(e.button===0?"sampleStart":"sampleEnd").value=(point/rate).toFixed(6);invalid();
   };
-  $("sampleFile").onchange=()=>run(async()=>{
+  const importAudio=f=>run(async()=>{
     try{
       stop();prepared=null;mono=null;original=null;draw();
-      const f=$("sampleFile").files[0];if(!f)return;
+      if(!f)return;
       if(f.size>32*1024*1024)throw Error("Audio file exceeds 32 MiB editor limit");
       original=new Uint8Array(await f.arrayBuffer());filename=f.name;
       const decoded=await audio().decodeAudioData(original.slice().buffer);
@@ -56,6 +57,7 @@ export function installEditors({getSource,saveEdited,run}){
       $("sampleEditStatus").textContent=filename+" · "+decoded.duration.toFixed(3)+" s · "+rate+" Hz decoded. Initial selection limited to "+(CAP/RATE).toFixed(3)+" s; adjust as needed.";
     }catch(e){mono=null;original=null;draw();$("sampleEditStatus").textContent=e.message;}
   });
+  installAudioDrop({zone:$("sampleDrop"),input:$("sampleFile"),load:importAudio,report:t=>$("sampleEditStatus").textContent=t});
   function build(){const [a,b]=range();prepared=prepareSample(mono,rate,a,b,{gain:Number($("sampleGain").value),normalize:$("sampleNormalize").checked,fade:Number($("sampleFade").value)/1000});return prepared;}
   $("sampleAudition").onclick=()=>run(async()=>{try{const [a,b]=range();await play(mono.slice(a,b),rate);}catch(e){$("sampleEditStatus").textContent=e.message;}});
   $("sampleEncoded").onclick=()=>run(async()=>{try{const p=build();await play(Float32Array.from(p.bytes.subarray(0,p.used),decodeMuLaw),RATE);$("sampleEditStatus").textContent=(p.used/RATE).toFixed(3)+" s prepared · "+(CAP-p.used)+" silence padding bytes.";}catch(e){$("sampleEditStatus").textContent=e.message;}});
