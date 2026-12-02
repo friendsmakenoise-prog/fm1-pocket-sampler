@@ -212,7 +212,7 @@ $("restoreSample").onclick=()=>task(async()=>{
       saveBackup:b=>saveBankBackup(library,bank,b),
       confirm:info=>{
         const context=info.unknown?"Current bank is UNKNOWN. Firmware must independently prove the whole slot erased; foreign or invalid occupied data will be refused. No prior bank backup is possible.":"Current bank backed up to Backups / "+info.backupPath+".";
-        return window.confirm("Load "+label+" from "+name+"?\n\n"+context+"\n\nSingle-copy flash write: interruption may leave the slot unusable. Stop transport, release all musical keys, return to HOME. Hold HOME + SELECT on FM-1, then click OK while holding. Release the chord once upload begins. Cancel to leave the bank untouched.");
+        return window.confirm("Load "+label+" from "+name+"?\n\n"+context+"\n\nSingle-copy flash write: interruption may leave the slot unusable. Stop transport, release all musical keys, return to HOME. On FM-1, press and hold SELECT first, then press and hold HOME. Click OK while holding both buttons. Release both once upload begins. Cancel to leave the bank untouched.");
       },
       progress:(phase,n,t)=>{$("restoreStatus").textContent=phase+" "+n+" / "+t+" · "+label;}
     });
@@ -271,7 +271,7 @@ $("drumRestore").onclick=()=>task(async()=>{
     const result=await c.restoreDrumPad(key,selected.sounds,{
       saveBackup:(b,p)=>saveDrumBackup(library,b,p),
       confirm:info=>{
-        const ok=window.confirm("FM825 experimental drum write — Pad "+key+"\n"+info.oldName+" → "+info.newName+"\n"+info.sectors+" sectors, full original and planned bank saved:\nBackups / "+info.backupPath+"\n\nKeep stable power and USB connected. A failed/interrupted drum write may prevent boot; independent boot recovery is not proven. Do not close this page, switch firmware or power off. Stop playback, release musical keys, return HOME. Hold HOME + SELECT and click OK, then release the chord once writing begins.");
+        const ok=window.confirm("FM825 experimental drum write — Pad "+key+"\n"+info.oldName+" → "+info.newName+"\n"+info.sectors+" sectors, full original and planned bank saved:\nBackups / "+info.backupPath+"\n\nKeep stable power and USB connected. A failed/interrupted drum write may prevent boot; independent boot recovery is not proven. Do not close this page, switch firmware or power off. Stop playback, release musical keys, return HOME. Press and hold SELECT first, then press and hold HOME. Click OK while holding both buttons. Release both once writing begins.");
         if(ok){window.addEventListener("beforeunload",preventUnload);protectedWrite=true;}
         return ok;
       },
@@ -347,7 +347,7 @@ $("projectSounds").onclick=()=>task(async()=>{
     for(const r of bankRows){
       const result=await c.restoreBank(r.bank,selected.sounds.get(BANKS[r.bank]),{
         saveBackup:b=>saveBankBackup(library,r.bank,b),
-        confirm:info=>window.confirm("Restore "+r.name+"? "+(info.unknown?"Unknown state; erased-only firmware gate.":"Original backed up: "+info.backupPath)+"\nStop playback and hold HOME + SELECT while clicking OK. Release when upload begins."),
+        confirm:info=>window.confirm("Restore "+r.name+"? "+(info.unknown?"Unknown state; erased-only firmware gate.":"Original backed up: "+info.backupPath)+"\nStop playback. Press and hold SELECT first, then press and hold HOME. Click OK while holding both buttons. Release both when upload begins."),
         progress:(p,n,t)=>{$("projectRestoreStatus").textContent=r.name+" · "+p+" "+n+" / "+t;}
       });
       if(result.state==="cancelled")throw Error("Cancelled remaining queue");
@@ -357,7 +357,7 @@ $("projectSounds").onclick=()=>task(async()=>{
       const result=await c.restoreDrumPad(p.key,selected.sounds,{
         saveBackup:(b,plan)=>saveDrumBackup(library,b,plan),
         confirm:info=>{
-          const ok=window.confirm("Restore drum pad "+p.key+" — "+info.oldName+" → "+info.newName+"? Original and planned bank saved: "+info.backupPath+"\nBoot-critical write: maintain power and USB. Hold HOME + SELECT while clicking OK. Release once upload begins.");
+          const ok=window.confirm("Restore drum pad "+p.key+" — "+info.oldName+" → "+info.newName+"? Original and planned bank saved: "+info.backupPath+"\nBoot-critical write: maintain power and USB. Press and hold SELECT first, then press and hold HOME. Click OK while holding both buttons. Release both once upload begins.");
           if(ok){window.addEventListener("beforeunload",preventUnload);protectedWrite=true;}return ok;
         },
         progress:(phase,n,t)=>{$("projectRestoreStatus").textContent="Pad "+p.key+" · "+phase+" "+n+" / "+t;}
