@@ -1,9 +1,10 @@
 import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
+import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveEditedDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
 import {installEditors} from "./editors.mjs";
 import {installWorkspace} from "./workspace.mjs";
+import {installOneShot} from "./one-shot.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle,sourceName="",drumRecoveryLock=false;
@@ -32,6 +33,8 @@ function controls(){
   $("projectSounds").disabled=busy||!lib||source?.kind!=="Complete project"||connection?.identity!=="FM-1_825";
   for(const el of document.querySelectorAll(".editor button,.editor input,.editor select"))el.disabled=busy;
   $("sampleSave").disabled=busy||!lib;$("synthSave").disabled=busy||!lib;
+  $("drumSaveShot").disabled=busy||!lib||connection?.identity!=="FM-1_825";
+  for(const b of document.querySelectorAll("[data-pad]"))b.disabled=busy;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
   const locked=drumRecoveryLock||connection?.drumRecoveryRequired;
   for(const el of document.querySelectorAll("[data-page],[data-jump],[data-tier]"))el.disabled=busy||!!locked;
@@ -92,7 +95,7 @@ $("inventory").onclick=()=>task(async()=>{
     $("banks").append(tr);
   }
   $("drums").textContent=rows.filter(r=>r.op!==BANK_CRC).map(r=>String(r.item).padStart(2,"0")+"  "+format(r)).join("\n");
-  $("progress").textContent="Inventory complete in "+((performance.now()-start)/1000).toFixed(2)+" s. CRCs are not byte-exact backup proof.";
+  $("progress").textContent="Bank check: "+rows.filter(r=>r.unknown).length+" unknown / "+rows.length+" responses · "+((performance.now()-start)/1000).toFixed(2)+" s. CRC inventory, not audio verification.";
 });
 function clearSource(message){
   source=null;sourceName="";$("songStatus").textContent="";$("projectRestoreStatus").textContent="";$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent="";$("sourceInfo").textContent=message;controls();
@@ -369,6 +372,18 @@ $("projectSounds").onclick=()=>task(async()=>{
   }finally{if(protectedWrite&&!c.drumRecoveryRequired)window.removeEventListener("beforeunload",preventUnload);}
 });
 installWorkspace();
+installOneShot({run:task,canSave:()=>!!lib&&connection?.identity==="FM-1_825",save:async(key,name,audio,filename)=>{
+ const c=connection,library=lib;await permission(library);
+ $("drumEditStatus").textContent="Reading original kit and saving backup…";
+ const current=await c.backupDrums((n,t)=>{$("drumEditStatus").textContent="Reading kit "+n+" / "+t;});
+ const original=await saveDrumBackup(library,current);
+ const target=inspectDrums(cryptDrums(current.raw)).pads.map(p=>p.key===key?{...p,name,audio}:p);
+ const plan=planPad(current.raw,target,key);if(plan.state!=="prepared")throw Error("Pad already matches; no write needed.");
+ const created=await saveEditedDrumSource(library,current,plan,original,filename);
+ const checked=await inspectProfile(created.dir);await validateArchivedDrums(checked.sounds);await listProfiles(library.root);
+ $("projects").value="";$("projectFile").value="";$("profiles").value=created.path;$("profilePath").textContent=created.path;showSource(checked,created.dir.name);
+ $("drumStatus").textContent="Pad "+key+" prepared: "+name+". Original saved in Backups/"+original+". No device writes.";
+}});
 installEditors({getSource:()=>source,run:task,saveEdited:async(bank,bytes,name,original,meta)=>{
   if(!lib)throw Error("Choose B-Boy Library first");await permission(lib);
   const dir=await saveEditedBank(lib,bank,bytes,name,original,meta);

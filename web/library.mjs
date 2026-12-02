@@ -64,6 +64,7 @@ export async function discoverProfiles(root,{maxDirs=3000,maxDepth=14}={}){
         if(m.schema==="BBOY-FM812-POSTRESTORE-NOR-BACKUP-V1")kind="Four-bank backup";
         else if(m.schema==="BBOY-WEB-DRUM-CRC-BACKUP-V1")kind="Drum backup";
         else if(m.schema==="BBOY-WEB-DRUM-TEST-SOURCE-V1")kind="Synthetic test kit";
+        else if(m.schema==="BBOY-WEB-DRUM-EDITED-SOURCE-V1")kind="Prepared one-shot";
         else if(m.schema==="BBOY-WEB-EDITED-BANK-V1")kind="Edited sound";
         else if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1")kind="Single-bank backup";
       }catch(e){if(!(e instanceof SyntaxError))throw e;}
@@ -118,6 +119,21 @@ export async function saveTestDrumSource(lib,result,plan,originalPath){
     await save(dir,n,b);files[n]={bytes:b.length,sha256:await sha256(b),crc32:crcHex(b)};
   }
   const manifest={schema:"BBOY-WEB-DRUM-TEST-SOURCE-V1",source:"synthetic_test_tone",physical_backup:false,device_modified:false,physical_pad:plan.key,original_backup:"Backups/"+originalPath,original_raw_sha256:await sha256(result.raw),files};
+  await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));
+  return {dir,path:"Drum Kits/"+name};
+}
+
+export async function saveEditedDrumSource(lib,result,plan,originalPath,filename){
+  if(result.identity!=="FM-1_825"||!originalPath||plan.state!=="prepared"||!Number.isInteger(plan.key)||plan.key<1||plan.key>16||result.raw.length!==229376||plan.raw.length!==229376||plan.plain.length!==229376||
+    crc32(cryptDrums(result.raw))!==plan.oldCRC||crc32(plan.plain)!==plan.newCRC||!cryptDrums(plan.raw).every((v,i)=>v===plan.plain[i]))throw Error("Invalid edited kit");
+  inspectDrums(plan.plain);
+  const kits=await lib.root.getDirectoryHandle("Drum Kits",{create:true});
+  const name="Pad "+String(plan.key).padStart(2,"0")+" - "+plan.newName.replace(/[^a-zA-Z0-9 _-]/g," ").trim()+" - "+crypto.randomUUID();
+  const dir=await kits.getDirectoryHandle(name,{create:true}),files={};
+  for(const [n,b] of [["drums_raw_encrypted.bin",plan.raw],["drums.bbd1",plan.plain]]){
+    await save(dir,n,b);files[n]={bytes:b.length,sha256:await sha256(b),crc32:crcHex(b)};
+  }
+  const manifest={schema:"BBOY-WEB-DRUM-EDITED-SOURCE-V1",source:"local_one_shot",original_filename:String(filename||"").slice(0,255),physical_backup:false,device_modified:false,physical_pad:plan.key,original_backup:"Backups/"+originalPath,original_raw_sha256:await sha256(result.raw),files};
   await save(dir,"manifest.json",new TextEncoder().encode(JSON.stringify(manifest,null,2)+"\n"));
   return {dir,path:"Drum Kits/"+name};
 }
