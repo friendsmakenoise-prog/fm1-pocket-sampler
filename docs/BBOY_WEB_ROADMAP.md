@@ -1,4 +1,4 @@
-# B-Boy active roadmap — FM825 / Web 0.3.3 review
+# B-Boy active roadmap — FM825 / Web 0.3.4 review
 
 Web is the main Companion; desktop recovery tools retained. Hardware evidence: Sample A restored CRC B6F990C5 in 9.68s, user reports C 8.49s; packed backup previously measured 3.98s on FM823. Occupied replacement and reboot playback confirmation outstanding.
 
@@ -16,6 +16,8 @@ Web is the main Companion; desktop recovery tools retained. Hardware evidence: S
 - [x] Web 0.3.0 local audio import via browser decoder; decoded rate/duration and hardware limit.
 - [x] Waveform overview, zoom/pan, transparent selection, left/right click start/end, audition selected range.
 - [x] Non-destructive trim, gain/normalise, fades, mono conversion.
+- [x] Web 0.3.4 review: local audio drag-and-drop into both waveform editors, using existing file import and transfer lock; browser acceptance pending.
+- [ ] Browser recording: explicit tab/system capture where available, audio interface or virtual loopback input; local PCM capture, input meter, record/stop, permission and track cleanup, bounded duration, send to either editor; no automatic deployment.
 - [ ] Optional zero-crossing snap.
 - [x] Assign A/B/C, resample to 14.4 kHz mono 76,800-byte u-law bank; explicit pad/crop preview, no silent truncation.
 - [x] Original and prepared sample plus metadata saved in central Samples library; audition encoded sound and use shared packed engine.

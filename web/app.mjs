@@ -3,6 +3,7 @@ import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveEditedDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
 import {installEditors} from "./editors.mjs";
+import {guardFileDrops} from "./audio-drop.mjs";
 import {installWorkspace} from "./workspace.mjs";
 import {installOneShot} from "./one-shot.mjs";
 import {inspectSynthBank} from "./synth-bank.mjs";
@@ -372,6 +373,7 @@ $("projectSounds").onclick=()=>task(async()=>{
   }finally{if(protectedWrite&&!c.drumRecoveryRequired)window.removeEventListener("beforeunload",preventUnload);}
 });
 installWorkspace();
+guardFileDrops(document);
 installOneShot({run:task,canSave:()=>!!lib&&connection?.identity==="FM-1_825",save:async(key,name,audio,filename)=>{
  const c=connection,library=lib;await permission(library);
  $("drumEditStatus").textContent="Reading original kit and saving backup…";
