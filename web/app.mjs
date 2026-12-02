@@ -9,7 +9,7 @@ import {inspectSynthBank} from "./synth-bank.mjs";
 const $=id=>document.getElementById(id);
 let access,connection,busy=false,lib,source,savedHandle,sourceName="",drumRecoveryLock=false;
 const projectHandles=new Map(),profileHandles=new Map();
-function status(t){$("state").textContent=t;$("state").dataset.kind=/recovery|attention/i.test(t)?"warning":/^FM\d+ connected$/.test(t)?"connected":"idle";}
+function status(t){if(!/^FM\d+ connected$/.test(t))$("progress").textContent="";$("state").textContent=t;$("state").dataset.kind=/recovery|attention/i.test(t)?"warning":/^FM\d+ connected$/.test(t)?"connected":"idle";}
 function controls(){
   $("access").disabled=busy||!!access;
   $("in").disabled=busy||!access||!!connection;
@@ -140,7 +140,7 @@ $("reopen").onclick=()=>task(async()=>{
   await loadLibrary(savedHandle);
 });
 function showSource(data,name){
-  source=data;sourceName=name;$("songStatus").textContent="";$("projectRestoreStatus").textContent="";if(data.testPad!==undefined)$("drumPad").value=String(data.testPad);$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare.";
+  source=data;sourceName=name;$("songStatus").textContent="";$("projectRestoreStatus").textContent="";if(data.testPad!==undefined){$("drumPad").value=String(data.testPad);$("drumPad").dispatchEvent(new Event("change"));}$("restoreStatus").textContent="";$("drumStatus").textContent="";$("differences").replaceChildren();$("compareStatus").textContent=data.sounds.size?"Ready to compare sound banks.":"Song only: no sound banks to compare.";
   $("sourceInfo").textContent= name+" · "+data.kind+" · archive hashes checked"+(data.song?" · "+(data.song.fx?"FX included":"Legacy mixer"):"")+(data.identity?" · source "+data.identity:"");
   controls();
 }
