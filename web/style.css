@@ -90,3 +90,35 @@ body[data-view=simple] .shared-tools{border-top:1px solid var(--line);padding-to
 body[data-view=advanced] [data-advanced].work-block{border-top:1px solid var(--line);padding-top:16px}
 footer{max-width:1120px;padding:12px 24px;font-size:10px}
 @media(max-width:680px){.masthead{padding:12px 16px;flex-wrap:wrap;gap:10px}.header-actions{justify-content:space-between;width:100%}.navigation{padding:0 16px}.navigation [role=tablist]{gap:18px}main{padding:18px 16px 32px}.source-strip>div{flex-basis:100%}.source-strip{flex-wrap:wrap}body[data-view=simple] #page-projects>.split{grid-template-columns:minmax(0,1fr)}.page-heading h2{font-size:28px}footer{padding:12px 16px}}
+
+/* 0.3.3: ink, paper, electric mint and vermilion; screenprint-inspired graphics. */
+:root{--bg:#171522;--panel:#252234;--line:#49445c;--ink:#f4eddd;--muted:#bcb5cb;--gold:#a9edc8;--focus:#ffd477;--deep:#201d2b;--radius:5px}
+body{background:var(--bg)}.masthead{border-bottom:0;padding:20px 24px 16px;position:relative}
+.brand-mark{width:60px;height:60px;background:#fa795f;border-radius:4px;padding:5px;transform:rotate(-5deg)}
+h1{color:#fa795f;font-size:clamp(29px,4vw,44px);letter-spacing:-.075em}h1 span{color:var(--ink);font-size:.62em}
+.navigation{border:0;background:#252234;position:relative;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.navigation [role=tablist]{gap:5px}button.nav-tab{padding:12px 17px;flex:1;justify-content:center}
+button.nav-tab[aria-selected=true]{background:#a9edc8;color:#181c24;box-shadow:inset 0 -4px #fa795f}
+main{max-width:1080px}.page-heading h2{font-size:clamp(34px,5vw,52px);font-weight:900;letter-spacing:-.075em}
+.page-heading{position:relative;overflow:hidden;padding-bottom:10px;border-bottom:3px solid var(--line)}
+.page-heading:after{content:"";width:120px;height:35px;position:absolute;right:0;bottom:0;background:repeating-linear-gradient(125deg,transparent 0 8px,#fa795f 8px 11px,transparent 11px 17px);opacity:.75;pointer-events:none}
+button,select,input:not([type=checkbox]):not([type=range]):not([type=file]){background:#2e293e;border-color:#59516f}
+button.primary{background:var(--gold);border-color:var(--gold);color:#192520}button.primary:hover:not(:disabled){background:#d3ffe5;color:#192520}
+input::file-selector-button{background:#382e4b;border-color:#625875}
+.device-dock{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:11px 12px;background:#242032;border-left:4px solid #fa795f;margin-bottom:18px}
+.dock-title{display:flex;align-items:center;gap:6px;margin-right:3px}.usb-icon{font-size:20px;color:#fa795f}
+.device-dock .ports{display:flex;gap:6px;flex:1;min-width:200px}.device-dock label{margin:0;flex:1;font-size:10px}
+.device-dock button{font-size:12px;min-height:34px;padding:7px 9px}.device-dock select{font-size:12px;padding:5px}
+.device-dock p{flex-basis:100%;margin:0;font-size:11px}.device-dock p:empty{display:none}
+#state[data-kind=connected]{color:#a9edc8}#state[data-kind=warning]{color:#ffd18b}
+.pad-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:14px 0}
+.pad-grid button{display:flex;min-height:60px;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:8px;background:#332d46;border:1px solid #5c5375;border-bottom:3px solid #6a5c87;margin:0}
+.pad-grid button span{font-size:22px;font-weight:900;line-height:1}.pad-grid button small{font-size:10px;opacity:.8}
+.pad-grid button[aria-pressed=true]{background:#fa795f;color:#201725;border-color:#ffae9e}
+.pad-select{display:none}.one-shot{margin:20px 0;padding-top:12px;border-top:1px solid var(--line)}
+body[data-view=simple] .one-shot h2{display:block}
+#drumWave{display:block;width:100%;height:110px;background:#171522;border:1px solid var(--line);border-radius:4px}
+#drumLimit{font-variant-numeric:tabular-nums;color:var(--gold)}
+.caution{color:#ffd0a4;border-color:#fa795f}.activity{background:#47302e;color:#ffddbf;border-color:#fa795f}
+@media(max-width:850px){.navigation [role=tablist]{gap:0}button.nav-tab{padding:10px}.pad-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:680px){.device-dock .ports{flex-basis:100%}.brand-mark{width:43px;height:43px}.page-heading:after{width:68px}.device-dock{padding:9px}.navigation{padding:0 8px}}

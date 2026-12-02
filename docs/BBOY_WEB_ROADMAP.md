@@ -1,4 +1,4 @@
-# B-Boy active roadmap — FM825 / Web 0.3.2 review
+# B-Boy active roadmap — FM825 / Web 0.3.3 review
 
 Web is the main Companion; desktop recovery tools retained. Hardware evidence: Sample A restored CRC B6F990C5 in 9.68s, user reports C 8.49s; packed backup previously measured 3.98s on FM823. Occupied replacement and reboot playback confirmation outstanding.
 
@@ -23,7 +23,8 @@ Web is the main Companion; desktop recovery tools retained. Hardware evidence: S
 - [ ] Future resampling/time stretch and flexible storage subject to real hardware CPU/space audit.
 
 ## Creative workflow
-- [ ] Drum kit editor.
+- [x] 0.3.3 review: select physical pad, import/trim/audition one-shot at its actual native rate/capacity, save original physical backup and local edited kit, send via existing guarded path. Hardware and visual acceptance pending.
+- [ ] Drum kit editor: offline multi-pad editing, kit audition and management.
 - [x] Synth bank editing: load, list 50 mapped DX7 + 10 Bass voices, rename, duplicate, import validated Yamaha .syx and replace selected slot, save working bank in central library. Host/physical acceptance pending.
 - [ ] Synth audition and full parameter editing; not a requirement for bank librarian functionality.
 - [ ] Extended groovebox/editor, sequencers, mixer/FX and library refinements.
@@ -31,6 +32,6 @@ Web is the main Companion; desktop recovery tools retained. Hardware evidence: S
 - [ ] Firmware Synth piano roll: pitch/time grid, note placement, selection, velocity and gate/duration editing; preserve polyphony, transport and sequence semantics.
 - [ ] Firmware Bass piano roll: same navigation and note editing as Synth, preserving monophonic behaviour.
 - [ ] Firmware Sampler gate mode: key-held slice playback with clean release, selectable alongside existing playback modes; record and replay note duration where supported, preserve one-shot and loop behaviour. Audit existing gated playback before changing it.
-- [x] Companion 0.3.2 review: Simple default and Advanced detail tier, compact navigation, retain existing workflows and safety controls; visual/physical acceptance pending.
+- [x] Companion 0.3.2 review: Simple default and Advanced detail tier, compact navigation, retain existing workflows and safety controls; Owner reports complete project load and song recall on 0.3.2; other transports not retested in this pass.
 - [ ] Multiple save slots and storage allocation review.
 - [ ] Windows/macOS/Linux Chrome/Edge tests; licensing review before public hosting.

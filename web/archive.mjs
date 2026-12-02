@@ -163,6 +163,13 @@ export async function inspectProfile(dir){
     need(names.every(n=>blobs.get(n).length===229376),"Invalid test kit size");
     return {kind:"Synthetic test kit (not a hardware backup)",song:null,testPad:m.physical_pad,originalBackup:m.original_backup,sounds:new Map(names.map(n=>[n,blobs.get(n)]))};
   }
+  if(m.schema==="BBOY-WEB-DRUM-EDITED-SOURCE-V1"){
+    const names=["drums_raw_encrypted.bin","drums.bbd1"];
+    need(m.source==="local_one_shot"&&m.physical_backup===false&&m.device_modified===false&&Number.isInteger(m.physical_pad)&&m.physical_pad>=1&&m.physical_pad<=16&&typeof m.original_backup==="string"&&/^Backups\/[^/\\]+$/.test(m.original_backup)&&/^[0-9a-f]{64}$/.test(m.original_raw_sha256),"Invalid edited one-shot manifest");
+    await verifyRows(m.files,names,n=>blobs.get(n),true);
+    need(names.every(n=>blobs.get(n).length===229376),"Invalid edited kit size");
+    return {kind:"Prepared one-shot (local)",song:null,testPad:m.physical_pad,originalBackup:m.original_backup,sounds:new Map(names.map(n=>[n,blobs.get(n)]))};
+  }
   if(m.schema==="BBOY-WEB-DRUM-CRC-BACKUP-V1"){
     const names=["drums_raw_encrypted.bin","drums.bbd1"];
     need(["FM-1_823","FM-1_824","FM-1_825"].includes(m.firmware_identity)&&m.physical_reads===1&&m.device_crc_before_after_matched===true&&m.device_modified===false&&Array.isArray(m.sector_crcs)&&m.sector_crcs.length===56,"Invalid drum backup manifest");

@@ -28,3 +28,5 @@ test("two detail levels retain safety and all essential workflow controls",async
  for(const id of ["completeSave","songRecall","projectSounds","sampleSave","drumRestore","synthSave","restoreSample","library","connect","globalActivity"])assert.ok(html.includes('id="'+id+'"'));
  assert.ok(html.includes('class="caution">Boot-critical write'));assert.ok(app.includes('[data-page],[data-jump],[data-tier]'));
 });
+
+test("global connection remains outside workspaces and new editor retains unique controls",async()=>{const h=await read("index.html"),one=await read("one-shot.mjs");const dock=h.slice(h.indexOf('class="device-dock"'),h.indexOf('class="source-strip"'));for(const id of ["access","in","out","connect","disconnect","inventory","progress","deviceInfo"])assert.ok(dock.includes('id="'+id+'"'));assert.equal([...h.matchAll(/data-pad="\d+"/g)].length,16);for(const m of one.matchAll(/\$\("([^"]+)"\)/g))assert.ok(h.includes('id="'+m[1]+'"'),m[1]);});
