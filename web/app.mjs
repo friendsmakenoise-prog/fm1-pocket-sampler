@@ -1,4 +1,4 @@
-import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,BANK_CRC} from "./protocol.mjs";
+import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,drumWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveEditedDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
@@ -24,17 +24,17 @@ function controls(){
   $("openProject").disabled=busy||!$("projects").value;
   $("restoreSample").disabled=busy||!lib||!packedWriteIdentity(connection?.identity)||!source?.sounds.has(BANKS[Number($("restoreBank").value)]);
   $("restoreBank").disabled=busy;
-  $("drumPrepare").disabled=busy||!lib||connection?.identity!=="FM-1_825"||!source?.sounds.has("drums.bbd1");
+  $("drumPrepare").disabled=busy||!lib||!drumWriteIdentity(connection?.identity)||!source?.sounds.has("drums.bbd1");
   $("drumPad").disabled=busy;
   $("drumRestore").disabled=$("drumPrepare").disabled||(source?.testPad!==undefined&&source.testPad!==Number($("drumPad").value));
-  $("drumTestSource").disabled=busy||!lib||connection?.identity!=="FM-1_825";
+  $("drumTestSource").disabled=busy||!lib||!drumWriteIdentity(connection?.identity);
   $("songSave").disabled=busy||!lib||!packedWriteIdentity(connection?.identity);
   $("completeSave").disabled=$("songSave").disabled;
   $("songRecall").disabled=busy||!lib||!source?.song||!packedWriteIdentity(connection?.identity);
-  $("projectSounds").disabled=busy||!lib||source?.kind!=="Complete project"||connection?.identity!=="FM-1_825";
+  $("projectSounds").disabled=busy||!lib||source?.kind!=="Complete project"||!drumWriteIdentity(connection?.identity);
   for(const el of document.querySelectorAll(".editor button,.editor input,.editor select"))el.disabled=busy;
   $("sampleSave").disabled=busy||!lib;$("synthSave").disabled=busy||!lib;
-  $("drumSaveShot").disabled=busy||!lib||connection?.identity!=="FM-1_825";
+  $("drumSaveShot").disabled=busy||!lib||!drumWriteIdentity(connection?.identity);
   for(const b of document.querySelectorAll("[data-pad]"))b.disabled=busy;
   for(const id of ["library","reopen","projects","projectFile","profile","profiles","backupBank"])$(id).disabled=busy;
   const locked=drumRecoveryLock||connection?.drumRecoveryRequired;
@@ -271,7 +271,7 @@ $("drumRestore").onclick=()=>task(async()=>{
     const result=await c.restoreDrumPad(key,selected.sounds,{
       saveBackup:(b,p)=>saveDrumBackup(library,b,p),
       confirm:info=>{
-        const ok=window.confirm("FM825 experimental drum write — Pad "+key+"\n"+info.oldName+" → "+info.newName+"\n"+info.sectors+" sectors, full original and planned bank saved:\nBackups / "+info.backupPath+"\n\nKeep stable power and USB connected. A failed/interrupted drum write may prevent boot; independent boot recovery is not proven. Do not close this page, switch firmware or power off. Stop playback, release musical keys, return HOME. Press and hold SELECT first, then press and hold HOME. Click OK while holding both buttons. Release both once writing begins.");
+        const ok=window.confirm(connection.identity.replace("FM-1_","FM")+" experimental drum write — Pad "+key+"\n"+info.oldName+" → "+info.newName+"\n"+info.sectors+" sectors, full original and planned bank saved:\nBackups / "+info.backupPath+"\n\nKeep stable power and USB connected. A failed/interrupted drum write may prevent boot; independent boot recovery is not proven. Do not close this page, switch firmware or power off. Stop playback, release musical keys, return HOME. Press and hold SELECT first, then press and hold HOME. Click OK while holding both buttons. Release both once writing begins.");
         if(ok){window.addEventListener("beforeunload",preventUnload);protectedWrite=true;}
         return ok;
       },
@@ -374,7 +374,7 @@ $("projectSounds").onclick=()=>task(async()=>{
 });
 installWorkspace();
 guardFileDrops(document);
-installOneShot({run:task,canSave:()=>!!lib&&connection?.identity==="FM-1_825",save:async(key,name,audio,filename)=>{
+installOneShot({run:task,canSave:()=>!!lib&&drumWriteIdentity(connection?.identity),save:async(key,name,audio,filename)=>{
  const c=connection,library=lib;await permission(library);
  $("drumEditStatus").textContent="Reading original kit and saving backup…";
  const current=await c.backupDrums((n,t)=>{$("drumEditStatus").textContent="Reading kit "+n+" / "+t;});

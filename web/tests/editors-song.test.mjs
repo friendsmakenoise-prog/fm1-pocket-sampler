@@ -83,5 +83,6 @@ test("complete V2 archive includes independently matched captures, refuses alter
   const capture={identity:"FM-1_825",record:raw,recordAfter:raw.slice(),first,second};
   const z=await completeZip(capture),got=await inspectProject(z);
   assert.equal(got.kind,"Complete project");assert.deepEqual(got.song.record,raw);assert.deepEqual(got.sounds.get("dx7_bass_bank.bin"),synth);
+  const next=await inspectProject(await completeZip({...capture,identity:"FM-1_826"}));assert.equal(next.kind,"Complete project");assert.deepEqual(next.song.record,raw);
   second.get("A.ulaw")[0]^=1;await assert.rejects(()=>completeZip(capture),/Double-read mismatch/);
 });

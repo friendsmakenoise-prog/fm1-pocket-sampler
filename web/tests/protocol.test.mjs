@@ -32,4 +32,4 @@ test("read-only preview supports only reviewed identities",()=>{
   assert.equal(supportedIdentity("FM-1_994"),false);assert.equal(supportedIdentity(null),false);
 });
 
-test("FM825 uses reviewed bank protocol; unknown identities remain locked",()=>{assert.equal(supportedIdentity("FM-1_825"),true);assert.equal(packedWriteIdentity("FM-1_825"),true);assert.equal(packedWriteIdentity("FM-1_823"),false);assert.equal(packedWriteIdentity("FM-1_826"),false);});
+test("FM825 uses reviewed bank protocol; unknown identities remain locked",()=>{assert.equal(supportedIdentity("FM-1_825"),true);assert.equal(packedWriteIdentity("FM-1_825"),true);assert.equal(packedWriteIdentity("FM-1_823"),false);assert.equal(packedWriteIdentity("FM-1_826"),true);assert.equal(supportedIdentity("FM-1_826"),true);assert.equal(packedWriteIdentity("FM-1_827"),false);});
