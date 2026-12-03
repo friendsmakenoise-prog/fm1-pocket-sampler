@@ -6,7 +6,7 @@ import * as drum from "./drum-write-codec.mjs";
 import {validateArchivedDrums,planPad,cryptDrums,inspectDrums} from "./drum-plan.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
-export const drumWriteIdentity=id=>id==="FM-1_825"||id==="FM-1_826";
+export const drumWriteIdentity=id=>id==="FM-1_825"||id==="FM-1_826"||id==="FM-1_827";
 export const packedWriteIdentity=id=>id==="FM-1_824"||drumWriteIdentity(id);
 export const supportedIdentity=id=>id==="FM-1_823"||packedWriteIdentity(id);
 export const BANK_CRC=0x2e,DRUM_CRC=0x2f;
@@ -134,7 +134,7 @@ export class ReadOnlyMidi {
   async identify(){this.identity=await this.request(identityRequest(),parseIdentity);return this.identity;}
   async inventory(progress=()=>{}){
     const expected=this.identity;
-    if(!supportedIdentity(expected))throw Error("Checksum inventory requires FM823–826");
+    if(!supportedIdentity(expected))throw Error("Checksum inventory requires FM823–827");
     if(await this.identify()!==expected)throw Error("Firmware identity changed");
     const rows=[];
     for(const [op,count] of [[BANK_CRC,4],[DRUM_CRC,56]]){
@@ -148,7 +148,7 @@ export class ReadOnlyMidi {
     return rows;
   }
   async bankCRC(bank){
-    if(!supportedIdentity(this.identity))throw Error("FM823–826 required");
+    if(!supportedIdentity(this.identity))throw Error("FM823–827 required");
     const token=nonce();
     return this.request(checksumRequest(BANK_CRC,token,bank),f=>parseChecksum(f,BANK_CRC,token,bank));
   }
@@ -184,7 +184,7 @@ export class ReadOnlyMidi {
   }
   async captureComplete(progress=()=>{}){
     const expected=this.identity;
-    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(expected))throw Error("FM824–826 and idle MIDI required");
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(expected))throw Error("FM824–827 and idle MIDI required");
     this.#restoreInProgress=true;
     try{
       const start=await this.#readSong(expected);
@@ -214,7 +214,7 @@ export class ReadOnlyMidi {
     }finally{this.#restoreInProgress=false;}
   }
   async captureSong(progress=()=>{}){
-    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(this.identity))throw Error("FM824–826 and idle MIDI required");
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(this.identity))throw Error("FM824–827 and idle MIDI required");
     this.#restoreInProgress=true;
     try{return await this.#readSong(this.identity,progress);}finally{this.#restoreInProgress=false;}
   }
@@ -273,7 +273,7 @@ export class ReadOnlyMidi {
   async restoreDrumPad(key,sounds,{saveBackup,confirm,progress=()=>{}}={}){
     if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active)throw Error("MIDI busy or drum recovery required");
     const expected=this.identity;
-    if(!drumWriteIdentity(expected)||!Number.isInteger(key)||key<1||key>16||typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM825/826, physical pad and backup/confirmation callbacks required");
+    if(!drumWriteIdentity(expected)||!Number.isInteger(key)||key<1||key>16||typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM825–827, physical pad and backup/confirmation callbacks required");
     this.#restoreInProgress=true;
     const token=nonce();
     let beginAttempted=false,eraseAttempted=false,finishAck=false,backupPath=null;
@@ -341,7 +341,7 @@ export class ReadOnlyMidi {
     const expected=this.identity;
     if(!packedWriteIdentity(expected)||!Number.isInteger(bank)||bank<0||bank>3||
        !(raw instanceof Uint8Array)||raw.length!==COUNTS[bank]*128||
-       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824–826 and a validated bank source required");
+       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824–827 and a validated bank source required");
     const bytes=raw.slice(),targetCRC=crc32(bytes),token=nonce();
     let attempted=false,finished=false,backupPath=null;
     this.#restoreInProgress=true;
