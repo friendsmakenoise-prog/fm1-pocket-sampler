@@ -12,6 +12,13 @@ B176 app 347152 B; B177 ROM-light 158656 B (188496 B recovered, redundant factor
 - [x] FM826 initial UI candidate native/package audited and core hardware smoke accepted.
 - [ ] B201 refined UI native candidate with exact parent, host/layout/dirty-strip tests, real link and review package; no actual flash without specific approval. Keep current transport identity support and project compatibility.
 
+### FM827 feedback / next cohesive pass
+- [x] FM827 owner smoke acceptance: smoother animation, 3 s splash, Home, 4x4 drums, audio/sequence/FX and identity/bank check. Retain FM826 rollback; FM827 is the next tested baseline for these functions only.
+- [ ] True black RGB565 background (0x0000), vivid semantic accents; distinguish active, muted, cursor and playhead by shape/label as well as colour; test contrast and strip coverage. Preserve accepted startup movement.
+- [ ] Original two-stage chiptune startup sound: brief lower-pitched pulse, brighter higher-pitched decay, click-free envelope, master level, no copied audio. Reference analysis suggests temporal articulation and odd-harmonic character, not a conventional bell.
+- [ ] Drum physical PAD 01–16 labels everywhere (including sequencer and duck source), using inverse physical-to-voice mapping. Expose existing sequencer lane mute in drum performance screen (proposed OCT+ toggle selected pad, clearly labelled, check button ownership); preserve live audition and differentiate mute vs selected. Verify existing SEQ OCT+ behaviour physically first. Do not claim full pad output mute.
+- [ ] More substantial sequencer UI: consistent 16-step group geometry, clearer filled events, edit cursor/playhead, visible bar/step count and contextual controls. Drum lane first; Synth/Bass piano rolls with actual note editing and duration/cross-bar work; avoid another colour-only pass. Consider drum multi-lane overview as separate view with explicit control map. No hidden mapping or pattern-format changes.
+
 ## P1 — restore missing musical workflow
 - [ ] Per-slice FWD/REV, non-destructive; FM793/FW821 lineage forward-only confirmed in #39. Search original historical implementation (not yet located); direction persists, legacy default FWD, safe reverse boundary/interpolation/declick, preview/live/seq parity.
 - [ ] Actual sampler GATE (hold/release, record duration) and LOOP/1SHOT modes; desktop Slice.h/Sampler.cpp already implement these, PRE/TAIL trim audition in desktop; audit whether each is merely preview or playable on exact B197. Audit existing sampler MONO/POLY, LINK/FREE chops, manual/equal chops, cue/undo, tune and level before restoring missing modes. Optional zero-crossing snap.
