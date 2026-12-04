@@ -2,6 +2,8 @@
 
 Web is the main Companion; desktop recovery tools retained. Hardware evidence: Sample A restored CRC B6F990C5 in 9.68s, user reports C 8.49s; packed backup previously measured 3.98s on FM823. Occupied replacement and reboot playback confirmation outstanding.
 
+Firmware creative/UI work is tracked separately in [Firmware creative/UI roadmap](BBOY_FIRMWARE_UI_ROADMAP.md). The detailed roadmap supersedes the short firmware bullets below for prioritisation, not hardware acceptance.
+
 ## Transfer completion
 - [x] Archive/library inspection, inventory, individual packed backup, initial A/B/C upload trial.
 - [x] Web 0.2.5 shared four-bank restore engine, BK11+BBS1 validator matching existing Python bank inspection. CI/hardware acceptance pending.

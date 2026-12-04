@@ -6,7 +6,8 @@ import * as drum from "./drum-write-codec.mjs";
 import {validateArchivedDrums,planPad,cryptDrums,inspectDrums} from "./drum-plan.mjs";
 // Port of bboy_usb.py and bboy_beta187_checksum_review.py. Read-only allowlist.
 export const IDENTITY="FM-1_823";
-export const packedWriteIdentity=id=>id==="FM-1_824"||id==="FM-1_825";
+export const drumWriteIdentity=id=>id==="FM-1_825"||id==="FM-1_826"||id==="FM-1_827";
+export const packedWriteIdentity=id=>id==="FM-1_824"||drumWriteIdentity(id);
 export const supportedIdentity=id=>id==="FM-1_823"||packedWriteIdentity(id);
 export const BANK_CRC=0x2e,DRUM_CRC=0x2f;
 export const PACKED_CAPS=0x2a,PACKED_OPEN=0x2b,PACKED_READ=0x2c,PACKED_END=0x2d;
@@ -133,7 +134,7 @@ export class ReadOnlyMidi {
   async identify(){this.identity=await this.request(identityRequest(),parseIdentity);return this.identity;}
   async inventory(progress=()=>{}){
     const expected=this.identity;
-    if(!supportedIdentity(expected))throw Error("Checksum inventory requires FM823, FM824 or FM825");
+    if(!supportedIdentity(expected))throw Error("Checksum inventory requires FM823–827");
     if(await this.identify()!==expected)throw Error("Firmware identity changed");
     const rows=[];
     for(const [op,count] of [[BANK_CRC,4],[DRUM_CRC,56]]){
@@ -147,7 +148,7 @@ export class ReadOnlyMidi {
     return rows;
   }
   async bankCRC(bank){
-    if(!supportedIdentity(this.identity))throw Error("FM823, FM824 or FM825 required");
+    if(!supportedIdentity(this.identity))throw Error("FM823–827 required");
     const token=nonce();
     return this.request(checksumRequest(BANK_CRC,token,bank),f=>parseChecksum(f,BANK_CRC,token,bank));
   }
@@ -183,7 +184,7 @@ export class ReadOnlyMidi {
   }
   async captureComplete(progress=()=>{}){
     const expected=this.identity;
-    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(expected))throw Error("FM824/825 and idle MIDI required");
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(expected))throw Error("FM824–827 and idle MIDI required");
     this.#restoreInProgress=true;
     try{
       const start=await this.#readSong(expected);
@@ -213,7 +214,7 @@ export class ReadOnlyMidi {
     }finally{this.#restoreInProgress=false;}
   }
   async captureSong(progress=()=>{}){
-    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(this.identity))throw Error("FM824/825 and idle MIDI required");
+    if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(this.identity))throw Error("FM824–827 and idle MIDI required");
     this.#restoreInProgress=true;
     try{return await this.#readSong(this.identity,progress);}finally{this.#restoreInProgress=false;}
   }
@@ -271,14 +272,15 @@ export class ReadOnlyMidi {
   // raw flash plan, never send archived encrypted sectors as an upload.
   async restoreDrumPad(key,sounds,{saveBackup,confirm,progress=()=>{}}={}){
     if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active)throw Error("MIDI busy or drum recovery required");
-    if(this.identity!=="FM-1_825"||!Number.isInteger(key)||key<1||key>16||typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM825, physical pad and backup/confirmation callbacks required");
+    const expected=this.identity;
+    if(!drumWriteIdentity(expected)||!Number.isInteger(key)||key<1||key>16||typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM825–827, physical pad and backup/confirmation callbacks required");
     this.#restoreInProgress=true;
     const token=nonce();
     let beginAttempted=false,eraseAttempted=false,finishAck=false,backupPath=null;
     const send=(op,sector=0,index=0,payload)=>this.#exchange(drum.packet(op,token,sector,index,payload),f=>drum.reply(f,op,token,sector,index),op===drum.VERIFY||op===drum.BEGIN?15000:8000);
     try{
       const target=await validateArchivedDrums(sounds);
-      const current=await this.#captureDrums("FM-1_825",(n,t)=>progress("Backing up current kit",n,t));
+      const current=await this.#captureDrums(expected,(n,t)=>progress("Backing up current kit",n,t));
       const plan=planPad(current.raw,target,key);
       if(plan.state==="unchanged")return {state:"unchanged",key};
       // Independent copies to the storage callback: cannot mutate our plan.
@@ -286,7 +288,7 @@ export class ReadOnlyMidi {
         {key,oldName:plan.oldName,newName:plan.newName,oldCRC:plan.oldCRC,newCRC:plan.newCRC,crc16:plan.crc16,raw:plan.raw.slice(),plain:plan.plain.slice(),sectors:plan.changes.map(s=>({sector:s.sector,oldCRC:s.oldCRC,newCRC:s.newCRC}))});
       if(typeof backupPath!=="string"||!backupPath)throw Error("Recovery files not saved");
       // Recheck after potentially slow local I/O, before asking for physical consent.
-      if(await this.#readRequest(identityRequest(),parseIdentity)!=="FM-1_825")throw Error("Firmware identity changed");
+      if(await this.#readRequest(identityRequest(),parseIdentity)!==expected)throw Error("Firmware identity changed");
       const now=await this.#drumChecks();
       if(now.some((c,i)=>c!==current.sectorCRCs[i]))throw Error("Drum bank changed since backup");
       await send(drum.CAPS);
@@ -307,7 +309,7 @@ export class ReadOnlyMidi {
       progress("Verifying bank and boot CRCs",0,1);
       await send(drum.VERIFY);finishAck=true;
       // Full exact physical readback, not CRC-only, for first drum write trials.
-      const after=await this.#captureDrums("FM-1_825",(n,t)=>progress("Reading back verified kit",n,t));
+      const after=await this.#captureDrums(expected,(n,t)=>progress("Reading back verified kit",n,t));
       if(!equal(after.raw,plan.raw))throw Error("Final physical byte comparison failed");
       inspectDrums(cryptDrums(after.raw));
       return {state:"verified",key,name:plan.newName,sectors:plan.changes.length,crc:plan.newCRC,backupPath};
@@ -339,7 +341,7 @@ export class ReadOnlyMidi {
     const expected=this.identity;
     if(!packedWriteIdentity(expected)||!Number.isInteger(bank)||bank<0||bank>3||
        !(raw instanceof Uint8Array)||raw.length!==COUNTS[bank]*128||
-       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824 or FM825 and a validated bank source required");
+       typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("FM824–827 and a validated bank source required");
     const bytes=raw.slice(),targetCRC=crc32(bytes),token=nonce();
     let attempted=false,finished=false,backupPath=null;
     this.#restoreInProgress=true;

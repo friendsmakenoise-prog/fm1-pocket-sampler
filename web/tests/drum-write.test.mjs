@@ -35,7 +35,7 @@ async function setup(opts={}){
   }};
   const c=new ReadOnlyMidi(input,output);c.identity=opts.identity||"FM-1_825";
   const callbacks={
-    saveBackup:async (b,p)=>{assert.deepEqual(b.raw,initial);assert.deepEqual(p.raw,expected);assert.equal(p.key,1);assert.equal(p.sectors.at(-1).sector,1);if(opts.diskFail)throw Error("disk full");saved=true;if(opts.stale)raw[10000]^=1;return "verified backup";},
+    saveBackup:async (b,p)=>{assert.equal(b.identity,opts.identity||"FM-1_825");assert.deepEqual(b.raw,initial);assert.deepEqual(p.raw,expected);assert.equal(p.key,1);assert.equal(p.sectors.at(-1).sector,1);if(opts.diskFail)throw Error("disk full");saved=true;if(opts.stale)raw[10000]^=1;return "verified backup";},
     confirm:()=>{assert.ok(saved);consented=true;return !opts.cancel;}
   };
   return {c,sent,target,callbacks,initial,expected,raw:()=>raw,started:()=>started};
@@ -78,3 +78,7 @@ test("DATA error and final mismatch latch recovery and prevent further MIDI",asy
     const count=m.sent.length;await assert.rejects(()=>m.c.inventory());await assert.rejects(()=>m.c.backupDrums());await assert.rejects(()=>m.c.restoreDrumPad(1,m.target,m.callbacks));assert.equal(m.sent.length,count);
   }
 });
+
+test("FM826 pad write preserves actual identity and exact readback",async()=>{const m=await setup({identity:"FM-1_826"});const got=await m.c.restoreDrumPad(1,m.target,m.callbacks);assert.equal(got.state,"verified");assert.deepEqual(m.raw(),m.expected);assert.equal(m.c.identity,"FM-1_826");});
+
+test("FM827 pad write preserves actual identity and exact readback",async()=>{const m=await setup({identity:"FM-1_827"});const got=await m.c.restoreDrumPad(1,m.target,m.callbacks);assert.equal(got.state,"verified");assert.deepEqual(m.raw(),m.expected);assert.equal(m.c.identity,"FM-1_827");});
