@@ -311,6 +311,7 @@ $("songRecall").onclick=()=>task(async()=>{
   try{
     await permission(lib);
     const c=connection,selected=source,library=lib;
+    if(selected.song?.samplerModes&&c.identity!=="FM-1_830")throw Error("Saved slice modes require FM830-compatible firmware.");
     if(selected.kind==="Complete project"){
       const rows=await c.inventory();
       const differences=compareSounds(selected,rows).filter(r=>r.bank!==undefined&&r.status!=="CRC match");
@@ -333,6 +334,7 @@ $("projectSounds").onclick=()=>task(async()=>{
   const preventUnload=e=>{e.preventDefault();e.returnValue="";};
   try{
     await permission(library);
+    if(selected.song?.samplerModes&&c.identity!=="FM-1_830")throw Error("Saved slice modes require FM830-compatible firmware; no sound writes.");
     await inspectSynthBank(selected.sounds.get(BANKS[3]));
     const target=await validateArchivedDrums(selected.sounds);
     const rows=await c.inventory(),bankRows=compareSounds(selected,rows).filter(r=>r.bank!==undefined&&r.status!=="CRC match");

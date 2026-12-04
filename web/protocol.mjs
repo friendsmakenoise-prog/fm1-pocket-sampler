@@ -222,6 +222,7 @@ export class ReadOnlyMidi {
     const expected=this.identity;
     if(this.#drumRecoveryRequired||this.#restoreInProgress||this.active||!packedWriteIdentity(expected)||!(raw instanceof Uint8Array)||typeof saveBackup!=="function"||typeof confirm!=="function")throw Error("Song restore unavailable");
     const record=raw.slice(),parsed=parseSong(record),token=nonce();
+    if(parsed.samplerModes&&expected!=="FM-1_830")throw Error("Saved slice modes require FM830-compatible firmware; no song BEGIN sent.");
     this.#restoreInProgress=true;let begun=false,backupPath=null;
     const send=(op,index=0,data)=>this.#exchange(song.songPacket(op,token,index,data),f=>song.songReply(f,op,token,index),8000);
     try{
