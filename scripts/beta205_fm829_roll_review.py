@@ -25,7 +25,7 @@ PALETTE={"0x67F6u":"0x07E0u","0xFC1Fu":"0xF81Fu","0x6DFFu":"0x07FFu",
 def refine(s):
     # Specific renderer bodies only; keep all audio/USB/storage constants intact.
     pattern=r"(?m)^static (?:__attribute__\(\([^\n]+?\)\) )?void (bb\w*(?:render\w*|step_cell))\([^;()]*\)\s*\{"
-    matches=list(re.finditer(pattern,s));need(len(matches)>=15,"renderer inventory")
+    matches=[m for m in re.finditer(pattern,s) if m[1]!='bb_fm_render'];need(len(matches)>=15,"renderer inventory")
     for m in reversed(matches):
         end=s.find("\nstatic ",m.end())
         need(end>m.start(),"renderer end "+m[1])

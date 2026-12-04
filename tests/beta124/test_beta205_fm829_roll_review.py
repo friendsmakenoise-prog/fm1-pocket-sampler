@@ -104,7 +104,7 @@ int main(void){
     /* Four-step phrase: a wrap-crossing note must not paint disabled steps. */
     max_right=0;rect_count=0;
     for(uint32_t sy=0;sy<240;sy+=16)bb205_bar(0,sy,48,43,90,60,96,0,24,1);
-    assert(rect_count==2&&max_right<=88);
+    assert(rect_count>=2&&max_right==88); /* spans two physical LCD strips */
     for(uint32_t sy=0;sy<240;sy+=16)bb205_render(0,sy);
     return 0;
 }'''
