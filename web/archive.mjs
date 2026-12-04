@@ -65,11 +65,17 @@ export function parseSong(raw){
   need(u16(4)===1&&u16(6)===56&&u32(8)===raw.length&&u16(54)===0,"BBP1 header mismatch");
   const check=raw.slice();check.fill(0,16,20);need(crc32(check)===u32(16),"BBP1 CRC mismatch");
   const count=u16(52);need(count===7||count===8,"BBP1 section count invalid");
-  let pos=56,fx=false;
+  let pos=56,fx=false,samplerModes=false;
   for(let i=1;i<=count;i++){
     need(pos+4<=raw.length&&u16(pos)===i,"BBP1 section order invalid");const n=u16(pos+2);pos+=4;
     need(n>0&&pos+n<=raw.length,"BBP1 section truncated");
     const b=raw.subarray(pos,pos+n);
+    if(i===3&&n>1010){
+      need(n===1050&&b[1010]===83&&b[1011]===77&&b[1012]===48&&b[1013]===49,"Unsupported sampler mode extension");
+      const valid=m=>[0,1,2,3,6,7].includes(m);
+      need(b.subarray(1014).every(v=>valid(v&15)&&valid(v>>4)),"Invalid saved slice mode");
+      samplerModes=true;
+    }
     if(i===5){
       need(n===36||n===78,"Mixer section invalid");fx=n===78;
       if(fx){const v=b.subarray(36),signed=x=>x<128?x:x-256;
@@ -83,7 +89,7 @@ export function parseSong(raw){
     }
     pos+=n;
   }
-  need(pos===raw.length,"BBP1 trailing bytes");return {bankSha:hex(raw.subarray(20,52)),fx,generation:u32(12)};
+  need(pos===raw.length,"BBP1 trailing bytes");return {bankSha:hex(raw.subarray(20,52)),fx,generation:u32(12),...(samplerModes?{samplerModes:true}:{})};
 }
 async function songArchive(m){
   const meta=json(m.get("manifest.json")),raw=m.get("song.bbp1");
