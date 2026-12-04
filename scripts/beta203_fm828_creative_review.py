@@ -119,8 +119,9 @@ static void bb203_clear_modes(void)
     s=once(s,"    bb410_save_working((uint32_t)bb410_active_track);\n    bb410_active_track=(uint8_t)t;",
         "    bb203_release_live(BB410_TRACKS,0u);\n    bb410_save_working((uint32_t)bb410_active_track);\n    bb410_active_track=(uint8_t)t;")
     # New equal/manual topology starts clean; split/merge follows retained slice.
-    s=once(s,"    if (bb40_chop_mode != BB40_MODE_MAN) bb40_apply_chop_mode();",
-        """    if (bb40_chop_mode != BB40_MODE_MAN) {
+    s=once(s,"    bb40_manual_armed = 0u;\n    if (bb40_chop_mode != BB40_MODE_MAN) bb40_apply_chop_mode();",
+        """    bb40_manual_armed = 0u;
+    if (bb40_chop_mode != BB40_MODE_MAN) {
         for(uint32_t k=0u;k<BB_CHOP_COUNT;k++)bb203_modes[bb410_active_track][k]=0u;
         bb40_apply_chop_mode();
     }""")
@@ -190,9 +191,8 @@ static void bb203_clear_modes(void)
     }else bb903_text(px,sy,8,30,"TRIM / AUDITION",0x6DFFu,1);""")
     # Header must refresh when selecting a slice or changing mode.
     s=once(s,"else bb40_cursor_dirty=1u;\n            bb903_not_before",
-        "else bb40_cursor_dirty=1u;\n            bb40_ui_dirty=1u;\n            bb903_not_before")
-    s=once(s,"*mode^=BB203_REV;bb693_dirty(0u);","*mode^=BB203_REV;bb40_ui_dirty=1u;")
-    s=once(s,"*mode^=BB203_GATE;bb693_dirty(0u);","*mode^=BB203_GATE;bb40_ui_dirty=1u;")
+        "else bb40_cursor_dirty=1u;\n            bb693_dirty(0u);\n            bb903_not_before")
+    s=once(s,"BB903_STATUS_MASK|(1u<<7u)|(1u<<8u)","BB903_STATUS_MASK|(1u<<1u)|(1u<<7u)|(1u<<8u)")
     s=once(s,'bb903_text(px,sy,126,202,"REC MAN",0x94B5u,1);',
         'bb903_text(px,sy,126,202,"REC MAN",0x94B5u,1);')
     # Black canvas, contrast, preserve 4x4 pad geometry and redraw paths.
@@ -206,7 +206,7 @@ static void bb203_clear_modes(void)
         bb903_rect(px,sy,x,y,1,33,edge);bb903_rect(px,sy,x+51,y,1,33,edge);""")
     s=once(s,'"SEQ  INDIVIDUAL DRUM LANES"','"OCT+ MUTE LANE  SEQ EDIT"')
     # Distinct full cell, hit, edit outline and playhead; same 20px bounds/masks.
-    anchor="static void bb52_render(uint16_t *px,uint32_t sy)"
+    anchor="static void bb52_render(uint16_t *px,uint32_t sy){"
     s=once(s,anchor,"""static void bb203_step_cell(uint16_t *px,uint32_t sy,uint32_t x,uint32_t y,
     uint32_t enabled,uint32_t hit,uint32_t play,uint32_t edit,uint32_t beat,uint16_t colour)
 {
