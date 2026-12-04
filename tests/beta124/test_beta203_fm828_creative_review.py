@@ -10,6 +10,12 @@ class CreativeReview(unittest.TestCase):
         old=b199.transform((ROOT/"hardware/ac791n/reference/FM793_verified_source.c").read_text())
         old=old.replace("    bb_audio_init();\n    normal_loop();","    bb_audio_init();\n    bb145_timer5_begin();\n    normal_loop();")
         old=b201.refine(old)
+        # FM793 is an historical source fixture, not the generated B201.
+        # Reproduce the single later project codec include in this fixture
+        # only. Production transform still requires the exact B201 SHA/ZIP.
+        with self.assertRaisesRegex(RuntimeError,"missing/ambiguous anchor: #include"):
+            b.refine(old)
+        old=b.once(old,'#include "bb71_stage_d.c"','#include "beta191_bb71_stage_d_fx.c"')
         s=b.refine(old)
         for token in ("bb203_modes[track][chop]","bb203_seq_off(tick,0u)","bb203_release_live(BB410_TRACKS,0u)","PAD 08","bb203_step_cell","bb203_restore_working"):
             self.assertIn(token,s)
