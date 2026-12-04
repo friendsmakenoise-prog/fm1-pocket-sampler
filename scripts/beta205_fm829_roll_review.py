@@ -78,8 +78,12 @@ static void bb205_controls(void);
            "bb440_tools_open^=1u;bb63_clear_confirm=0u; bb430_mark_page();")
     s=once(s,"(bb430_page==BB430_PAGE_SEQ && bb430_seq_track==BB430_TRACK_FM && bb440_fm_note_edit));",
            "(bb430_page==BB430_PAGE_SEQ && bb430_seq_track==BB430_TRACK_FM && bb440_fm_note_edit) ||\n        (bb430_page==BB65_PAGE_BASS_SEQ && bb205_bass_roll));")
-    s=once(s,"avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_REC)|\n                       (1u<<BB430_BTN_SEL)|(1u<<BB430_BTN_FX)|",
-           "avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_REC)|(1u<<BB430_BTN_EDIT)|\n                       (1u<<BB430_BTN_SEL)|(1u<<BB430_BTN_FX)|")
+    # The historical fixture only lights SEQ/REC; the exact FM828 parent
+    # includes the expanded LED list. Target the Bass case, preserve its mask.
+    pat=r"(?m)^            case BB65_PAGE_BASS_SEQ:\n(?:(?:[ \t]*/\*.*?\*/)\n)?[ \t]*avail\|=\(1u<<BB430_BTN_SEQ\)\|\(1u<<BB430_BTN_REC\)"
+    matches=list(re.finditer(pat,s,flags=re.S))
+    need(len(matches)==1,"Bass sequencer LED case")
+    m=matches[0];s=s[:m.end()]+"|(1u<<BB430_BTN_EDIT)"+s[m.end():]
     return s
 def verified_b203():
     import beta203_fm828_creative_review as p

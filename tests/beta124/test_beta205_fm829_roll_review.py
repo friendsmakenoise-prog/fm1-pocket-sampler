@@ -13,6 +13,12 @@ class RollReview(unittest.TestCase):
         s=b201.refine(s)
         s=b203.refine(b203.once(s,'#include "bb71_stage_d.c"','#include "beta191_bb71_stage_d_fx.c"'))
         n=b.refine(s)
+        self.assertIn("case BB65_PAGE_BASS_SEQ:\n                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_REC)|(1u<<BB430_BTN_EDIT); break;",n)
+        # Also exercise the later LED case used in exact B203 source.
+        expanded=s.replace("case BB65_PAGE_BASS_SEQ:\n                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_REC); break;",
+            "case BB65_PAGE_BASS_SEQ:\n                /* Bass SEQ has the expanded LED map.\n                 * Keep existing actions. */\n                avail|=(1u<<BB430_BTN_SEQ)|(1u<<BB430_BTN_REC)|\n                       (1u<<BB430_BTN_SEL)|(1u<<BB430_BTN_FX); break;")
+        self.assertNotEqual(expanded,s)
+        self.assertIn("(1u<<BB430_BTN_REC)|(1u<<BB430_BTN_EDIT)|\n                       (1u<<BB430_BTN_SEL)|(1u<<BB430_BTN_FX);",b.refine(expanded))
         self.assertIn('beta205_piano_roll.inc',n)
         self.assertIn('else if(bb205_active()) bb205_render(px,sy);',n)
         self.assertIn('else if(bb205_active())bb205_toggle();',n)
@@ -50,7 +56,7 @@ class RollReview(unittest.TestCase):
 #define BB40_ENC_K4 3u
 #define FM1_NENC 7u
 static uint8_t bb430_page,bb65_length=16,bb65_edit_step,bb66_grid=1,
-bb65_pattern[64],bb66_free[64],bb440_seq_event[5][64],bb440_seq_length[5],
+bb65_pattern[64],bb66_free[64],bb430_seq_event[5][64],bb440_seq_length[5],
 bb440_seq_grid[5],bb440_seq_edit_step[5],bb440_seq_free[5][64],
 bb440_seq_velocity[5][64],bb48_note2[64],bb60_note[4][64],bb62_seq_midi[6][64],
 bb440_entry_velocity=100,bb430_seq_running,bb440_countin_active,
