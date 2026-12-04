@@ -34,11 +34,13 @@ static void bb205_set_slot(uint32_t s,uint32_t k,uint32_t note,uint32_t gate,int
  * Preserve every remaining note's gate, key ID, MIDI pitch and octave. */
 static void bb205_remove_fm(uint32_t s,uint32_t slot)
 {
-    uint32_t k;
-    for(k=slot;k+1u<BB60_SEQ_VOICES;k++)
-        bb205_set_slot(s,k,bb60_note_at(s,k+1u),bb60_gate_at(s,k+1u),
-            bb61_seq_octave[k+1u][s],bb62_seq_midi[k+1u][s]);
-    bb205_set_slot(s,BB60_SEQ_VOICES-1u,BB48_NONE,75u,0,0u);
+    uint32_t k,w=0u;
+    for(k=0u;k<BB60_SEQ_VOICES;k++){
+        uint32_t note=bb60_note_at(s,k);
+        if(k==slot || note>=27u)continue;
+        bb205_set_slot(s,w++,note,bb60_gate_at(s,k),bb61_seq_octave[k][s],bb62_seq_midi[k][s]);
+    }
+    for(;w<BB60_SEQ_VOICES;w++)bb205_set_slot(s,w,BB48_NONE,75u,0,0u);
     if(bb60_note_at(s,0u)>=27u){bb440_seq_free[BB430_TRACK_FM][s]=0u;bb440_seq_raw_tick[BB430_TRACK_FM][s]=0u;}
 }
 /* Choose an available physical note ID with matching chromatic pitch.
@@ -133,17 +135,19 @@ static void bb205_controls(void)
 static void bb205_bar(uint16_t *px,uint32_t sy,uint32_t pitch,uint32_t low,uint32_t start,
     uint32_t dur,uint32_t period,uint32_t view,uint32_t grid,uint16_t colour)
 {
-    int32_t y,a,b,n;
+    int32_t y,a,b,n,limit;
     if(pitch<low || pitch>=low+12u || !period || !grid)return;
     y=48+(int32_t)(low+11u-pitch)*10;
     if(y+8<=(int32_t)sy || y>=(int32_t)(sy+BB903_STRIP_H))return;
     if(dur>period)dur=period;if(!dur)dur=1u;
     start%=period;
+    if(view>=period)return;
+    limit=(int32_t)(period-view);if(limit>(int32_t)(16u*grid))limit=(int32_t)(16u*grid);
     for(n=0;n<2;n++){
         a=(int32_t)start-(int32_t)view-n*(int32_t)period;
         b=a+(int32_t)dur;
-        if(b<=0 || a>=(int32_t)(16u*grid))continue;
-        if(a<0)a=0;if(b>(int32_t)(16u*grid))b=(int32_t)(16u*grid);
+        if(b<=0 || a>=limit)continue;
+        if(a<0)a=0;if(b>limit)b=limit;
         int32_t x=40+a*12/(int32_t)grid;
         int32_t right=40+(b*12+(int32_t)grid-1)/(int32_t)grid;
         bb903_rect(px,sy,x,y+1,right>x?right-x:1,7,colour);
