@@ -13,6 +13,7 @@ B176 app 347152 B; B177 ROM-light 158656 B (188496 B recovered, redundant factor
 - [ ] B201 refined UI native candidate with exact parent, host/layout/dirty-strip tests, real link and review package; no actual flash without specific approval. Keep current transport identity support and project compatibility.
 
 ### FM827 feedback / next cohesive pass
+B203/FM828 review source: black, chiptune, labels/mute, common step cells, reverse and gate playback, Bass HOME preservation. Runtime-only slice modes, fixed one-grid-step sequence gate; duration recording/persistence, LOOP mode and broad cross-bar verification remain open.
 - [x] FM827 owner smoke acceptance: smoother animation, 3 s splash, Home, 4x4 drums, audio/sequence/FX and identity/bank check. Retain FM826 rollback; FM827 is the next tested baseline for these functions only.
 - [ ] True black RGB565 background (0x0000), vivid semantic accents; distinguish active, muted, cursor and playhead by shape/label as well as colour; test contrast and strip coverage. Preserve accepted startup movement.
 - [ ] Original two-stage chiptune startup sound: brief lower-pitched pulse, brighter higher-pitched decay, click-free envelope, master level, no copied audio. Reference analysis suggests temporal articulation and odd-harmonic character, not a conventional bell.
