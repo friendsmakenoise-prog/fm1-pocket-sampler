@@ -34,6 +34,8 @@ function record(n){
 test("gate archive exact identity and malformed durations",()=>{
  const g=parseSong(record(1438));assert.equal(g.samplerGates,true);
  assert.throws(()=>requireSongFirmware(g,"FM-1_830"),/FM831/);
+ assert.throws(()=>requireSongFirmware(g,"FM-1_832"),/FM831/);
+ assert.doesNotThrow(()=>requireSongFirmware(parseSong(record(1050)),"FM-1_832"));
  assert.doesNotThrow(()=>requireSongFirmware(g,"FM-1_831"));
  assert.doesNotThrow(()=>requireSongFirmware(parseSong(record(1050)),"FM-1_830"));
  assert.doesNotThrow(()=>requireSongFirmware(parseSong(record(1010)),"FM-1_829"));

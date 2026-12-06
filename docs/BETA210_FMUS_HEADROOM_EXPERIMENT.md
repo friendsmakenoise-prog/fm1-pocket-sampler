@@ -15,3 +15,5 @@ Owner uploaded the full 4104-byte Yamaha VMEM dump (not copied into the reposito
 
 ### B210 native runner
 Added `scripts/beta210_fm830_cpu_review.py --link-review` on the FM831 development branch. Uses the exact owner B207 ZIP and reconstructed ancestry, checks B207 include/codec equality and B210 candidate SHA, reuses B207 native guards, preserves project format and all gate/mode functionality of FM830 (not B209 recorded gates). Returns native review-only ZIP with source, ELF, app and guards, no FWSC. Only 32-bit headroom experiment; no additional renderer optimizations or profiler instrumentation in this candidate. Run B209 separately; do not package both as the same firmware identity. Benchmark FM830 vs the isolated candidate with same bank, key count, note hold/release, FX, transport and reset FMUS; no gain is claimed until hardware tests. Full CI and native link pending.
+
+B210 native and B211 package audit complete: see `BETA211_FM832_CPU_PACKAGE_AUDIT.md`. FM832 review candidate, no physical performance results yet.
