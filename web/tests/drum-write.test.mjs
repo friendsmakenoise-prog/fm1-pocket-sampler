@@ -86,3 +86,5 @@ test("FM827 pad write preserves actual identity and exact readback",async()=>{co
 test("FM828 pad write preserves actual identity and exact readback",async()=>{const m=await setup({identity:"FM-1_828"});const got=await m.c.restoreDrumPad(1,m.target,m.callbacks);assert.equal(got.state,"verified");assert.deepEqual(m.raw(),m.expected);assert.equal(m.c.identity,"FM-1_828");});
 
 test("FM829 pad write preserves actual identity and exact readback",async()=>{const m=await setup({identity:"FM-1_829"});const got=await m.c.restoreDrumPad(1,m.target,m.callbacks);assert.equal(got.state,"verified");assert.deepEqual(m.raw(),m.expected);assert.equal(m.c.identity,"FM-1_829");});
+
+test("FM830 pad write preserves actual identity and exact readback",async()=>{const m=await setup({identity:"FM-1_830"});const got=await m.c.restoreDrumPad(1,m.target,m.callbacks);assert.equal(got.state,"verified");assert.deepEqual(m.raw(),m.expected);assert.equal(m.c.identity,"FM-1_830");});
