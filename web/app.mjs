@@ -1,3 +1,4 @@
+import {requireSongFirmware} from "./archive.mjs";
 import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,drumWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
 import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveEditedDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
@@ -311,7 +312,7 @@ $("songRecall").onclick=()=>task(async()=>{
   try{
     await permission(lib);
     const c=connection,selected=source,library=lib;
-    if(selected.song?.samplerModes&&c.identity!=="FM-1_830")throw Error("Saved slice modes require FM830-compatible firmware.");
+    requireSongFirmware(selected.song,c.identity);
     if(selected.kind==="Complete project"){
       const rows=await c.inventory();
       const differences=compareSounds(selected,rows).filter(r=>r.bank!==undefined&&r.status!=="CRC match");
@@ -334,7 +335,7 @@ $("projectSounds").onclick=()=>task(async()=>{
   const preventUnload=e=>{e.preventDefault();e.returnValue="";};
   try{
     await permission(library);
-    if(selected.song?.samplerModes&&c.identity!=="FM-1_830")throw Error("Saved slice modes require FM830-compatible firmware; no sound writes.");
+    requireSongFirmware(selected.song,c.identity);
     await inspectSynthBank(selected.sounds.get(BANKS[3]));
     const target=await validateArchivedDrums(selected.sounds);
     const rows=await c.inventory(),bankRows=compareSounds(selected,rows).filter(r=>r.bank!==undefined&&r.status!=="CRC match");
