@@ -29,6 +29,8 @@ B203/FM828 owner-accepted implementation: black, chiptune, labels/mute, common s
 
 - [ ] B212 diagnostic-only FM830 phase measurement: CTL/OPS/MIX for peak half, LATE and observed DMA free-half change count; native and hardware pending. No B210 arithmetic or B209 gates. Web 0.3.12 adds newest-first project ordering by last-modified date.
 
+- [ ] B214/FM834 isolated exact dry-bus mixer fast path after FM833 busy peak 5885 us (MIX 3652, OPS 2193; LATE 1/FLIP 104). Host output/state equivalence 3.84M comparisons passed, native and performance test pending. Retain active FX, tails, diagnostic counters and original FM arithmetic. See BETA214_FM834_DRY_BUS_REVIEW.md.
+
 ## P1 — restore missing musical workflow
 B205/FM829 source implementation: optional editable Synth/Bass rolls using existing note/gate fields, saturated palette. Native/package audit passed; owner confirmed piano-roll access and positive experience; requested follow, zoom, microtiming and velocity view. Full hardware acceptance pending. Sampler direction/mode persistence is accepted in FM830; recorded durations remain outstanding. Inspect project codec capacity and migration for gate durations before altering any saved data. Test cross-bar notes, pattern wrap, same-pitch retrigger and heavy-project audio timing. No changes to firmware in this acceptance-record commit.
 - [x] Per-slice FWD/REV runtime playback (owner confirmed live and sequence); FM793/FW821 lineage forward-only confirmed in #39. Search original historical implementation (not yet located); safe reverse boundary/interpolation/declick. Persistence accepted in FM830; preview parity remains open.
