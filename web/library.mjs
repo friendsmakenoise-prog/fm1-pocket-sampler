@@ -24,6 +24,23 @@ export function projectLabel(name){
   const title=m?m[1]:base;
   return {title,kind:m?m[2]:"Project",automatic:/^(before (restore|song)|before_)/i.test(title),suffix:m?m[3].slice(0,6):""};
 }
+// Use file metadata only, not ZIP decoding or filename guesses. A file
+// whose metadata cannot be read stays visible, with unknown date last.
+export async function listProjectsByDate(dir){
+  const items=[];
+  for await(const entry of dir.values()){
+    if(entry.kind!=="file"||!entry.name.endsWith(".bboyproj"))continue;
+    let modified=null;
+    try{const stamp=(await entry.getFile()).lastModified;if(Number.isFinite(stamp)&&stamp>0&&stamp<=8640000000000000)modified=stamp;}catch{}
+    items.push({entry,modified});
+  }
+  items.sort((a,b)=>(b.modified??0)-(a.modified??0)||a.entry.name.localeCompare(b.entry.name));
+  return items;
+}
+export function projectDateLabel(modified){
+  if(modified===null)return "Date unavailable";
+  return new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(modified));
+}
 async function save(dir,name,bytes){
   const handle=await dir.getFileHandle(name,{create:true});const w=await handle.createWritable();
   try{await w.write(bytes);await w.close();}catch(e){await w.abort().catch(()=>{});throw e;}

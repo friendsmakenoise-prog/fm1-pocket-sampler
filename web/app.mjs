@@ -1,7 +1,7 @@
 import {requireSongFirmware} from "./archive.mjs";
 import {ReadOnlyMidi,supportedIdentity,packedWriteIdentity,drumWriteIdentity,BANK_CRC} from "./protocol.mjs";
 import {inspectProject,inspectProfile,compareSounds,BANKS} from "./archive.mjs";
-import {remember,remembered,checkLibrary,projectLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveEditedDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
+import {remember,remembered,checkLibrary,projectLabel,listProjectsByDate,projectDateLabel,saveBankBackup,discoverProfiles,snapshotLabel,saveDrumBackup,saveTestDrumSource,saveEditedDrumSource,saveSong,saveEditedBank,saveCompleteProject} from "./library.mjs";
 import {validateArchivedDrums,inspectDrums,cryptDrums,planPad,makeTestDrumSource} from "./drum-plan.mjs";
 import {installEditors} from "./editors.mjs";
 import {guardFileDrops} from "./audio-drop.mjs";
@@ -113,13 +113,11 @@ async function listProfiles(handle){
 async function loadLibrary(handle){
   lib=await checkLibrary(handle);projectHandles.clear();
   $("projects").replaceChildren(new Option("Choose a project",""));$("recovery").replaceChildren();
-  const items=[];
-  for await(const entry of lib.projects.values())if(entry.kind==="file"&&entry.name.endsWith(".bboyproj"))items.push(entry);
-  items.sort((a,b)=>a.name.localeCompare(b.name));
+  const items=await listProjectsByDate(lib.projects);
   let recoveryCount=0;
-  for(const entry of items){
+  for(const {entry,modified} of items){
     const label=projectLabel(entry.name);projectHandles.set(entry.name,entry);
-    const text=label.title+" · "+label.kind+(label.suffix?" · "+label.suffix:"");
+    const text=projectDateLabel(modified)+" · "+label.title+" · "+label.kind+(label.suffix?" · "+label.suffix:"");
     if(label.automatic){
       recoveryCount++;
       const li=document.createElement("li"),btn=document.createElement("button");btn.textContent=text;
