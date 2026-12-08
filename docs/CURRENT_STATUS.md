@@ -18,7 +18,7 @@
 [Beta 217 review](BETA217_FM835_AUDIO_PRIORITY_REVIEW.md) records uploaded ZIP hashes, actual ELF checks and outstanding parent comparison. FM835 has 173,916 B app (+260 vs FM833), 10,272 B static free (unchanged), 178,052 B gap to BBD1, 10,588 B fast SRAM and 15,360 B LCD buffers. Minimum static reserve 3,072 B and app gap 4,096 B; conditional margins 7,200 B and 173,956 B, not free sample storage. Runtime stack and deadline margin not proven. FM830 baseline: 172,968 B app, 10,304 B static free, 179,000 B gap. 1 MiB NOR; A/B/C each 76,800 bytes at 14.4 kHz (~5.33 s); existing journal 16 KiB is two transactional copies, not multiple independent projects. Do not allocate new NOR from app gaps or vendor VM.
 
 ## Next action
-Native review has been received. Independent exact FM833 SRAM comparison and package construction require the exact B212 native ZIP and pinned B213/FM833 parent package (including rollback material); no new firmware generated or approved. Preserve all historical build artifacts and original audio/project backups. If a rebuild is needed:
+Native review has been received. Independent exact FM833 SRAM comparison and package construction require the exact `Beta212_FM830_PHASE_Native_REVIEW_ONLY_DO_NOT_FLASH.zip` (SHA256 `7bdb8752e45926d8c466c3a4aa3e6f3a03978f5aedaa86d78529c29ade911695`) and `FM833_Beta213_PHASE_REVIEW_ONLY.zip` (SHA256 `928a551a5a1ddddac5838dbab39fc0c0f63b0494707044e26024f5b6da23272b`, contains pinned parent FWSC and rollback material); no new firmware generated or approved. Preserve all historical build artifacts and original audio/project backups. If a rebuild is needed:
 ```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 git status --short
@@ -40,6 +40,7 @@ Upload `Beta217_FM835_AUDIO_PRIORITY_Native_REVIEW_ONLY_DO_NOT_FLASH.zip`. Separ
 - [Mandatory safety and development rules](../AGENTS.md)
 - [Firmware roadmap](BBOY_FIRMWARE_UI_ROADMAP.md) and [Web roadmap](BBOY_WEB_ROADMAP.md)
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
+- [FM833 parent package audit](BETA213_FM833_PHASE_PACKAGE_AUDIT.md)
 - [FM831 gate source review](BETA209_FM831_GATE_REVIEW.md)
 - [FM834 rejection evidence](BETA216_FM834_PACKAGE_AUDIT.md)
 - [Project/sequence storage design](BETA209_PROJECT_SEQUENCE_STORAGE.md)
