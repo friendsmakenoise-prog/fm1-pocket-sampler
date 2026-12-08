@@ -61,3 +61,5 @@ B205/FM829 source implementation: optional editable Synth/Bass rolls using exist
 
 ## Acceptance and scope
 Priorities proposed, not committed feature delivery or specific firmware number. Verify current source and hardware for each inherited behaviour; mark protected, missing, implemented-not-accepted, or deferred. Consolidate work in coherent functional batches, avoid duplicate audits; preserve all accepted features, sound/FX/project recall and old archives. Each candidate must pass native link, existing guard/identity/package checks and explicit physical acceptance. Never count code flash as persistent sample storage. No firmware was built or flashed in this planning pass.
+
+- [ ] FM834/B216 rejected on audible regression (FMUS 5842, MIX 3239, FLIP 73, worse crackles). B217 cooperative scheduling and same-strip peak diagnostics derives from FM833 without rejected dry path or B210 arithmetic. Native and hardware review pending. FM830 remains functional baseline.
