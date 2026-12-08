@@ -1,4 +1,6 @@
-# Firmware creative/UI roadmap — FM830 hardware checkpoint (6 Dec 2026)
+# Firmware creative/UI roadmap — FM830 accepted baseline
+
+[Current checkpoint and next action](CURRENT_STATUS.md). Historical benchmark and candidate entries below preserve lineage; latest status takes precedence.
 
 FM830 (B207/B208) is the current owner-tested checkpoint: 13/13 submitted sampler, persistence, legacy recall, Companion and audio/UI regression checks passed. Web 0.3.9 host CI passed (47697632621); firmware host CI passed (47697632800). Retain FM829 rollback and original compatible archives. Current linked app 172968 B, static free 10304 B, app-to-BBD1 gap 179000 B; after existing reserves, conditional code growth 174904 B and static margin 7232 B. No additional persistent NOR allocation inferred.
 
@@ -27,9 +29,9 @@ B203/FM828 owner-accepted implementation: black, chiptune, labels/mute, common s
 
 - [ ] **FMUS performance priority (owner FM830 report 5912/glitches):** audio half deadline 5805 us. B210/B211 FM832 REJECTED: owner benchmark 6144 us vs FM830 5912 (+232 us, +3.92%), glitching worse. Numerical equivalence passed but hardware performance failed. Keep exact FM830 arithmetic; do not merge B210 into B209. Profile actual operator/mix/FX/sample/IRQ phases and missed halves, target <=5200 us with full six-voice synth plus busy project; preserve patches, sample rate and FX, no broad SRAM relocation. Defer real-time stretch/resampling until measured margin. See `BETA210_FMUS_HEADROOM_EXPERIMENT.md`.
 
-- [ ] B212 diagnostic-only FM830 phase measurement: CTL/OPS/MIX for peak half, LATE and observed DMA free-half change count; native and hardware pending. No B210 arithmetic or B209 gates. Web 0.3.12 adds newest-first project ordering by last-modified date.
+- [ ] B212/FM833 diagnostic-only FM830 phase measurement: CTL/OPS/MIX for peak half, LATE and observed DMA free-half change count; native/package and owner benchmark complete, diagnostic reference only. No B210 arithmetic or B209 gates. Web 0.3.12 adds newest-first project ordering by last-modified date.
 
-- [ ] B214/FM834 isolated exact dry-bus mixer fast path after FM833 busy peak 5885 us (MIX 3652, OPS 2193; LATE 1/FLIP 104). Host output/state equivalence 3.84M comparisons passed; B214 native guard STOP (scanner code-generation drift). B215 local mask replaces global and adds strict SRAM byte-equivalence guard; native and performance tests pending. Retain active FX, tails, diagnostic counters and original FM arithmetic. See BETA214_FM834_DRY_BUS_REVIEW.md.
+- [ ] B214/FM834 isolated exact dry-bus mixer fast path after FM833 busy peak 5885 us (MIX 3652, OPS 2193; LATE 1/FLIP 104). Host output/state equivalence 3.84M comparisons passed; B214 native guard STOP (scanner code-generation drift). B215 local mask replaces global and adds strict SRAM byte-equivalence guard; native/package review completed; FM834 rejected by owner on audible performance. Retain active FX, tails, diagnostic counters and original FM arithmetic. See BETA214_FM834_DRY_BUS_REVIEW.md.
 
 ## P1 — restore missing musical workflow
 B205/FM829 source implementation: optional editable Synth/Bass rolls using existing note/gate fields, saturated palette. Native/package audit passed; owner confirmed piano-roll access and positive experience; requested follow, zoom, microtiming and velocity view. Full hardware acceptance pending. Sampler direction/mode persistence is accepted in FM830; recorded durations remain outstanding. Inspect project codec capacity and migration for gate durations before altering any saved data. Test cross-bar notes, pattern wrap, same-pitch retrigger and heavy-project audio timing. No changes to firmware in this acceptance-record commit.
@@ -62,4 +64,4 @@ B205/FM829 source implementation: optional editable Synth/Bass rolls using exist
 ## Acceptance and scope
 Priorities proposed, not committed feature delivery or specific firmware number. Verify current source and hardware for each inherited behaviour; mark protected, missing, implemented-not-accepted, or deferred. Consolidate work in coherent functional batches, avoid duplicate audits; preserve all accepted features, sound/FX/project recall and old archives. Each candidate must pass native link, existing guard/identity/package checks and explicit physical acceptance. Never count code flash as persistent sample storage. No firmware was built or flashed in this planning pass.
 
-- [ ] FM834/B216 rejected on audible regression (FMUS 5842, MIX 3239, FLIP 73, worse crackles). B217 cooperative scheduling and same-strip peak diagnostics derives from FM833 without rejected dry path or B210 arithmetic. Native and hardware review pending. FM830 remains functional baseline.
+- [ ] FM834/B216 rejected on audible regression (FMUS 5842, MIX 3239, FLIP 73, worse crackles). B217 cooperative scheduling and same-strip peak diagnostics derives from FM833 without rejected dry path or B210 arithmetic. B217 host CI passed and owner native link passed; independent exact parent comparison, packaging and physical performance pending. FM830 remains functional baseline.

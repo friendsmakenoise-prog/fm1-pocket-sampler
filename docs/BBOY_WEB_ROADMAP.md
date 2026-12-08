@@ -1,4 +1,6 @@
-# B-Boy active roadmap — FM825 / Web 0.3.4 review
+# B-Boy Web Companion roadmap
+
+[Current checkpoint](CURRENT_STATUS.md): Web 0.3.14 supports FM834, which is rejected for audio regression. FM830 remains accepted; FM835 compatibility awaits packaging. Items below include historical milestones and acceptance gaps.
 
 Web is the main Companion; desktop recovery tools retained. Hardware evidence: Sample A restored CRC B6F990C5 in 9.68s, user reports C 8.49s; packed backup previously measured 3.98s on FM823. Occupied replacement and reboot playback confirmation outstanding.
 
@@ -24,7 +26,8 @@ Firmware creative/UI work is tracked separately in [Firmware creative/UI roadmap
 - [x] Assign A/B/C, resample to 14.4 kHz mono 76,800-byte u-law bank; explicit pad/crop preview, no silent truncation.
 - [x] Original and prepared sample plus metadata saved in central Samples library; audition encoded sound and use shared packed engine.
 - [ ] Manual/equal chops, per-slice playback reverse (not destructive reversal), loop/tune/level, compatible slice metadata.
-- [ ] Future resampling/time stretch and flexible storage subject to real hardware CPU/space audit.
+- [x] Web 0.3.10 offline tempo stretch (host-side, not on-device); 0.3.12 newest-first project ordering.
+- [ ] Future resampling/on-device time stretch and flexible storage subject to real hardware CPU/space audit.
 
 ## Creative workflow
 - [x] 0.3.3 review: select physical pad, import/trim/audition one-shot at its actual native rate/capacity, save original physical backup and local edited kit, send via existing guarded path. Hardware and visual acceptance pending.
