@@ -48,7 +48,7 @@ async function save(dir,name,bytes){
   if(await sha256(disk)!==await sha256(bytes))throw Error("Saved file checksum mismatch");
 }
 export async function saveBankBackup(lib,bank,result){
-  if(!["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834"].includes(result.identity))throw Error("Unsupported backup firmware identity");
+  if(!["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835"].includes(result.identity))throw Error("Unsupported backup firmware identity");
   const names=["A.ulaw","B.ulaw","C.ulaw","dx7_bass_bank.bin"],labels=["Sample A","Sample B","Sample C","DX7 Bass"];
   if(!Number.isInteger(bank)||bank<0||bank>3||result.bytes.length!==(bank===3?8192:76800)||crcHex(result.bytes)!==result.crc.toString(16).padStart(8,"0"))throw Error("Invalid backup result");
   // A unique job name; not a reusable per-bank folder that could overwrite history.
@@ -106,7 +106,7 @@ export function snapshotLabel(path,kind){
 }
 
 export async function saveDrumBackup(lib,result,plan=null){
-  if(!["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834"].includes(result.identity)||result.raw.length!==229376||result.sectorCRCs.length!==56||result.physicalReads!==1)throw Error("Invalid drum backup");
+  if(!["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835"].includes(result.identity)||result.raw.length!==229376||result.sectorCRCs.length!==56||result.physicalReads!==1)throw Error("Invalid drum backup");
   const raw=result.raw,plain=cryptDrums(raw);inspectDrums(plain);
   if(!result.sectorCRCs.every((c,i)=>c===crc32(raw.subarray(i*4096,(i+1)*4096))))throw Error("Drum backup CRC mismatch");
   const name=new Date().toISOString().replace(/[-:.]/g,"")+" - Drum backup - "+crypto.randomUUID().slice(0,8);
@@ -126,7 +126,7 @@ export async function saveDrumBackup(lib,result,plan=null){
 }
 
 export async function saveTestDrumSource(lib,result,plan,originalPath){
-  if(!["FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834"].includes(result.identity)||!originalPath||plan.state!=="prepared"||!Number.isInteger(plan.key)||plan.key<1||plan.key>16||result.raw.length!==229376||plan.raw.length!==229376||plan.plain.length!==229376||
+  if(!["FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835"].includes(result.identity)||!originalPath||plan.state!=="prepared"||!Number.isInteger(plan.key)||plan.key<1||plan.key>16||result.raw.length!==229376||plan.raw.length!==229376||plan.plain.length!==229376||
     crc32(cryptDrums(result.raw))!==plan.oldCRC||crc32(plan.plain)!==plan.newCRC||!cryptDrums(plan.raw).every((v,i)=>v===plan.plain[i]))throw Error("Invalid test kit");
   inspectDrums(plan.plain);
   const kits=await lib.root.getDirectoryHandle("Drum Kits",{create:true});
@@ -141,7 +141,7 @@ export async function saveTestDrumSource(lib,result,plan,originalPath){
 }
 
 export async function saveEditedDrumSource(lib,result,plan,originalPath,filename){
-  if(!["FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834"].includes(result.identity)||!originalPath||plan.state!=="prepared"||!Number.isInteger(plan.key)||plan.key<1||plan.key>16||result.raw.length!==229376||plan.raw.length!==229376||plan.plain.length!==229376||
+  if(!["FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835"].includes(result.identity)||!originalPath||plan.state!=="prepared"||!Number.isInteger(plan.key)||plan.key<1||plan.key>16||result.raw.length!==229376||plan.raw.length!==229376||plan.plain.length!==229376||
     crc32(cryptDrums(result.raw))!==plan.oldCRC||crc32(plan.plain)!==plan.newCRC||!cryptDrums(plan.raw).every((v,i)=>v===plan.plain[i]))throw Error("Invalid edited kit");
   inspectDrums(plan.plain);
   const kits=await lib.root.getDirectoryHandle("Drum Kits",{create:true});

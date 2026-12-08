@@ -8,27 +8,17 @@
 | Accepted functional firmware | FM830 (B207/B208), owner 13/13 on 6 Dec; not a guarantee of worst-case audio performance |
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), both worse audible glitching |
-| Next candidate | FM835 (B217), native review ZIP received and audited in part; packaging and physical acceptance pending; DO NOT FLASH |
+| Next candidate | FM835 (B217), native B217 independently audited; B218 packaged review only; physical acceptance pending; DO NOT FLASH |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.14, exact FM834 compatibility; FM835 allowlist pending packaging |
+| Web Companion | 0.3.15, exact FM835 compatibility added; host CI and physical acceptance pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI |
 
 ## Native evidence and limits
-[Beta 217 review](BETA217_FM835_AUDIO_PRIORITY_REVIEW.md) records uploaded ZIP hashes, actual ELF checks and outstanding parent comparison. FM835 has 173,916 B app (+260 vs FM833), 10,272 B static free (unchanged), 178,052 B gap to BBD1, 10,588 B fast SRAM and 15,360 B LCD buffers. Minimum static reserve 3,072 B and app gap 4,096 B; conditional margins 7,200 B and 173,956 B, not free sample storage. Runtime stack and deadline margin not proven. FM830 baseline: 172,968 B app, 10,304 B static free, 179,000 B gap. 1 MiB NOR; A/B/C each 76,800 bytes at 14.4 kHz (~5.33 s); existing journal 16 KiB is two transactional copies, not multiple independent projects. Do not allocate new NOR from app gaps or vendor VM.
+[Beta 217 review](BETA217_FM835_AUDIO_PRIORITY_REVIEW.md) records uploaded ZIP hashes, actual ELF checks and completed parent comparison. FM835 has 173,916 B app (+260 vs FM833), 10,272 B static free (unchanged), 178,052 B gap to BBD1, 10,588 B fast SRAM and 15,360 B LCD buffers. Minimum static reserve 3,072 B and app gap 4,096 B; conditional margins 7,200 B and 173,956 B, not free sample storage. Runtime stack and deadline margin not proven. FM830 baseline: 172,968 B app, 10,304 B static free, 179,000 B gap. 1 MiB NOR; A/B/C each 76,800 bytes at 14.4 kHz (~5.33 s); existing journal 16 KiB is two transactional copies, not multiple independent projects. Do not allocate new NOR from app gaps or vendor VM.
 
 ## Next action
-Native review has been received. Independent exact FM833 SRAM comparison and package construction require the exact `Beta212_FM830_PHASE_Native_REVIEW_ONLY_DO_NOT_FLASH.zip` (SHA256 `7bdb8752e45926d8c466c3a4aa3e6f3a03978f5aedaa86d78529c29ade911695`) and `FM833_Beta213_PHASE_REVIEW_ONLY.zip` (SHA256 `928a551a5a1ddddac5838dbab39fc0c0f63b0494707044e26024f5b6da23272b`, contains pinned parent FWSC and rollback material); no new firmware generated or approved. Preserve all historical build artifacts and original audio/project backups. If a rebuild is needed:
-```bash
-cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git status --short
-# Stop if unexpected modifications; select active branch before pulling.
-git switch feature/fm831-gates-stretch-209 && \
-git pull --ff-only origin feature/fm831-gates-stretch-209 && \
-python3 -m unittest discover -s tests/beta124 -p 'test_beta217*.py' -q && \
-python3 scripts/beta217_fm835_audio_priority_review.py --link-review
-```
-Upload `Beta217_FM835_AUDIO_PRIORITY_Native_REVIEW_ONLY_DO_NOT_FLASH.zip`. Separate package audit, exact identity/CRC/rollback verification and explicit owner approval precede any flash. Never bypass native guards.
+[B218 package audit](BETA218_FM835_PACKAGE_AUDIT.md): offline package complete, explicit owner approval for exact image required before flash. Backup actual current project and sound bank with compatible Companion before any trial; verify 0.3.15 host CI and use same REWNDSYNTH project/FX/mode CHORD SINGLE, duration and reset state. Record CTL OPS MIX TOT LATE FLIP VPEK/HPEK and audible result. Test diagnostic-screen-open and screen-closed separately. Keep FM833 and FM830 rollback archives. No firmware build or upload needed unless native inputs change. No on-device writes until specific approval.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. No scheduling root cause or improvement established yet.
@@ -40,6 +30,7 @@ Upload `Beta217_FM835_AUDIO_PRIORITY_Native_REVIEW_ONLY_DO_NOT_FLASH.zip`. Separ
 - [Mandatory safety and development rules](../AGENTS.md)
 - [Firmware roadmap](BBOY_FIRMWARE_UI_ROADMAP.md) and [Web roadmap](BBOY_WEB_ROADMAP.md)
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
+- [FM835 package audit](BETA218_FM835_PACKAGE_AUDIT.md)
 - [FM833 parent package audit](BETA213_FM833_PHASE_PACKAGE_AUDIT.md)
 - [FM831 gate source review](BETA209_FM831_GATE_REVIEW.md)
 - [FM834 rejection evidence](BETA216_FM834_PACKAGE_AUDIT.md)
