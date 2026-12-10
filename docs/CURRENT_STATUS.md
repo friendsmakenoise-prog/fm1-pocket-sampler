@@ -32,6 +32,9 @@ Owner FM837 all-tracks REWNDSYNTH benchmark: CTL33 OPS2217 MIX3672 TOT5922 us LA
 
 Owner FM837 exploratory isolation results, all tracks enabled: A filter 0 TOT5864 us (-58 vs 5922), A tune 0 TOT5821 (-101), master compression off TOT5647 (-275). Owner also reports screen number refresh corruption while changing settings. This is consistent with inherited FM835 strip issue; B220 display fix not in FM837. Use same-strip TOT, settle display before recording; not confirmed which numbers corrupted. Exact test durations/mode/voice peak and audible result for each change not supplied; comparisons are approximate. Master off also selects alternate mix routing when drum comp zero, not isolated detector cost. Saved project has sidechain mode1, master100, drum comp0; live settings assumed comparable, not independently read.
 
+## DX7 architecture investigation
+Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md) for source and linked evidence, same-hardware dual-core precedents and limitations. Prioritise exact generated MSFA core/linked kernel comparison and dual-core feasibility separately; B224 remains staged, not a new baseline.
+
 ## Next action
 [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md): skip unused peak detection, retain filter history and all compressor gain/sidechain calculations. Exact host C comparisons passed. No sampler cache or display changes. Native review:
 ```bash
@@ -55,6 +58,7 @@ Stop on unexpected local changes. Upload Beta224_FM838_COMPRESSOR_DETECTOR_Nativ
 - [B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md)
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
+- [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md)
 - [Audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md)
 - [FM836 package audit](BETA221_FM836_PACKAGE_AUDIT.md)
 - [FM835 package audit](BETA218_FM835_PACKAGE_AUDIT.md)
