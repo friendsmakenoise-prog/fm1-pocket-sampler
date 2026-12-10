@@ -38,7 +38,7 @@ Owner FM838 B225 hardware report: no audible improvement over previous firmware 
 Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md) for source and linked evidence, same-hardware dual-core precedents and limitations. Prioritise exact generated MSFA core/linked kernel comparison and dual-core feasibility separately; B224 remains staged, not a new baseline.
 
 ## Next action
-[B226 private MSFA scratch](BETA226_PRIVATE_MSFA_SCRATCH.md): exact generated source reviewed, two compiled objects identical, five tables match linked ELF. Legacy and threaded independent-voice paths pass host comparisons. No firmware or second-core startup change. Native object-only review on Mac:
+[B226 private MSFA scratch](BETA226_PRIVATE_MSFA_SCRATCH.md): exact generated source reviewed, two compiled objects identical, five tables match linked ELF. Legacy and threaded independent-voice paths pass host comparisons. No firmware or second-core startup change. Owner Mac host tests passed; native compilation reached disassembly export but JieLi objdump rejected `-dr`. Exporter corrected to `-d`; exact baseline equality and review ZIP remain pending. Native object-only review on Mac:
 ```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 git pull --ff-only origin feature/fm831-gates-stretch-209 &&

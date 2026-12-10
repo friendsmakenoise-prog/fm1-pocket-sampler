@@ -94,10 +94,11 @@ def main():
             base.tc('cc',*flags,'-I'+str(d.relative_to(ROOT)),'-c',GEN/'bboy_msfa_core.c','-o',baseline)
             baseline_raw=baseline.read_bytes()
             matched=baseline_raw==obj
+            print('BASELINE OBJECT EXACT:',matched,flush=True)
             base.tc('cc',*flags,'-I'+str(d.relative_to(ROOT)),'-c',d/'bboy_msfa_core.c','-o',candidate)
             payload={'baseline.o':baseline_raw,'candidate.o':candidate.read_bytes(),'bboy_msfa_core.c':newc.encode(),'bboy_msfa_core.h':newh.encode(),'bboy_msfa_pitch_tables.h':pitch}
             for label,o in [('baseline',baseline),('candidate',candidate)]:
-                for suffix,flags2 in [('sections',('-h',)),('symbols',('-t',)),('disassembly',('-dr',))]:
+                for suffix,flags2 in [('sections',('-h',)),('symbols',('-t',)),('disassembly',('-d',))]:
                     payload[label+'_'+suffix+'.txt']=base.tc('common/bin/objdump',*flags2,o).encode()
             payload['receipt.json']=(json.dumps({'baseline_object_exact':matched,'host_test_pass':True,'device_access':False,'firmware_linked':False,'sha256':{n:sha(v) for n,v in payload.items()}},indent=2)+'\n').encode()
             out=BUILD/'B226_Private_MSFA_Object_REVIEW_ONLY.zip'
@@ -107,7 +108,6 @@ def main():
             else:
                 with zipfile.ZipFile(out,'x',zipfile.ZIP_DEFLATED) as z:
                     for n,v in payload.items():z.writestr(n,v)
-            print('BASELINE OBJECT EXACT:',matched)
             print('UPLOAD:',out)
             print('NO FIRMWARE / NO DEVICE ACCESS / DO NOT FLASH')
             return 0 if matched else 1
