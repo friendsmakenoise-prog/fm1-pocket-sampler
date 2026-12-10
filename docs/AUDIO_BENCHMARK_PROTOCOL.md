@@ -24,3 +24,7 @@ Next step: audit exact FM835 sampler render and retrigger implementation for red
 
 
 B222 source and host results: see [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md). Exact original render functions tested locally on actual owner audio; no music committed. Native/physical review pending.
+
+
+## B223 hardware result
+Owner FM837 all-tracks REWNDSYNTH benchmark: CTL33 OPS2217 MIX3672 TOT5922 us LATE7 FLIP47; audible crackling worse. Versus FM835 5647 us: +275 us (+4.87%), MIX +263, CTL +5, OPS +9; 117 us above nominal half deadline 5805, 722 us above target 5200. Phase sum 5922 exactly. Raw LATE/FLIP counts not rates, duration/reset/voice peaks not independently confirmed. Reject B222/B223 pair reuse for performance; host sample-read reductions and output/state equivalence do not establish target cycle savings. Additional cache checking/stack/compiled placement may contribute but causal cost not measured. Retain FM835 performance parent, FM830 accepted functional baseline; preserve FM837 exact compatibility and rollback for recovery.
