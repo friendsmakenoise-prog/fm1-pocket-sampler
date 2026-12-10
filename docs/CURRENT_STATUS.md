@@ -23,6 +23,9 @@ Owner busy-project REWNDSYNTH benchmark, 9 Dec 2026: CTL 28, OPS 2208, MIX 3409,
 
 Owner REWNDSYNTH benchmark, 10 Dec 2026: FM836 CTL 29, OPS 2213, MIX 3623, TOT 5868 us, FMUS 5868, LATE 1, FLIP 20; FMUS display fixed; audible crackling worse. Versus FM835 (5647 us, LATE0, FLIP7), +221 us (+3.91%), MIX +214, OPS +5, CTL +1; 63 us above nominal 5805 us half deadline, 668 us above target 5200. Phase sum 5865 vs TOT5868 (3 us). Display fix physically confirmed; reject FM836 as a performance/release candidate, preserve display work separately for later integration. Exact test duration/reset/mode/FX/voice peaks not independently confirmed; FLIP is a raw boundary observation count, not an underrun rate. MIX increase despite unchanged DSP source is not proof of specific cause; possible compiler placement, IRQ/scheduling or workload differences. FM835 remains preferred performance reference, FM830 accepted functional baseline. No new firmware or flash approval.
 
+## Reproducible benchmark workload
+Owner supplied complete FM830 V2 project archive and clarified K1 reset/CHORD stress method on 10 Dec. See [audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md) for exact archive fingerprints and matched-test procedure. Prior peaks are exploratory maximum searches, not controlled equal-duration trials.
+
 ## Next action
 Reject FM836 for release; retain exact FM835 rollback in B221 review package and FM830 functional rollback. Back up live project/sounds before any specifically approved rollback; packaged drums may not match live. Before another optimisation, compare matched tests with diagnostics open versus normal Synth page and controls idle/active on FM835, same REWNDSYNTH project, patch, mode, FX, reset and duration. Inspect exact native B217/B220 ELF for code placement and MIX hot-path differences; distinguish timing/IRQ effects from DSP changes. Consider a minimal diagnostic-only LCD freeze test or guarded service-latency instrumentation, with no DSP/voice/sample rate/flash ownership change; B219 telemetry caused scanner code-generation drift and is not approved. No new candidate staged. Keep the verified strip fix separately, not in the next performance parent.
 
@@ -36,6 +39,7 @@ Reject FM836 for release; retain exact FM835 rollback in B221 review package and
 - [Mandatory safety and development rules](../AGENTS.md)
 - [Firmware roadmap](BBOY_FIRMWARE_UI_ROADMAP.md) and [Web roadmap](BBOY_WEB_ROADMAP.md)
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
+- [Audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md)
 - [FM836 package audit](BETA221_FM836_PACKAGE_AUDIT.md)
 - [FM835 package audit](BETA218_FM835_PACKAGE_AUDIT.md)
 - [FM833 parent package audit](BETA213_FM833_PHASE_PACKAGE_AUDIT.md)
