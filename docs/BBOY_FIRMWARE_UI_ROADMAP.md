@@ -72,3 +72,5 @@ Priorities proposed, not committed feature delivery or specific firmware number.
 - [ ] B219/FM836 exact FM835 strip-safe diagnostic snapshot and GAP/LCD timing telemetry source staged; strict native guard and hardware review pending. See BETA219_FM836_DISPLAY_TIMING_REVIEW.md.
 
 - [ ] B219 native guard STOP: scanner size and instruction bytes changed; reject packaging. B220 exact FM835 display-only snapshot reuses existing state, four-strip quiet refresh; GAP/LCD deferred, native/CI pending. See BETA220_FM836_DISPLAY_SNAPSHOT_REVIEW.md.
+
+- [ ] B220/B221 FM836 display-only native and offline package audit passed, .ram_text byte-identical to FM835, free RAM unchanged, app -48 B. Await hardware outcome; GAP/LCD deferred. See BETA221_FM836_PACKAGE_AUDIT.md.
