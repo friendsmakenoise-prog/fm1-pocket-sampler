@@ -21,3 +21,6 @@ Owner reports crackle more prominent near last bar, suspects Sample A. Read-only
 ## Sample A isolation outcome
 Owner Sample A isolation: with Sample A sequencer muted, crackling reduced almost completely and peak TOT approximately 5300 us. Assuming same FM836 and comparable workload, relative to earlier 5868 us enabled benchmark this is ~568 us lower and ~505 us nominal render margin. Installed identity, exact mode, reset, duration, other metrics, repeated enabled control and six active voices not explicitly reconfirmed. Strong evidence that Sample A playback/trigger workload contributes, not proof of crossfade, flash access, filter or clipping as sole cause.
 Next step: audit exact FM835 sampler render and retrigger implementation for redundant work and verify sample output and state equivalence in host tests before native review. Do not cut crossfade or lower audio quality based on isolation alone. Preserve original benchmark archive; no user music uploaded, no firmware code or device access in this update.
+
+
+B222 source and host results: see [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md). Exact original render functions tested locally on actual owner audio; no music committed. Native/physical review pending.

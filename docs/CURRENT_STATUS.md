@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), all worse audible glitching |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | Not yet staged; FM836 display fix accepted as observation only, rejected for audio regression; use FM835 as performance parent |
+| Next candidate | Proposed FM837 (B222), sampler pair reuse exact FM835 source; host tested, native and physical review pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.16, exact FM836 compatibility retained for backup/recovery; host CI passed, physical Companion acceptance pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -29,7 +29,15 @@ Owner supplied complete FM830 V2 project archive and clarified K1 reset/CHORD st
 Owner Sample A isolation: with Sample A sequencer muted, crackling reduced almost completely and peak TOT approximately 5300 us. Assuming same FM836 and comparable workload, relative to earlier 5868 us enabled benchmark this is ~568 us lower and ~505 us nominal render margin. Installed identity, exact mode, reset, duration, other metrics, repeated enabled control and six active voices not explicitly reconfirmed. Strong evidence that Sample A playback/trigger workload contributes, not proof of crossfade, flash access, filter or clipping as sole cause.
 
 ## Next action
-Prioritise sampler hot-path audit over LCD-only experiment after owner A-isolation result. Retain FM835 as exact next performance parent; FM836 display fix remains separate. Compare A enabled/sequence-muted/re-enabled at matched mode/keys/FX/duration over full 8-bar B cycle; optional A sequence with isolated last-bar retriggers removed in temporary copy or tune restored to 0 for diagnostic contrast, never overwrite original. Inspect actual B217 source and ELF for repeated sample fetch/decode/interpolation, retrigger tail and filter processing; seek output/state-equivalent optimisation, preserve 64-frame crossfade, pitch, playback modes, six voices, FX, rate, project/storage geometry and strict SRAM guard. No new candidate or flash approved. Consider LCD isolation if sampler optimisation insufficient. Back up live project/sounds before any specifically approved rollback; FM830 accepted functional baseline.
+[B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md): 48 B render-local cache, no new static state; exact extracted C tests on synthetic and owner A/B/C banks passed. 512 -> 76 source reads at -14 semitones per 256-frame half; hardware timing/stack unproven. Mac native review:
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git switch feature/fm831-gates-stretch-209 &&
+git pull --ff-only origin feature/fm831-gates-stretch-209 &&
+python3 -m unittest discover -s tests/beta124 -p 'test_beta222*.py' -q &&
+python3 scripts/beta222_fm837_sampler_pair_review.py --link-review
+```
+Stop for unexpected local changes; upload Beta222_FM837_SAMPLER_PAIR_Native_REVIEW_ONLY_DO_NOT_FLASH.zip (including guard STOP receipt if produced). No FWSC or approval. Compare matched full 8-bar workload with A enabled/muted/re-enabled after native/package audit and specific owner approval; protect six voices and FX, exact audio and modes. FM835 remains comparison.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -41,6 +49,7 @@ Prioritise sampler hot-path audit over LCD-only experiment after owner A-isolati
 - [Mandatory safety and development rules](../AGENTS.md)
 - [Firmware roadmap](BBOY_FIRMWARE_UI_ROADMAP.md) and [Web roadmap](BBOY_WEB_ROADMAP.md)
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
+- [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [Audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md)
 - [FM836 package audit](BETA221_FM836_PACKAGE_AUDIT.md)
 - [FM835 package audit](BETA218_FM835_PACKAGE_AUDIT.md)
