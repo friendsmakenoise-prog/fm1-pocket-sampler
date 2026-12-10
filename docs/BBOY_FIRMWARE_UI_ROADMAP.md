@@ -80,3 +80,5 @@ Priorities proposed, not committed feature delivery or specific firmware number.
 - [ ] B222 proposed FM837 sampler pair reuse (FM835 parent), no new static state, 48 B local cache, original crossfades and interpolation, host exact output/state comparisons pass; native stack/SRAM and physical audio timing pending. See BETA222_FM837_SAMPLER_PAIR_REVIEW.md.
 
 - [ ] B222/B223 FM837 native guard and offline package audit PASS, exact FM835 SRAM; +304 app bytes, no static RAM delta. Target stack disassembly, physical audio comparison and acceptance pending. See BETA223_FM837_PACKAGE_AUDIT.md.
+
+- [ ] B223 FM837 target stack review complete: compiled sampler path +76 B, direct foreground LCD+audio path estimate 2296 B, Timer5 unchanged; runtime high-water unproven. Host CI passed. Ready to propose controlled owner-approved trial; no physical acceptance. See B223 package audit.

@@ -9,9 +9,9 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), all worse audible glitching |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | FM837 (B222/B223), native and offline package audit PASS; target stack disassembly review outstanding, DO NOT FLASH |
+| Next candidate | FM837 (B222/B223), native/package and target stack disassembly reviewed; controlled trial recommended pending exact owner approval, physical outcome unverified |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.17 exact FM837 compatibility staged; CI and physical acceptance pending |
+| Web Companion | 0.3.17 exact FM837 compatibility; host CI passed, physical acceptance pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -29,13 +29,7 @@ Owner supplied complete FM830 V2 project archive and clarified K1 reset/CHORD st
 Owner Sample A isolation: with Sample A sequencer muted, crackling reduced almost completely and peak TOT approximately 5300 us. Assuming same FM836 and comparable workload, relative to earlier 5868 us enabled benchmark this is ~568 us lower and ~505 us nominal render margin. Installed identity, exact mode, reset, duration, other metrics, repeated enabled control and six active voices not explicitly reconfirmed. Strong evidence that Sample A playback/trigger workload contributes, not proof of crossfade, flash access, filter or clipping as sole cause.
 
 ## Next action
-[B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md): 174220 B app, exact FM835 SRAM, static free 10272. Review-only package produced; target renderer stack disassembly outstanding. No rebuild needed. Owner Mac:
-```bash
-cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta223_fm837_stack_disassembly.py
-```
-Upload Beta223_FM837_Stack_Disassembly_REVIEW_ONLY.zip. Do not flash until exact stack evidence reviewed and specific approval given. After that compare full eight-bar benchmark with A enabled/muted/re-enabled, same keys/FX/mode/reset/duration, six voices. Preserve backup and rollback. Native B222 host CI passed; Web 0.3.17 CI pending.
+[B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md): target stack disassembly reviewed, direct sampler path +76 B, exact FM835 SRAM and static RAM unchanged. No further native rebuild or upload needed. Runtime stack watermark not proven. Existing B223 package hash unchanged; review-only until owner explicitly approves exact FM837 image installation. Back up current complete project and sounds (packaged drum kit may differ from live), retain FM835/FM830 rollback. After approval compare all tracks enabled, same eight-bar Wob bass project, REWNDSYNTH CHORD mode/type, keys, FX, reset and duration; record TOT/MIX/LATE/FLIP, audible result, A muted/re-enabled and final-bar behavior. Test pitched-up/down, reverse, gate, loop and one-shot playback. B223 firmware and Web 0.3.17 CI passed. No new firmware code or physical action in stack review.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
