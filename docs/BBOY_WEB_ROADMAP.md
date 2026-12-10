@@ -1,6 +1,6 @@
 # B-Boy Web Companion roadmap
 
-[Current checkpoint](CURRENT_STATUS.md): Web 0.3.16 adds exact FM836 compatibility after B221 package audit; new CI/physical acceptance pending. FM830 accepted baseline, FM835 performance reference. Historical milestones below.
+[Current checkpoint](CURRENT_STATUS.md): Web 0.3.16 adds exact FM836 compatibility after B221 package audit; host CI passed; physical Companion acceptance pending. FM836 rejected for audible regression, exact compatibility retained for backup/recovery. FM830 accepted baseline, FM835 performance reference. Historical milestones below.
 
 Web is the main Companion; desktop recovery tools retained. Hardware evidence: Sample A restored CRC B6F990C5 in 9.68s, user reports C 8.49s; packed backup previously measured 3.98s on FM823. Occupied replacement and reboot playback confirmation outstanding.
 
