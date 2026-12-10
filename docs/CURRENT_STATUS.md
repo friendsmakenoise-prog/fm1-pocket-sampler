@@ -9,9 +9,9 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | Proposed FM838 (B224), compressor detector pruning from exact FM835; host tested, native review pending |
+| Next candidate | FM838 B224/B225 native/package audited, controlled trial pending explicit approval; DX7 architecture investigation next |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.17 exact FM837 compatibility; host CI passed, physical acceptance pending |
+| Web Companion | 0.3.18 exact FM838 compatibility staged; new CI pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -36,14 +36,13 @@ Owner FM837 exploratory isolation results, all tracks enabled: A filter 0 TOT586
 Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md) for source and linked evidence, same-hardware dual-core precedents and limitations. Prioritise exact generated MSFA core/linked kernel comparison and dual-core feasibility separately; B224 remains staged, not a new baseline.
 
 ## Next action
-[B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md): skip unused peak detection, retain filter history and all compressor gain/sidechain calculations. Exact host C comparisons passed. No sampler cache or display changes. Native review:
+[B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md): native and offline checks pass, renderer explicit stack frame unchanged. Optional controlled FM838 comparison only after backup and explicit approval of exact candidate. In parallel export current generated MSFA sources for next architecture review (no rebuild/device access):
 ```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 -m unittest discover -s tests/beta124 -p 'test_beta224*.py' -q &&
-python3 scripts/beta224_fm838_compressor_detector_review.py --link-review
+python3 scripts/beta226_export_generated_msfa.py
 ```
-Stop on unexpected local changes. Upload Beta224_FM838_COMPRESSOR_DETECTOR_Native_REVIEW_ONLY_DO_NOT_FLASH.zip; full target text disassembly included. No flash approval. Restore original full FX settings for hardware test after native/package review and explicit owner approval. FM835 remains performance parent.
+Upload B226_Generated_MSFA_Source_REVIEW_ONLY.zip. Verify exact core lineage and target instructions before any kernel change. No dual-core implementation yet. FM835 remains performance parent, FM830 accepted baseline.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -57,6 +56,7 @@ Stop on unexpected local changes. Upload Beta224_FM838_COMPRESSOR_DETECTOR_Nativ
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
 - [B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md)
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
+- [B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md)
 - [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
 - [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md)
 - [Audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md)
