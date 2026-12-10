@@ -28,3 +28,8 @@ B222 source and host results: see [B222 sampler pair review](BETA222_FM837_SAMPL
 
 ## B223 hardware result
 Owner FM837 all-tracks REWNDSYNTH benchmark: CTL33 OPS2217 MIX3672 TOT5922 us LATE7 FLIP47; audible crackling worse. Versus FM835 5647 us: +275 us (+4.87%), MIX +263, CTL +5, OPS +9; 117 us above nominal half deadline 5805, 722 us above target 5200. Phase sum 5922 exactly. Raw LATE/FLIP counts not rates, duration/reset/voice peaks not independently confirmed. Reject B222/B223 pair reuse for performance; host sample-read reductions and output/state equivalence do not establish target cycle savings. Additional cache checking/stack/compiled placement may contribute but causal cost not measured. Retain FM835 performance parent, FM830 accepted functional baseline; preserve FM837 exact compatibility and rollback for recovery.
+
+
+## FM837 individual isolation tests
+Owner FM837 exploratory isolation results, all tracks enabled: A filter 0 TOT5864 us (-58 vs 5922), A tune 0 TOT5821 (-101), master compression off TOT5647 (-275). Owner also reports screen number refresh corruption while changing settings. This is consistent with inherited FM835 strip issue; B220 display fix not in FM837. Use same-strip TOT, settle display before recording; not confirmed which numbers corrupted. Exact test durations/mode/voice peak and audible result for each change not supplied; comparisons are approximate. Master off also selects alternate mix routing when drum comp zero, not isolated detector cost. Saved project has sidechain mode1, master100, drum comp0; live settings assumed comparable, not independently read.
+B224 targets unused compressor peak detectors; see BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md.

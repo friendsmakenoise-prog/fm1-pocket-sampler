@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | Not staged; FM837 rejected on hardware, exact FM835 parent for next experiment |
+| Next candidate | Proposed FM838 (B224), compressor detector pruning from exact FM835; host tested, native review pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.17 exact FM837 compatibility; host CI passed, physical acceptance pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -30,8 +30,17 @@ Owner Sample A isolation: with Sample A sequencer muted, crackling reduced almos
 
 Owner FM837 all-tracks REWNDSYNTH benchmark: CTL33 OPS2217 MIX3672 TOT5922 us LATE7 FLIP47; audible crackling worse. Versus FM835 5647 us: +275 us (+4.87%), MIX +263, CTL +5, OPS +9; 117 us above nominal half deadline 5805, 722 us above target 5200. Phase sum 5922 exactly. Raw LATE/FLIP counts not rates, duration/reset/voice peaks not independently confirmed. Reject B222/B223 pair reuse for performance; host sample-read reductions and output/state equivalence do not establish target cycle savings. Additional cache checking/stack/compiled placement may contribute but causal cost not measured. Retain FM835 performance parent, FM830 accepted functional baseline; preserve FM837 exact compatibility and rollback for recovery.
 
+Owner FM837 exploratory isolation results, all tracks enabled: A filter 0 TOT5864 us (-58 vs 5922), A tune 0 TOT5821 (-101), master compression off TOT5647 (-275). Owner also reports screen number refresh corruption while changing settings. This is consistent with inherited FM835 strip issue; B220 display fix not in FM837. Use same-strip TOT, settle display before recording; not confirmed which numbers corrupted. Exact test durations/mode/voice peak and audible result for each change not supplied; comparisons are approximate. Master off also selects alternate mix routing when drum comp zero, not isolated detector cost. Saved project has sidechain mode1, master100, drum comp0; live settings assumed comparable, not independently read.
+
 ## Next action
-Reject FM837 for audio performance. Keep exact FM835 rollback (and FM830 functional rollback), backup actual live project/sounds before any explicitly approved installation. Do not carry B222 pair cache, B220 display snapshot or rejected B215 dry-bus into next candidate. First distinguish A continuous playback/retrigger/FX cost via matched tests: A enabled at original -14, remove last-bar extra triggers in temporary copy, A filter neutral independently, master compressor off independently, restore originals after each comparison. Keep other tracks/voices/keys/FX, duration and 8-bar cycle comparable; do not overwrite original project. A-muted result ~5300 supports sampler involvement, not a specific root cause. Inspect exact FM835 gain, interpolation and bus paths, and linked instruction costs; consider targeted phase timing or LCD isolation without new static state if needed. Do not equate fewer memory reads with faster hardware. No new firmware or approval in this update.
+[B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md): skip unused peak detection, retain filter history and all compressor gain/sidechain calculations. Exact host C comparisons passed. No sampler cache or display changes. Native review:
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/fm831-gates-stretch-209 &&
+python3 -m unittest discover -s tests/beta124 -p 'test_beta224*.py' -q &&
+python3 scripts/beta224_fm838_compressor_detector_review.py --link-review
+```
+Stop on unexpected local changes. Upload Beta224_FM838_COMPRESSOR_DETECTOR_Native_REVIEW_ONLY_DO_NOT_FLASH.zip; full target text disassembly included. No flash approval. Restore original full FX settings for hardware test after native/package review and explicit owner approval. FM835 remains performance parent.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -45,6 +54,7 @@ Reject FM837 for audio performance. Keep exact FM835 rollback (and FM830 functio
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
 - [B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md)
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
+- [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
 - [Audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md)
 - [FM836 package audit](BETA221_FM836_PACKAGE_AUDIT.md)
 - [FM835 package audit](BETA218_FM835_PACKAGE_AUDIT.md)
