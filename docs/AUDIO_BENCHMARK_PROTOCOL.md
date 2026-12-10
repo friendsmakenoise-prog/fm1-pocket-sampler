@@ -36,3 +36,7 @@ B224 targets unused compressor peak detectors; see BETA224_FM838_COMPRESSOR_DETE
 
 
 Owner reports different SysEx preset and fewer effects TOT5911 us. Exact preset, phases, VPEK, FX, duration unconfirmed. See DX7_ARCHITECTURE_COMPARISON.md; not proof of synth-only bottleneck.
+
+
+## FM838 bass isolation — 10 December 2026
+Owner FM838 B225 hardware report: no audible improvement over previous firmware with full workload; removing Bass eliminates crackling and TOT is approximately 5200 us. Exact full-load peak, CTL/OPS/MIX/LATE/FLIP, means of removing Bass (sequencer mute versus mixer mute or other), preset, active voice count, duration and reset not specified. Alongside earlier Sample A isolation (~5300 us, near-clean), this supports a combined load/deadline hypothesis, not a proven bass defect or independently measured bass-only cost. Reject FM838 as a performance improvement; retain exact FM835 as comparison parent, FM830 accepted functional reference, and all rollback/Companion identities. Preserve six synth voices plus bass, samplers, drums and FX.

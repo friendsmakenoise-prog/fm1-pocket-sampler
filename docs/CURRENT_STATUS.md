@@ -7,11 +7,11 @@
 |---|---|
 | Accepted functional firmware | FM830 (B207/B208), owner 13/13 on 6 Dec; not a guarantee of worst-case audio performance |
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
-| Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching |
+| Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | FM838 B224/B225 native/package audited, controlled trial pending explicit approval; DX7 architecture investigation next |
+| Next candidate | Not staged; FM838 no hardware improvement, DX7/bass architecture review prioritised |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.18 exact FM838 compatibility staged; new CI pending |
+| Web Companion | 0.3.18 exact FM838 compatibility; host CI passed; FM838 no audio improvement |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -32,17 +32,21 @@ Owner FM837 all-tracks REWNDSYNTH benchmark: CTL33 OPS2217 MIX3672 TOT5922 us LA
 
 Owner FM837 exploratory isolation results, all tracks enabled: A filter 0 TOT5864 us (-58 vs 5922), A tune 0 TOT5821 (-101), master compression off TOT5647 (-275). Owner also reports screen number refresh corruption while changing settings. This is consistent with inherited FM835 strip issue; B220 display fix not in FM837. Use same-strip TOT, settle display before recording; not confirmed which numbers corrupted. Exact test durations/mode/voice peak and audible result for each change not supplied; comparisons are approximate. Master off also selects alternate mix routing when drum comp zero, not isolated detector cost. Saved project has sidechain mode1, master100, drum comp0; live settings assumed comparable, not independently read.
 
+Owner FM838 B225 hardware report: no audible improvement over previous firmware with full workload; removing Bass eliminates crackling and TOT is approximately 5200 us. Exact full-load peak, CTL/OPS/MIX/LATE/FLIP, means of removing Bass (sequencer mute versus mixer mute or other), preset, active voice count, duration and reset not specified. Alongside earlier Sample A isolation (~5300 us, near-clean), this supports a combined load/deadline hypothesis, not a proven bass defect or independently measured bass-only cost. Reject FM838 as a performance improvement; retain exact FM835 as comparison parent, FM830 accepted functional reference, and all rollback/Companion identities. Preserve six synth voices plus bass, samplers, drums and FX.
+
 ## DX7 architecture investigation
 Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md) for source and linked evidence, same-hardware dual-core precedents and limitations. Prioritise exact generated MSFA core/linked kernel comparison and dual-core feasibility separately; B224 remains staged, not a new baseline.
 
 ## Next action
-[B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md): native and offline checks pass, renderer explicit stack frame unchanged. Optional controlled FM838 comparison only after backup and explicit approval of exact candidate. In parallel export current generated MSFA sources for next architecture review (no rebuild/device access):
+Prioritise existing B226 generated MSFA source export, then inspect exact generated kernel and linked bass/FM call paths; verify source-to-object equivalence. Review bass as a candidate independent render job and compare against split synth voices on a second core, including ordering, shared scratch, state ownership, handoff overhead, timeout behavior, storage/USB exclusion, boot/recovery, and verified RAM/stack ownership. Bass off is not a direct measurement of its operator cost or a proof that moving bass alone yields ~700 us savings. No new candidate staged, no dual-core enablement, no firmware changes in this update. If a matched diagnostic is useful, capture full vs bass sequencer-muted/re-enabled CTL/OPS/MIX/TOT with same preset, keys, transport and original FX; distinguish mixer mute from disabling rendering. Avoid additional trial-and-error patches before exact kernel review.
+
+Read-only source export (no rebuild or device access):
 ```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 git pull --ff-only origin feature/fm831-gates-stretch-209 &&
 python3 scripts/beta226_export_generated_msfa.py
 ```
-Upload B226_Generated_MSFA_Source_REVIEW_ONLY.zip. Verify exact core lineage and target instructions before any kernel change. No dual-core implementation yet. FM835 remains performance parent, FM830 accepted baseline.
+Upload B226_Generated_MSFA_Source_REVIEW_ONLY.zip. Keep all current backups and exact rollback packages. No flash approval.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
