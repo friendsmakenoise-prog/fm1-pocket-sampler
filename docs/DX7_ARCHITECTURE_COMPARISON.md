@@ -27,3 +27,7 @@ Prioritise existing B226 generated MSFA source export, then inspect exact genera
 
 ## B226 actual generated core
 See [private scratch proof](BETA226_PRIVATE_MSFA_SCRATCH.md). Exact objects equal and five tables match actual linked ELF; host serial/parallel equivalence test passed; native object review and core1 startup feasibility outstanding. No firmware changes linked.
+
+
+## B226 native object / B227 job proof
+See [B227 review](BETA227_VOICE_JOB_REVIEW.md). Baseline exact, private core relocations no shared BSS; transactional snapshot/commit/fallback host tests passed. Core1 startup, mailbox and physical timing remain unimplemented.

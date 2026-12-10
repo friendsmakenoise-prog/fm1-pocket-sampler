@@ -10,3 +10,7 @@ Next step: native object review, then design a bounded same-hardware core1 start
 
 ## Owner run and exporter correction
 Owner Mac run at 59286a8: 49152 blocks / 3145728 sample comparisons per path, wrapper and threaded paths matched. Both native object compiler invocations returned successfully before export stopped: JieLi objdump rejected combined '-dr' and suggested '-d'. No review ZIP or baseline-equality result reported. Corrected exporter to use previously established '-d' only, retain raw ELF objects (including relocation sections) for independent analysis, print baseline equality immediately after baseline compilation. All source/object pins, host tests and stop conditions retained. Corrected native rerun pending; no firmware linked or device action.
+
+
+## Native object review completed
+Exact baseline object reproduced; candidate 26 B smaller total code, same 120 B compute frame, all read-only data identical, private compute no shared scratch relocations. See [B227 review](BETA227_VOICE_JOB_REVIEW.md). No firmware linked.
