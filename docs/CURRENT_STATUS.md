@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | Not staged; FM838 no hardware improvement, DX7/bass architecture review prioritised |
+| Next candidate | No firmware staged; B226 private-scratch core host proof passed, native object review pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.18 exact FM838 compatibility; host CI passed; FM838 no audio improvement |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -38,15 +38,13 @@ Owner FM838 B225 hardware report: no audible improvement over previous firmware 
 Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md) for source and linked evidence, same-hardware dual-core precedents and limitations. Prioritise exact generated MSFA core/linked kernel comparison and dual-core feasibility separately; B224 remains staged, not a new baseline.
 
 ## Next action
-Prioritise existing B226 generated MSFA source export, then inspect exact generated kernel and linked bass/FM call paths; verify source-to-object equivalence. Review bass as a candidate independent render job and compare against split synth voices on a second core, including ordering, shared scratch, state ownership, handoff overhead, timeout behavior, storage/USB exclusion, boot/recovery, and verified RAM/stack ownership. Bass off is not a direct measurement of its operator cost or a proof that moving bass alone yields ~700 us savings. No new candidate staged, no dual-core enablement, no firmware changes in this update. If a matched diagnostic is useful, capture full vs bass sequencer-muted/re-enabled CTL/OPS/MIX/TOT with same preset, keys, transport and original FX; distinguish mixer mute from disabling rendering. Avoid additional trial-and-error patches before exact kernel review.
-
-Read-only source export (no rebuild or device access):
+[B226 private MSFA scratch](BETA226_PRIVATE_MSFA_SCRATCH.md): exact generated source reviewed, two compiled objects identical, five tables match linked ELF. Legacy and threaded independent-voice paths pass host comparisons. No firmware or second-core startup change. Native object-only review on Mac:
 ```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta226_export_generated_msfa.py
+python3 scripts/beta226_private_msfa_review.py --native-object-review
 ```
-Upload B226_Generated_MSFA_Source_REVIEW_ONLY.zip. Keep all current backups and exact rollback packages. No flash approval.
+Upload B226_Private_MSFA_Object_REVIEW_ONLY.zip, including if baseline equality STOP. Original generated files untouched. After native object verification, design bounded core1 boot self-test and safe scratch/state ownership before audio handoff; FM835 reference and FM830 accepted functional baseline. No flash approval.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -62,6 +60,7 @@ Upload B226_Generated_MSFA_Source_REVIEW_ONLY.zip. Keep all current backups and 
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md)
 - [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
+- [B226 private MSFA scratch](BETA226_PRIVATE_MSFA_SCRATCH.md)
 - [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md)
 - [Audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md)
 - [FM836 package audit](BETA221_FM836_PACKAGE_AUDIT.md)
