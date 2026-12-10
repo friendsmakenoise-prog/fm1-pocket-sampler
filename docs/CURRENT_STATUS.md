@@ -9,9 +9,9 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), all worse audible glitching |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | Proposed FM837 (B222), sampler pair reuse exact FM835 source; host tested, native and physical review pending |
+| Next candidate | FM837 (B222/B223), native and offline package audit PASS; target stack disassembly review outstanding, DO NOT FLASH |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.16, exact FM836 compatibility retained for backup/recovery; host CI passed, physical Companion acceptance pending |
+| Web Companion | 0.3.17 exact FM837 compatibility staged; CI and physical acceptance pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -29,15 +29,13 @@ Owner supplied complete FM830 V2 project archive and clarified K1 reset/CHORD st
 Owner Sample A isolation: with Sample A sequencer muted, crackling reduced almost completely and peak TOT approximately 5300 us. Assuming same FM836 and comparable workload, relative to earlier 5868 us enabled benchmark this is ~568 us lower and ~505 us nominal render margin. Installed identity, exact mode, reset, duration, other metrics, repeated enabled control and six active voices not explicitly reconfirmed. Strong evidence that Sample A playback/trigger workload contributes, not proof of crossfade, flash access, filter or clipping as sole cause.
 
 ## Next action
-[B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md): 48 B render-local cache, no new static state; exact extracted C tests on synthetic and owner A/B/C banks passed. 512 -> 76 source reads at -14 semitones per 256-frame half; hardware timing/stack unproven. Mac native review:
+[B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md): 174220 B app, exact FM835 SRAM, static free 10272. Review-only package produced; target renderer stack disassembly outstanding. No rebuild needed. Owner Mac:
 ```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git switch feature/fm831-gates-stretch-209 &&
 git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 -m unittest discover -s tests/beta124 -p 'test_beta222*.py' -q &&
-python3 scripts/beta222_fm837_sampler_pair_review.py --link-review
+python3 scripts/beta223_fm837_stack_disassembly.py
 ```
-Stop for unexpected local changes; upload Beta222_FM837_SAMPLER_PAIR_Native_REVIEW_ONLY_DO_NOT_FLASH.zip (including guard STOP receipt if produced). No FWSC or approval. Compare matched full 8-bar workload with A enabled/muted/re-enabled after native/package audit and specific owner approval; protect six voices and FX, exact audio and modes. FM835 remains comparison.
+Upload Beta223_FM837_Stack_Disassembly_REVIEW_ONLY.zip. Do not flash until exact stack evidence reviewed and specific approval given. After that compare full eight-bar benchmark with A enabled/muted/re-enabled, same keys/FX/mode/reset/duration, six voices. Preserve backup and rollback. Native B222 host CI passed; Web 0.3.17 CI pending.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -49,6 +47,7 @@ Stop for unexpected local changes; upload Beta222_FM837_SAMPLER_PAIR_Native_REVI
 - [Mandatory safety and development rules](../AGENTS.md)
 - [Firmware roadmap](BBOY_FIRMWARE_UI_ROADMAP.md) and [Web roadmap](BBOY_WEB_ROADMAP.md)
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
+- [B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md)
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [Audio benchmark protocol](AUDIO_BENCHMARK_PROTOCOL.md)
 - [FM836 package audit](BETA221_FM836_PACKAGE_AUDIT.md)
