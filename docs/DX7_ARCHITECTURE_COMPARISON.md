@@ -31,3 +31,6 @@ See [private scratch proof](BETA226_PRIVATE_MSFA_SCRATCH.md). Exact objects equa
 
 ## B226 native object / B227 job proof
 See [B227 review](BETA227_VOICE_JOB_REVIEW.md). Baseline exact, private core relocations no shared BSS; transactional snapshot/commit/fallback host tests passed. Core1 startup, mailbox and physical timing remain unimplemented.
+
+
+B228 fixed boot-only self-test source staged; no target proof or runtime parallel audio. See [B228](BETA228_CORE1_BOOT_REVIEW.md).
