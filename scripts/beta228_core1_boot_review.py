@@ -126,14 +126,12 @@ def build(native,link):
                 binary.count(b"B199 DROP TITLE UI")==1 and binary.count(b"B201 BELL AND COLOUR UI")==1 and binary.count(b"B203 REVERSE GATE BLACK UI")==1 and binary.count(b"B205 EDITABLE PIANO ROLL")==1 and binary.count(b"B207 SAVED SLICE MODES")==1 and binary.count(b"B212 PHASE DIAGNOSTICS")==1 and binary.count(b"B215 LOCAL DRY BUS")==0 and binary.count(b"FM-1_994")==2 and binary.count(b"B228 CORE1 BOOT TEST ONLY")==1 and
                 all(binary.count(m)==1 for m in (b"B195 PACKED BANK RESTORE REVIEW",b"B197 PACKED DRUM REVIEW",b"BB89 FULL FX PROJECT RECALL 782")))
         # Existing SRAM bytes and all named original BSS/data addresses must remain exact.
-        with zipfile.ZipFile(parent_zip()) as z:
-            oldsym={x["symbol"]:x for x in parse_symbols(z.read("symbols.txt").decode())}
         # parse_symbols implementations differ: verify actual address strings from objdump too.
         def addresses(body):
             rows={}
             for line in body.splitlines():
                 fields=line.split()
-                if len(fields)>=5 and fields[0].isalnum() and (".bss" in fields or ".data" in fields):
+                if len(fields)>=4 and fields[0].isalnum() and (".bss" in fields or ".data" in fields):
                     rows[fields[-1]]=fields[0]
             return rows
         with zipfile.ZipFile(parent_zip()) as z:oldaddr=addresses(z.read("symbols.txt").decode())
@@ -143,7 +141,9 @@ def build(native,link):
         stack_top=int(compiler.symval(symbols,"b228_stack_top"))
         original_bss_end=int(oldaddr["_bss_end"],16)
         new_end=compiler.symval(symbols,"_bss_end")
-        guards=guards and not moved and stack_top-stack_start==3072 and original_bss_end<=stack_start<stack_top<=new_end
+        mb_start=compiler.symval(symbols,"b228_mb")
+        guards=guards and not moved and stack_top-stack_start==3072 and original_bss_end<=stack_start<stack_top<=new_end and original_bss_end<=mb_start<=new_end-128 and mb_start%64==0 and (mb_start+128<=stack_start or stack_top<=mb_start)
+        report["core1_mailbox_range"]=[mb_start,mb_start+128]
         report["moved_original_data_symbols"]=moved
         report["core1_stack_range"]=[stack_start,stack_top]
         report.update(status="NATIVE LINK REVIEW — DO NOT FLASH" if guards else "NATIVE GUARD STOP — DO NOT FLASH",

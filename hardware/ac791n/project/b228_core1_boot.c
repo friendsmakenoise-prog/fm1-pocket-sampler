@@ -26,7 +26,7 @@ typedef struct {
     uint32_t pad1[13];
 } b228_mailbox_t;
 _Static_assert(sizeof(b228_mailbox_t)==128u,"mailbox lines");
-static b228_mailbox_t mb __attribute__((aligned(64)));
+static b228_mailbox_t b228_mb __attribute__((aligned(64)));
 /* No BSS access: also called before normal BSS initialization. Adapted from
  * SLOOP fm1_cpu1_halt (bus traps temporarily masked around core hold). */
 int __attribute__((noinline,used)) b228_hold(void)
@@ -54,8 +54,8 @@ void __attribute__((noreturn,used,noinline)) b228_worker(void)
     R(0x1EEF2E0u)=hi;R(0x1EEF2E4u)=lo;
     R(0x1EEF2D0u)=(R(0x1EEF2D0u)&~((1u<<2)|(0x1Fu<<16)))|(1u<<3);
     SYNC();
-    result=b228_calc(mb.seed);
-    mb.result=result;mb.inverse=~result;SYNC();mb.done=DONE;SYNC();
+    result=b228_calc(b228_mb.seed);
+    b228_mb.result=result;b228_mb.inverse=~result;SYNC();b228_mb.done=DONE;SYNC();
     for(;;)SYNC(); /* XIP stays on until core0 has held us. */
 }
 /* Returns 1 PASS, 2 timeout, 3 invalid response/canary, 4 protection active,
@@ -69,7 +69,7 @@ unsigned __attribute__((noinline,used)) b228_selftest(void)
     if(R(0x1EEE348u))return 4u;
     for(i=0;i<768u;i++)b228_stack[i]=MARK;
     seed=R(0x10804u)^0xB228C101u;
-    mb.seed=seed;mb.done=0;mb.result=0;mb.inverse=0;SYNC();
+    b228_mb.seed=seed;b228_mb.done=0;b228_mb.result=0;b228_mb.inverse=0;SYNC();
     for(i=0;i<32u;i++)R(0x1EEF300u+4u*i)=0;
     locked=!(DBG_WR&1u);
     if(locked)DBG_WR=0xE7u;
@@ -86,7 +86,7 @@ unsigned __attribute__((noinline,used)) b228_selftest(void)
     /* Timer and iteration bounds: even an unexpectedly stopped timer cannot
      * make this a forever wait. Watchdog armed by parent before the test. */
     for(i=0;i<2000000u && (uint32_t)(R(0x10804u)-t0)<480000u;i++){
-        SYNC();if(mb.done==DONE)break;
+        SYNC();if(b228_mb.done==DONE)break;
     }
     if(!b228_hold())return 5u; /* No normal boot or NOR activity on failure. */
     SYNC();R(0x10008u)=clk;R(0x01C7FFF8u)=entry;
@@ -94,7 +94,7 @@ unsigned __attribute__((noinline,used)) b228_selftest(void)
     for(i=0;i<4u;i++)R(0x1EEE380u+4u*i)=pc[i];
     if(locked&&(DBG_WR&1u))DBG_WR=0xE7u;
     SYNC();
-    done=mb.done;result=mb.result;inv=mb.inverse;
+    done=b228_mb.done;result=b228_mb.result;inv=b228_mb.inverse;
     for(i=0;i<64u;i++)if(b228_stack[i]!=MARK)mark=0;
     if(done!=DONE)return 2u;
     return b228_valid(seed,done,result,inv,mark)?1u:3u;
