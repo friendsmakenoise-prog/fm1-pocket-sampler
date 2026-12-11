@@ -111,7 +111,7 @@ def build(root,do_link):
     print('PASS: firmware source factory arrays removed; NOR/SAVE/BBX2 preserved')
     return report
 
-def actual_link(root,out,source_file,report):
+def actual_link(root,out,source_file,report,*,extra_objects=()):
     sys.path.insert(0,str(root/'hardware/ac791n/tools'))
     import build_beta01 as base
     p=root/'hardware/ac791n/project';gen=root/'hardware/ac791n/build/beta43_src'
@@ -139,7 +139,7 @@ def actual_link(root,out,source_file,report):
         base.tc('cc',*flags,'-c',path,'-o',out/(name+'.o'))
     elf=out/'StageBK9_FM808_REVIEW_ONLY.elf'
     base.tc('pi32v2/bin/ld','--gc-sections','-T',root/'hardware/ac791n/beta3/app.ld',
-            out/'crt0.o',out/'bboy_beta43.o',out/'bboy_msfa_core.o','-o',elf)
+            out/'crt0.o',out/'bboy_beta43.o',out/'bboy_msfa_core.o',*extra_objects,'-o',elf)
     syms=base.tc('common/bin/objdump','-t',elf)
     for sec in ('text','ram_text','data'):
         base.tc('common/bin/objcopy','-O','binary','-j','.'+sec,elf,out/(sec+'.bin'))

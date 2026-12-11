@@ -1,5 +1,5 @@
 import {installAudioDrop} from "./audio-drop.mjs";
-import {prepareSample,decodeMuLaw,RATE,CAP} from "./sample-edit.mjs";
+import {prepareSample,decodeMuLaw,RATE,CAP,tempoRatio} from "./sample-edit.mjs";
 import {inspectSynthBank,listPresets,editPreset,parseSyx,voiceName} from "./synth-bank.mjs";
 export function installEditors({getSource,saveEdited,run}){
   const $=id=>document.getElementById(id);
@@ -34,7 +34,7 @@ export function installEditors({getSource,saveEdited,run}){
     try{const [a,b]=range();ctx.fillStyle="rgba(236,171,95,.24)";ctx.fillRect((a-off)*w/span,0,(b-a)*w/span,hh);ctx.strokeStyle="#ecab5f";for(const q of [a,b]){const x=(q-off)*w/span;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,hh);ctx.stroke();}}catch{}
   }
   const invalid=()=>{prepared=null;draw();};
-  for(const id of ["sampleStart","sampleEnd","sampleGain","sampleNormalize","sampleFade"])$(id).oninput=invalid;
+  for(const id of ["sampleStart","sampleEnd","sampleGain","sampleNormalize","sampleFade","sampleStretch","sampleSourceBpm","sampleTargetBpm"])$(id).oninput=invalid;
   for(const id of ["sampleZoom","samplePan"])$(id).oninput=draw;
   $("waveform").oncontextmenu=e=>e.preventDefault();
   $("waveform").onpointerdown=e=>{
@@ -58,11 +58,12 @@ export function installEditors({getSource,saveEdited,run}){
     }catch(e){mono=null;original=null;draw();$("sampleEditStatus").textContent=e.message;}
   });
   installAudioDrop({zone:$("sampleDrop"),input:$("sampleFile"),load:importAudio,report:t=>$("sampleEditStatus").textContent=t});
-  function build(){const [a,b]=range();prepared=prepareSample(mono,rate,a,b,{gain:Number($("sampleGain").value),normalize:$("sampleNormalize").checked,fade:Number($("sampleFade").value)/1000});return prepared;}
+  function stretch(){return $("sampleStretch").checked?tempoRatio(Number($("sampleSourceBpm").value),Number($("sampleTargetBpm").value)):1;}
+  function build(){const [a,b]=range();prepared=prepareSample(mono,rate,a,b,{gain:Number($("sampleGain").value),normalize:$("sampleNormalize").checked,fade:Number($("sampleFade").value)/1000,stretch:stretch()});return prepared;}
   $("sampleAudition").onclick=()=>run(async()=>{try{const [a,b]=range();await play(mono.slice(a,b),rate);}catch(e){$("sampleEditStatus").textContent=e.message;}});
   $("sampleEncoded").onclick=()=>run(async()=>{try{const p=build();await play(Float32Array.from(p.bytes.subarray(0,p.used),decodeMuLaw),RATE);$("sampleEditStatus").textContent=(p.used/RATE).toFixed(3)+" s prepared · "+(CAP-p.used)+" silence padding bytes.";}catch(e){$("sampleEditStatus").textContent=e.message;}});
   $("sampleStop").onclick=stop;
-  $("sampleSave").onclick=()=>run(async()=>{try{stop();const p=build(),[a,b]=range();await saveEdited(Number($("sampleTarget").value),p.bytes,filename,original,{original_filename:filename,source_rate:rate,start_seconds:a/rate,end_seconds:b/rate,encoded_frames:p.used,rate:RATE,gain:Number($("sampleGain").value),normalize:$("sampleNormalize").checked,fade_ms:Number($("sampleFade").value)});$("sampleEditStatus").textContent="Prepared sample saved and selected in library. Restore through the existing sound panel.";}catch(e){$("sampleEditStatus").textContent=e.message;}});
+  $("sampleSave").onclick=()=>run(async()=>{try{stop();const p=build(),[a,b]=range();await saveEdited(Number($("sampleTarget").value),p.bytes,filename,original,{original_filename:filename,source_rate:rate,start_seconds:a/rate,end_seconds:b/rate,encoded_frames:p.used,rate:RATE,gain:Number($("sampleGain").value),normalize:$("sampleNormalize").checked,fade_ms:Number($("sampleFade").value),stretch_ratio:stretch(),stretch_algorithm:$("sampleStretch").checked?"WSOLA":"none",source_bpm:$("sampleStretch").checked?Number($("sampleSourceBpm").value):null,target_bpm:$("sampleStretch").checked?Number($("sampleTargetBpm").value):null});$("sampleEditStatus").textContent="Prepared sample saved and selected in library. Restore through the existing sound panel.";}catch(e){$("sampleEditStatus").textContent=e.message;}});
   function selection(){const [kind,id]=$("synthTarget").value.split(":");return {kind,id:Number(id)};}
   async function refresh(){
     const old=$("synthTarget").value,presets=await listPresets(synth);$("synthTarget").replaceChildren();

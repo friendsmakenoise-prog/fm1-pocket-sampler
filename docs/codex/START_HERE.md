@@ -1,6 +1,6 @@
 # START HERE — FM-1 B-Boy Codex handover
 
-**Snapshot:** 2026-10-29. **Repo:** `friendsmakenoise-prog/fm1-pocket-sampler` (`main`), private. **Mac working tree:** `~/Documents/GitHub/fm1-pocket-sampler`. **Physical device:** M-VAVE FM-1, AC791N/WL82. **Current installed known-working firmware:** `FM-1_793` (user-confirmed restored after `_795` boot failure).
+**Historical snapshot:** 2026-10-29. Read [CURRENT_STATUS.md](../CURRENT_STATUS.md) first for the current branch, native/physical status, and command. The following steps are historical, not today's task. **Repo:** `friendsmakenoise-prog/fm1-pocket-sampler` (`main`), private. **Mac working tree:** `~/Documents/GitHub/fm1-pocket-sampler`. **Physical device:** M-VAVE FM-1, AC791N/WL82. **Then-installed known-working firmware:** `FM-1_793` (user-confirmed restored after `_795` boot failure).
 
 ## Reading order
 

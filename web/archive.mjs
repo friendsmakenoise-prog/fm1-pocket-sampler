@@ -65,16 +65,21 @@ export function parseSong(raw){
   need(u16(4)===1&&u16(6)===56&&u32(8)===raw.length&&u16(54)===0,"BBP1 header mismatch");
   const check=raw.slice();check.fill(0,16,20);need(crc32(check)===u32(16),"BBP1 CRC mismatch");
   const count=u16(52);need(count===7||count===8,"BBP1 section count invalid");
-  let pos=56,fx=false,samplerModes=false;
+  let pos=56,fx=false,samplerModes=false,samplerGates=false;
   for(let i=1;i<=count;i++){
     need(pos+4<=raw.length&&u16(pos)===i,"BBP1 section order invalid");const n=u16(pos+2);pos+=4;
     need(n>0&&pos+n<=raw.length,"BBP1 section truncated");
     const b=raw.subarray(pos,pos+n);
     if(i===3&&n>1010){
-      need(n===1050&&b[1010]===83&&b[1011]===77&&b[1012]===48&&b[1013]===49,"Unsupported sampler mode extension");
+      need((n===1050||n===1438)&&b[1010]===83&&b[1011]===77&&b[1012]===48&&b[1013]===49,"Unsupported sampler mode extension");
       const valid=m=>[0,1,2,3,6,7].includes(m);
-      need(b.subarray(1014).every(v=>valid(v&15)&&valid(v>>4)),"Invalid saved slice mode");
+      need(b.subarray(1014,1050).every(v=>valid(v&15)&&valid(v>>4)),"Invalid saved slice mode");
       samplerModes=true;
+      if(n===1438){
+        need(b[1050]===83&&b[1051]===71&&b[1052]===48&&b[1053]===49,"Invalid sampler gate extension");
+        for(let j=1054;j<1438;j+=2)need((b[j]|b[j+1]<<8)<=6144,"Invalid saved gate duration");
+        samplerGates=true;
+      }
     }
     if(i===5){
       need(n===36||n===78,"Mixer section invalid");fx=n===78;
@@ -89,7 +94,12 @@ export function parseSong(raw){
     }
     pos+=n;
   }
-  need(pos===raw.length,"BBP1 trailing bytes");return {bankSha:hex(raw.subarray(20,52)),fx,generation:u32(12),...(samplerModes?{samplerModes:true}:{})};
+  need(pos===raw.length,"BBP1 trailing bytes");return {bankSha:hex(raw.subarray(20,52)),fx,generation:u32(12),...(samplerModes?{samplerModes:true}:{}),...(samplerGates?{samplerGates:true}:{})};
+}
+// Exact capabilities, never accept an unknown newer identity by numeric range.
+export function requireSongFirmware(song,id){
+  if(song?.samplerGates&&id!=="FM-1_831")throw Error("Recorded sampler gates require FM831-compatible firmware; no writes.");
+  if(song?.samplerModes&&!["FM-1_830","FM-1_831","FM-1_832","FM-1_833","FM-1_834","FM-1_835","FM-1_836","FM-1_837","FM-1_838"].includes(id))throw Error("Saved slice modes require FM830-compatible firmware; no writes.");
 }
 async function songArchive(m){
   const meta=json(m.get("manifest.json")),raw=m.get("song.bbp1");
@@ -107,9 +117,9 @@ async function songArchive(m){
 async function soundManifest(get,kind){
   const meta=json(get(kind==="physical"?"fm821_sound_backup.json":"profile_backup.json"));
   if(kind==="physical"){
-    need(meta.schema==="BBOY-FM821-PHYSICAL-SOUND-BACKUP-V1"&&["FM-1_821","FM-1_822","FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830"].includes(meta.device_identity)&&["device_USB_03_04_05_read_only","device_USB_07_packed_read_only"].includes(meta.source)&&meta.physical_double_read_verified===true&&meta.pre_and_post_identity_matched===true&&meta.device_modified===false&&meta.firmware_and_drum_recovery_approved===false&&meta.project_snapshot_included===false&&meta.full_flash_bootloader_included===false,"Unsupported physical sound manifest");
+    need(meta.schema==="BBOY-FM821-PHYSICAL-SOUND-BACKUP-V1"&&["FM-1_821","FM-1_822","FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835","FM-1_836","FM-1_837","FM-1_838"].includes(meta.device_identity)&&["device_USB_03_04_05_read_only","device_USB_07_packed_read_only"].includes(meta.source)&&meta.physical_double_read_verified===true&&meta.pre_and_post_identity_matched===true&&meta.device_modified===false&&meta.firmware_and_drum_recovery_approved===false&&meta.project_snapshot_included===false&&meta.full_flash_bootloader_included===false,"Unsupported physical sound manifest");
   }else{
-    need(meta.schema==="BBOY-FM816-PROFILE-BACKUP-V1"&&["FM-1_816","FM-1_821","FM-1_822","FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830"].includes(meta.firmware_identity)&&meta.hardware_modified===false&&meta.source==="physical_USB_read_only"&&meta.drum_restore_requires_fw_compatibility===true,"Unsupported legacy profile");
+    need(meta.schema==="BBOY-FM816-PROFILE-BACKUP-V1"&&["FM-1_816","FM-1_821","FM-1_822","FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835","FM-1_836","FM-1_837","FM-1_838"].includes(meta.firmware_identity)&&meta.hardware_modified===false&&meta.source==="physical_USB_read_only"&&meta.drum_restore_requires_fw_compatibility===true,"Unsupported legacy profile");
   }
   const names=Object.keys(meta.files||{});
   need(names.every(n=>SOUND_FILES.includes(n))&&["drums_raw_encrypted.bin","drums.bbd1","drums.bbdk"].every(n=>names.includes(n)),"Sound manifest member mismatch");
@@ -178,14 +188,14 @@ export async function inspectProfile(dir){
   }
   if(m.schema==="BBOY-WEB-DRUM-CRC-BACKUP-V1"){
     const names=["drums_raw_encrypted.bin","drums.bbd1"];
-    need(["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830"].includes(m.firmware_identity)&&m.physical_reads===1&&m.device_crc_before_after_matched===true&&m.device_modified===false&&Array.isArray(m.sector_crcs)&&m.sector_crcs.length===56,"Invalid drum backup manifest");
+    need(["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835","FM-1_836","FM-1_837","FM-1_838"].includes(m.firmware_identity)&&m.physical_reads===1&&m.device_crc_before_after_matched===true&&m.device_modified===false&&Array.isArray(m.sector_crcs)&&m.sector_crcs.length===56,"Invalid drum backup manifest");
     await verifyRows(m.files,names,n=>blobs.get(n),true);
     const raw=blobs.get(names[0]);need(names.every(n=>blobs.get(n).length===229376)&&m.sector_crcs.every((c,i)=>c===crcHex(raw.subarray(i*4096,(i+1)*4096))),"Drum backup sector mismatch");
     return {kind:"Drum backup",song:null,identity:m.firmware_identity,sounds:new Map(names.map(n=>[n,blobs.get(n)]))};
   }
   if(m.schema==="BBOY-WEB-CRC-BANK-BACKUP-V1"||m.format==="BBOY-B194-CRC-VERIFIED-BANK-BACKUP-V1"){
     const i=BANKS.indexOf(m.file);
-    need(i>=0&&["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830"].includes(m.firmware_identity)&&m.physical_reads===1,"Invalid single-bank backup manifest");
+    need(i>=0&&["FM-1_823","FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835","FM-1_836","FM-1_837","FM-1_838"].includes(m.firmware_identity)&&m.physical_reads===1,"Invalid single-bank backup manifest");
     const b=blobs.get(m.file);
     need(b&&b.length===SIZES[i]&&m.bytes===b.length&&m.sha256===await sha256(b)&&m.crc32===crcHex(b),"Single-bank backup digest mismatch");
     if(m.schema)need(m.packed_read_end_verified===true&&m.device_crc_before_after_matched===true&&m.device_modified===false,"Unverified packed backup");
