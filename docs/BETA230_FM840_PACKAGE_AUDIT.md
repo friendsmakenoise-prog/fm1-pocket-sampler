@@ -9,3 +9,6 @@ No firmware installation approved or attempted. Require explicit owner approval 
 
 ## Owner initial observation
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
+
+
+Owner unplugged retry after 30 seconds off: OCT+ skips normal splash, menu reached, no diagnostic visible. Parent bb199_tick stops on any button; core1 still unverified. See [B231 visible gates](BETA231_CORE1_VISIBLE_REVIEW.md).
