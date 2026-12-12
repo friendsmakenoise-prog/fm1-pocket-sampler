@@ -34,3 +34,6 @@ See [B227 review](BETA227_VOICE_JOB_REVIEW.md). Baseline exact, private core rel
 
 
 B228 fixed boot-only self-test source staged; no target proof or runtime parallel audio. See [B228](BETA228_CORE1_BOOT_REVIEW.md).
+
+
+B228 guard STOP, no package. B229 isolates preboot while keeping FM835 main byte-identical; native proof pending. See BETA229_CORE1_ISOLATED_REVIEW.md.
