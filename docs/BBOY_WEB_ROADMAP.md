@@ -1,6 +1,6 @@
 # B-Boy Web Companion roadmap
 
-[Current checkpoint](CURRENT_STATUS.md): Web 0.3.18 adds exact FM838 compatibility, CI pending. FM835 performance reference, FM830 accepted baseline; FM837 rejected, compatibility retained for recovery. Historical milestones below.
+[Current checkpoint](CURRENT_STATUS.md): Web Companion 0.3.19 adds explicit FM840, FM841 and FM842 identities for existing packed bank/drum restore and capture/archive paths. FM839 guard-stop and unknown identities remain locked, FM831 gate extensions remain FM831-only. Exact B229/B231/B233 main source matched B217 byte-for-byte and compiled MSFA objects match; isolated core1 diagnostic ends before normal main startup, so unchanged storage/USB/project protocol supports host compatibility. Existing nonce, backup, CRC, confirmation, idle and readback requirements unchanged. Host CI pending; no physical transfer test on these identities or firmware flash approval. No native desktop redesign/update.
 
 Web is the main Companion; desktop recovery tools retained. Hardware evidence: Sample A restored CRC B6F990C5 in 9.68s, user reports C 8.49s; packed backup previously measured 3.98s on FM823. Occupied replacement and reboot playback confirmation outstanding.
 

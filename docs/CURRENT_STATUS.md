@@ -1,6 +1,6 @@
 # B-Boy — current engineering checkpoint
 
-**Updated 10 December 2026.** This is the single current-status entry point for the active development branch `feature/fm831-gates-stretch-209`. Historical reports describe the evidence available at their date; they do not supersede this checkpoint. Confirm actual installed firmware with the owner before device actions.
+**Updated 12 December 2026.** This is the single current-status entry point for the active development branch `feature/fm831-gates-stretch-209`. Historical reports describe the evidence available at their date; they do not supersede this checkpoint. Confirm actual installed firmware with the owner before device actions.
 
 ## Current status
 | Item | Status |
@@ -11,7 +11,7 @@
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
 | Next candidate | FM842 B233/B234 native and offline package pass; physical raw-key diagnostic pending exact approval |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.18 exact FM838 compatibility; host CI passed; FM838 no audio improvement |
+| Web Companion | 0.3.19 exact FM840/841/842 compatibility staged; host CI pending; physical transfer unverified |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -40,7 +40,9 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B234 FM842 package audit](BETA234_FM842_PACKAGE_AUDIT.md): B233 native guard passed, independent package checks pass. No more rebuild needed. Back up on supported firmware and explicitly approve candidate SHA 00795cfa713d477be359a1f519d5dd2838364002e7699fc10461c4c1f0837248 before installation. Photograph full ordinary and unplugged cold OCT+ diagnostic screens, including rails and three raw counts. No voltage changes, no parallel audio; FM842 Companion identity not enabled. Physical core1 startup/hold still unverified.
+[B234 FM842 package audit](BETA234_FM842_PACKAGE_AUDIT.md): B233 native guard passed, independent package checks pass. No more rebuild needed. Back up and explicitly approve candidate SHA 00795cfa713d477be359a1f519d5dd2838364002e7699fc10461c4c1f0837248 before installation. Photograph full ordinary and unplugged cold OCT+ diagnostic screens, including rails and three raw counts. No voltage changes, no parallel audio; Web 0.3.19 exact FM842 compatibility staged; physical transfer unverified. Physical core1 startup/hold still unverified.
+
+Web Companion 0.3.19 adds explicit FM840, FM841 and FM842 identities for existing packed bank/drum restore and capture/archive paths. FM839 guard-stop and unknown identities remain locked, FM831 gate extensions remain FM831-only. Exact B229/B231/B233 main source matched B217 byte-for-byte and compiled MSFA objects match; isolated core1 diagnostic ends before normal main startup, so unchanged storage/USB/project protocol supports host compatibility. Existing nonce, backup, CRC, confirmation, idle and readback requirements unchanged. Host CI pending; no physical transfer test on these identities or firmware flash approval. No native desktop redesign/update.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
