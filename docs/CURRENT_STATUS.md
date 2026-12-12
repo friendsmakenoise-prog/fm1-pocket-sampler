@@ -9,9 +9,9 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B237 proposed FM844 resonant filter session preview, host kernel tested; native review pending |
+| Next candidate | FM844 B237/B238 linked, original guard name-only STOP independently resolved; package review pass, physical filter audition pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.20 exact FM843 compatibility; both host CI workflows passed; physical transfer unverified |
+| Web Companion | 0.3.21 FM844 exact compatibility staged; CI and physical transfer pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -42,13 +42,7 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B237 resonant filter preview](BETA237_FM844_RESONANT_FILTER_REVIEW.md): first FX implementation on exact FM843 first-carrier engine. Six independent two-pole LP/HP states, shared PRESETS resonance 0 legacy / 1–4 preview, switch only with filters and LFO routes cleared; session-only resets on project recall. 15,679,488 host sample steps passed with UBSan; native performance unverified. Native review:
-```bash
-cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta237_fm844_resonant_filter_review.py --link-review
-```
-Upload Beta237_FM844_RESONANT_FILTER_Native_REVIEW_ONLY_DO_NOT_FLASH.zip including guard STOP if produced. No FWSC or flash approval. Delay, dynamics, crush and Auto Repeat pending; audit existing FX hot path in design doc. Companion exact identity after package review; no schema change yet. B209 gates queued.
+[B238 FM844 review](BETA238_FM844_PACKAGE_AUDIT.md): B237 native link completed; 50 local compiler symbol renames independently verified at exact original extents, no actual old named RAM movement. Original guard STOP retained, independent package review passed. No rebuild required. Back up and explicitly approve exact candidate SHA a9cb9528477e7f404d18882d79a45e87953d4f53d1eab85218d6f61ac24323eb before install. Web 0.3.21 adds FM844. Test legacy then zero filters/LFO routes and use PRESETS on Filter page for RES1–4; audition LP/HP and measure busy-project timing. Added static RAM244B, explicit insert frame +36 and normal loop +40; no physical performance claim. Resonance session-only, project recall resets legacy. Keep FM843 rollback. Delay/dynamics/crush/repeat pending.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -58,6 +52,7 @@ Upload Beta237_FM844_RESONANT_FILTER_Native_REVIEW_ONLY_DO_NOT_FLASH.zip includi
 
 ## Reading map
 - [Mandatory safety and development rules](../AGENTS.md)
+- [B238 FM844 package audit](BETA238_FM844_PACKAGE_AUDIT.md)
 - [B237 resonant filter preview](BETA237_FM844_RESONANT_FILTER_REVIEW.md)
 - [FX engine redesign](BBOY_FX_ENGINE_REDESIGN.md)
 - [Firmware roadmap](BBOY_FIRMWARE_UI_ROADMAP.md) and [Web roadmap](BBOY_WEB_ROADMAP.md)

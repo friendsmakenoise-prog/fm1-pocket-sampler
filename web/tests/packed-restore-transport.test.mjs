@@ -207,3 +207,10 @@ test("FM843 occupied sample replacement preserves actual firmware identity",asyn
   const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_843");assert.deepEqual(b.bytes,old);saved=true;return "FM843 backup";},confirm:()=>saved});
   assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
 });
+
+test("FM844 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_844"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_844");assert.deepEqual(b.bytes,old);saved=true;return "FM844 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});

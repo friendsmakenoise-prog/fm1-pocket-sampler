@@ -19,3 +19,7 @@ Web Companion 0.3.19 adds explicit FM840, FM841 and FM842 identities for existin
 
 ### Web 0.3.20
 Web 0.3.20 adds exact FM843 compatibility for existing capture, archive, packed bank and drum restore paths. FM839 and unknown FM844 remain locked; recorded gates remain FM831-only. Original FM835 main and protocol unchanged. Existing backup, identity, nonce, checksum, confirmation and readback safeguards retained. Regression tests extended; CI pending for this commit. Physical transfers on FM843 not tested.
+
+
+### Web 0.3.21
+Web 0.3.21 explicitly adds FM844 for existing capture, archive, packed sample/bank/drum restores. FM839 and unknown FM845 remain locked; FM831-only gate extension remains restricted. Mixer layout remains 78 bytes; resonance is session-only and reset on project recall, so no new stored parameter or Companion FX editor. Existing transfer/backup/CRC/identity safeguards unchanged. New regression tests staged, CI and physical verification pending.
