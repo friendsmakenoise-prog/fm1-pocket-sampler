@@ -15,3 +15,7 @@ Next: share one event-driven transport, verified ZIP/project/profile reader, B19
 
 ### Web 0.3.19
 Web Companion 0.3.19 adds explicit FM840, FM841 and FM842 identities for existing packed bank/drum restore and capture/archive paths. FM839 guard-stop and unknown identities remain locked, FM831 gate extensions remain FM831-only. Exact B229/B231/B233 main source matched B217 byte-for-byte and compiled MSFA objects match; isolated core1 diagnostic ends before normal main startup, so unchanged storage/USB/project protocol supports host compatibility. Existing nonce, backup, CRC, confirmation, idle and readback requirements unchanged. Host CI pending; no physical transfer test on these identities or firmware flash approval. No native desktop redesign/update.
+
+
+### Web 0.3.20
+Web 0.3.20 adds exact FM843 compatibility for existing capture, archive, packed bank and drum restore paths. FM839 and unknown FM844 remain locked; recorded gates remain FM831-only. Original FM835 main and protocol unchanged. Existing backup, identity, nonce, checksum, confirmation and readback safeguards retained. Regression tests extended; CI pending for this commit. Physical transfers on FM843 not tested.

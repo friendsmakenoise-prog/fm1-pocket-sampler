@@ -9,9 +9,9 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | B235 proposed FM843 single-core first-carrier overwrite; host equivalence passed, native review pending |
+| Next candidate | FM843 B235/B236 native and package review pass; physical benchmark pending exact approval |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.19 exact FM840/841/842 compatibility; both host CI workflows passed; physical transfer unverified |
+| Web Companion | 0.3.20 exact FM843 compatibility staged; CI pending; physical transfer unverified |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -40,13 +40,7 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B235 first-carrier overwrite](BETA235_FM843_FIRST_CARRIER_REVIEW.md): physical core1 activation deferred pending verified electrical conditions; no more boot-button trials. Preserve B226/B227 parallel work. Exact FM835 main/startup, optimize original serial MSFA first carrier (no zero-add), 9,437,184 sample comparisons passed. Native review:
-```bash
-cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta235_fm843_first_carrier_review.py --link-review
-```
-Upload Beta235_FM843_FIRST_CARRIER_Native_REVIEW_ONLY_DO_NOT_FLASH.zip (including guard STOP if produced). No FWSC or flash approval; native test and performance pending. Add exact FM843 Companion compatibility only with reviewed package. If no meaningful gain, move to B209 functionality rather than more incremental experiments.
+[B236 FM843 package audit](BETA236_FM843_PACKAGE_AUDIT.md): native and package review passed, original FM835 startup restored, no boot diagnostics or rail/clock change. No rebuild needed. Web 0.3.20 exact FM843 compatibility staged. Back up on supported firmware and obtain explicit approval for candidate SHA 7dfe48d5d4f287b4dc75bbd14535ea5b4f73d515cece6305e9d855ed3126b356 before install. Test same busy REWNDSYNTH project and compare full phase metrics and crackles. Physical performance not yet measured. If no meaningful improvement, move to B209 features rather than repeated micro-patches. Dual-core deferred, FM835 performance parent, FM830 functional reference.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -62,6 +56,7 @@ Upload Beta235_FM843_FIRST_CARRIER_Native_REVIEW_ONLY_DO_NOT_FLASH.zip (includin
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md)
 - [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
+- [B236 FM843 package audit](BETA236_FM843_PACKAGE_AUDIT.md)
 - [B235 first-carrier review](BETA235_FM843_FIRST_CARRIER_REVIEW.md)
 - [B234 FM842 package audit](BETA234_FM842_PACKAGE_AUDIT.md)
 - [B233 raw octave matrix gate](BETA233_CORE1_RAW_KEYS_REVIEW.md)

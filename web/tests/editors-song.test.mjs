@@ -98,6 +98,7 @@ test("complete V2 archive includes independently matched captures, refuses alter
   const fm840=await inspectProject(await completeZip({...capture,identity:"FM-1_840"}));assert.equal(fm840.kind,"Complete project");assert.deepEqual(fm840.song.record,raw);
   const fm841=await inspectProject(await completeZip({...capture,identity:"FM-1_841"}));assert.equal(fm841.kind,"Complete project");assert.deepEqual(fm841.song.record,raw);
   const fm842=await inspectProject(await completeZip({...capture,identity:"FM-1_842"}));assert.equal(fm842.kind,"Complete project");assert.deepEqual(fm842.song.record,raw);
-  await assert.rejects(()=>completeZip({...capture,identity:"FM-1_843"}),/Song changed across capture/);
+  const fm843=await inspectProject(await completeZip({...capture,identity:"FM-1_843"}));assert.equal(fm843.kind,"Complete project");assert.deepEqual(fm843.song.record,raw);
+  await assert.rejects(()=>completeZip({...capture,identity:"FM-1_844"}),/Song changed across capture/);
   second.get("A.ulaw")[0]^=1;await assert.rejects(()=>completeZip(capture),/Double-read mismatch/);
 });
