@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | FM842 owner raw-key and power gate findings; no core1 release verified; stock power review next |
+| Next candidate | B235 proposed FM843 single-core first-carrier overwrite; host equivalence passed, native review pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.19 exact FM840/841/842 compatibility; both host CI workflows passed; physical transfer unverified |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -40,9 +40,13 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-Owner FM842 B234 photo IMG_7806.webp: status9, rail hex 3 B (B is lowercase seven-segment b, not 6), raw OCT+ count000, total1F4=500, trailing000, reset01 00000001. Cold-reset gate passed; all raw sample iterations completed, no OCT+ detected. No core1 release indicated; rail gate independently would reject 3/11 instead of 7/15. Readings are register codes, not measured voltages. Upstream SLOOP fm1_sys.h and X0X issue21 report bootloader 3/11 (~1.40/1.26V), V15 static reverse engineering 7/15 (~1.60/1.38V), and dual-core memory corruption at lower rails on some units. Crucially FM-1 developers' wiki Clocks-and-Power (https://fm1-dev.github.io/wiki/Clocks-and-Power.html) records disagreement with November runtime-after-reset probe reporting 3/9; X0X issue21 also notes related chip datasheet PMU limits below 7/15 and failures after PLL retune. Do not characterize 7/15 as verified safe on this unit or change rails/clock based only on reverse engineering. Prioritize exact stock power-sequence and chip specification review and read-only clock/reset/rail diagnostics. Verify early input after normal LCD/input initialization or use explicit prompted test, rather than repeat blind scan variants. Keep core1 held until verified safe conditions; no firmware changes, no voltage changes, no flash. Actual FM842 audio/transfer acceptance still pending. Web 0.3.19 at b5f22a6: both CI workflows passed (49019233620 web, 49019233564 firmware). Physical transfers not tested.
-
-No new candidate staged. FM835 performance parent, FM830 functional baseline. No further repeated OCT+ trials required at present. Review exact stock power initialization before proposing any electrical changes; separate approval for any specific experimental image/action. Companion compatibility must accompany future reviewed firmware packages, with exact identities and existing safety checks.
+[B235 first-carrier overwrite](BETA235_FM843_FIRST_CARRIER_REVIEW.md): physical core1 activation deferred pending verified electrical conditions; no more boot-button trials. Preserve B226/B227 parallel work. Exact FM835 main/startup, optimize original serial MSFA first carrier (no zero-add), 9,437,184 sample comparisons passed. Native review:
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git pull --ff-only origin feature/fm831-gates-stretch-209 &&
+python3 scripts/beta235_fm843_first_carrier_review.py --link-review
+```
+Upload Beta235_FM843_FIRST_CARRIER_Native_REVIEW_ONLY_DO_NOT_FLASH.zip (including guard STOP if produced). No FWSC or flash approval; native test and performance pending. Add exact FM843 Companion compatibility only with reviewed package. If no meaningful gain, move to B209 functionality rather than more incremental experiments.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -58,6 +62,7 @@ No new candidate staged. FM835 performance parent, FM830 functional baseline. No
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md)
 - [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
+- [B235 first-carrier review](BETA235_FM843_FIRST_CARRIER_REVIEW.md)
 - [B234 FM842 package audit](BETA234_FM842_PACKAGE_AUDIT.md)
 - [B233 raw octave matrix gate](BETA233_CORE1_RAW_KEYS_REVIEW.md)
 - [B232 FM841 package audit](BETA232_FM841_PACKAGE_AUDIT.md)
