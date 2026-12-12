@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | FM840 B229/B230 native and offline package review pass; physical cold-boot core1 trial pending explicit exact approval |
+| Next candidate | FM840 B229/B230 native/package review pass; owner reports no visible diagnostic, core1 startup unverified |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.18 exact FM838 compatibility; host CI passed; FM838 no audio improvement |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -36,6 +36,8 @@ Owner FM838 B225 hardware report: no audible improvement over previous firmware 
 
 ## DX7 architecture investigation
 Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md) for source and linked evidence, same-hardware dual-core precedents and limitations. Prioritise exact generated MSFA core/linked kernel comparison and dual-core feasibility separately; B224 remains staged, not a new baseline.
+
+Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
 [B230 FM840 package audit](BETA230_FM840_PACKAGE_AUDIT.md): B229 native guard passed and package verified, original SRAM and RAM locations exact. No more rebuild/export needed. Back up on supported firmware, retain FM835/FM830 recovery, obtain explicit approval of exact FM840 candidate SHA e75e56376fe00ba672ecd0fe6570963a21965a7dbcf3309ec229f95e25e6b585 before controlled install. Test ordinary boot/audio then cold boot holding OCT+; record numeric screen. Do not use FM840 Companion write/restore: exact identity compatibility not yet added. Core1 is held after boot-only fixed test, no audio work. No runtime performance claim.
