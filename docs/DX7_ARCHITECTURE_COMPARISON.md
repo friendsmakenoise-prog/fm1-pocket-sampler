@@ -40,3 +40,6 @@ B228 guard STOP, no package. B229 isolates preboot while keeping FM835 main byte
 
 
 B229 isolated preboot native guard passed; B230 offline package verified. See BETA230_FM840_PACKAGE_AUDIT.md. Physical core1 startup, hold and recovery pending explicit owner approval.
+
+
+B231 visible gate preboot native guard and B232 offline package verified. Physical diagnostic pending. See BETA232_FM841_PACKAGE_AUDIT.md.

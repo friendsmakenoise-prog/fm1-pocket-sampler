@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | B231 proposed FM841 visible boot gates source staged; FM840 menu reached but diagnostic absent |
+| Next candidate | FM841 B231/B232 native and package review pass; physical visible boot diagnostic pending explicit approval |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.18 exact FM838 compatibility; host CI passed; FM838 no audio improvement |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -40,13 +40,7 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B231 visible boot gates](BETA231_CORE1_VISIBLE_REVIEW.md): owner retry unplugged/off30s OCT+ skips normal splash, which original source confirms any key can do. Core1 result unknown. New separate preboot reports all skip reasons and raw reset/supply values for five seconds, preserves cold reset and power/protection checks. Host gate predicate passed. Native review only:
-```bash
-cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta231_core1_visible_review.py --link-review
-```
-Upload Beta231_FM841_CORE1_VISIBLE_Native_REVIEW_ONLY_DO_NOT_FLASH.zip. No FWSC or flash approval. Retain FM835 performance parent and FM830 functional reference.
+[B232 FM841 package audit](BETA232_FM841_PACKAGE_AUDIT.md): native and offline review pass, no new static RAM, original SRAM exact. No rebuild required. Back up on supported firmware, retain rollback and obtain explicit approval for exact image SHA 50904c68b9801ce6a3060faa26fd0ff14f9709bf5a4a9ef05f21df7e65fd50c3 before installation. Photograph complete screen on ordinary boot and then unplugged cold boot holding OCT+. No live audio jobs or voltage changes; FM841 Companion support not added. Physical startup/hold unverified. FM835 remains performance parent, FM830 functional reference.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -62,6 +56,7 @@ Upload Beta231_FM841_CORE1_VISIBLE_Native_REVIEW_ONLY_DO_NOT_FLASH.zip. No FWSC 
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md)
 - [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
+- [B232 FM841 package audit](BETA232_FM841_PACKAGE_AUDIT.md)
 - [B231 visible core1 boot gates](BETA231_CORE1_VISIBLE_REVIEW.md)
 - [B230 FM840 package audit](BETA230_FM840_PACKAGE_AUDIT.md)
 - [B229 isolated core1 review](BETA229_CORE1_ISOLATED_REVIEW.md)
