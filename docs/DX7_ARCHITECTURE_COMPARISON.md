@@ -37,3 +37,6 @@ B228 fixed boot-only self-test source staged; no target proof or runtime paralle
 
 
 B228 guard STOP, no package. B229 isolates preboot while keeping FM835 main byte-identical; native proof pending. See BETA229_CORE1_ISOLATED_REVIEW.md.
+
+
+B229 isolated preboot native guard passed; B230 offline package verified. See BETA230_FM840_PACKAGE_AUDIT.md. Physical core1 startup, hold and recovery pending explicit owner approval.

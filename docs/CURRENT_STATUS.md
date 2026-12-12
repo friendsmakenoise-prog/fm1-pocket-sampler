@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM835 (B217/B218), owner busy benchmark improved, residual crackling; full physical acceptance pending |
-| Next candidate | B228 guard STOP; B229 proposed FM840 isolated boot prelude, native review pending |
+| Next candidate | FM840 B229/B230 native and offline package review pass; physical cold-boot core1 trial pending explicit exact approval |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.18 exact FM838 compatibility; host CI passed; FM838 no audio improvement |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -38,13 +38,7 @@ Owner FM838 B225 hardware report: no audible improvement over previous firmware 
 Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture comparison](DX7_ARCHITECTURE_COMPARISON.md) for source and linked evidence, same-hardware dual-core precedents and limitations. Prioritise exact generated MSFA core/linked kernel comparison and dual-core feasibility separately; B224 remains staged, not a new baseline.
 
 ## Next action
-[B229 isolated core1 preboot](BETA229_CORE1_ISOLATED_REVIEW.md): B228 linked but SRAM/global-address guard stopped. B229 preserves exact FM835 main, relocates diagnostic code to separate preboot objects and uses local mailbox padding. Cold OCT+ opt-in, OCT- veto, numeric result only after hold. Native link review:
-```bash
-cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta229_core1_isolated_review.py --link-review
-```
-Upload Beta229_FM840_CORE1_ISOLATED_Native_REVIEW_ONLY_DO_NOT_FLASH.zip including guard STOP if produced. No FWSC, no flash approval. Existing SRAM byte equality and original data/BSS symbol checks retained; verify actual startup and diagnostic peripheral behavior before physical test. FM835 remains parent.
+[B230 FM840 package audit](BETA230_FM840_PACKAGE_AUDIT.md): B229 native guard passed and package verified, original SRAM and RAM locations exact. No more rebuild/export needed. Back up on supported firmware, retain FM835/FM830 recovery, obtain explicit approval of exact FM840 candidate SHA e75e56376fe00ba672ecd0fe6570963a21965a7dbcf3309ec229f95e25e6b585 before controlled install. Test ordinary boot/audio then cold boot holding OCT+; record numeric screen. Do not use FM840 Companion write/restore: exact identity compatibility not yet added. Core1 is held after boot-only fixed test, no audio work. No runtime performance claim.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -60,6 +54,7 @@ Upload Beta229_FM840_CORE1_ISOLATED_Native_REVIEW_ONLY_DO_NOT_FLASH.zip includin
 - [B222 sampler pair review](BETA222_FM837_SAMPLER_PAIR_REVIEW.md)
 - [B225 package audit](BETA225_FM838_PACKAGE_AUDIT.md)
 - [B224 compressor detector review](BETA224_FM838_COMPRESSOR_DETECTOR_REVIEW.md)
+- [B230 FM840 package audit](BETA230_FM840_PACKAGE_AUDIT.md)
 - [B229 isolated core1 review](BETA229_CORE1_ISOLATED_REVIEW.md)
 - [B228 core1 boot review](BETA228_CORE1_BOOT_REVIEW.md)
 - [B227 voice job review](BETA227_VOICE_JOB_REVIEW.md)
