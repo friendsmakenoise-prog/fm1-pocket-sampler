@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | No new firmware staged; FM843 preferred performance parent; isolate residual delay noise and progress B209 gates |
+| Next candidate | FX engine redesign proposed on FM843; source audit and design only, no candidate staged |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.20 exact FM843 compatibility; both host CI workflows passed; physical transfer unverified |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -42,6 +42,8 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
+[FX engine redesign](BBOY_FX_ENGINE_REDESIGN.md) is the next requested creative workstream: resonant filter first, preserve gritty delay, separate compression/ducking, crush Mix/Insert, automatic tempo-locked shared Beat Repeat. Source audit identifies unused per-track duck amounts. Design-only; no implementation or flash request. Preserve exact FM843 first-carrier performance baseline, safety and archive compatibility. B209 gates remain queued.
+
 Delay follow-up: exact B235 native main SHA b9ca3e7cf90f34d06c5e859f50e6fe3732a815512befc3a1a2fb4eb0120078c7 independently reopened. bb77 shared delay is 2560-byte 8-bit G.711 mu-law ring at 44.1k/8=5512.5 Hz, eight-frame input averaging, encoded feedback 0..78%, linear wet interpolation and fixed 60% wet return; 5-second maximum tail and conditional final 16384-frame fade. Potential effect-specific alias/quantization/saturation or retiming/tail discontinuity, not demonstrated cause of crackle. First-carrier change did not alter delay source. Suggested isolate at fixed tempo/mode, other tracks stopped, only synth delay send, compare delay off vs single repeat (feedback zero), then normal feedback and let tails finish. Do not interpret LATE/FLIP zeros as proof all glitches absent; FLIP raw boundary count. Keep delay quality issue separate from general load optimisation. No new firmware, storage or electrical changes. Prioritize B209 gates/cross-bar playback rebase onto exact FM843 once baseline is confirmed; preserve six voices and existing compatibility. Web 0.3.20 B236 commit both CI workflows passed: 49029234968 web and 49029234904 firmware; physical Companion transfers not yet reported.
 
 No new build or flash request. FM843 preferred performance reference, FM830 functional baseline; keep FM835 exact rollback and prior diagnostic work. Next feature candidate requires exact FM843-native MSFA pin, B209 source rebase and full native/package guards, plus Companion compatibility.
@@ -54,6 +56,7 @@ No new build or flash request. FM843 preferred performance reference, FM830 func
 
 ## Reading map
 - [Mandatory safety and development rules](../AGENTS.md)
+- [FX engine redesign](BBOY_FX_ENGINE_REDESIGN.md)
 - [Firmware roadmap](BBOY_FIRMWARE_UI_ROADMAP.md) and [Web roadmap](BBOY_WEB_ROADMAP.md)
 - [FM830 owner acceptance and package audit](BETA208_FM830_PACKAGE_AUDIT.md)
 - [B223 package audit](BETA223_FM837_PACKAGE_AUDIT.md)

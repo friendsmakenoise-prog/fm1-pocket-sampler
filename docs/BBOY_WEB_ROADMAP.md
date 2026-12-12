@@ -48,3 +48,6 @@ Web 0.3.19 CI passed at b5f22a6: https://github.com/friendsmakenoise-prog/fm1-po
 
 
 Web 0.3.20 exact FM843 compatibility passed both host CI workflows at 3f3d376: https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49029234968 (web), https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49029234904 (firmware). Physical transfer verification outstanding.
+
+
+FX redesign: [specification](BBOY_FX_ENGINE_REDESIGN.md). Add versioned FX parameter editing and validated project round-trip alongside native changes; retain exact 0.3.20 identities and existing transfer safeguards. No Companion code change for design-only pass.
