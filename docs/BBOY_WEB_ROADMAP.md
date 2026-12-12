@@ -42,3 +42,6 @@ Firmware creative/UI work is tracked separately in [Firmware creative/UI roadmap
 - [x] Companion 0.3.2 review: Simple default and Advanced detail tier, compact navigation, retain existing workflows and safety controls; Owner reports complete project load and song recall on 0.3.2; other transports not retested in this pass.
 - [ ] Multiple save slots and storage allocation review.
 - [ ] Windows/macOS/Linux Chrome/Edge tests; licensing review before public hosting.
+
+
+Web 0.3.19 CI passed at b5f22a6: https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49019233620 (web), https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49019233564 (firmware). Physical tests pending. Include exact Companion identity compatibility in future firmware package checklist.
