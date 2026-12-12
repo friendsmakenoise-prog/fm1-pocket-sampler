@@ -45,3 +45,6 @@ Firmware creative/UI work is tracked separately in [Firmware creative/UI roadmap
 
 
 Web 0.3.19 CI passed at b5f22a6: https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49019233620 (web), https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49019233564 (firmware). Physical tests pending. Include exact Companion identity compatibility in future firmware package checklist.
+
+
+Web 0.3.20 exact FM843 compatibility passed both host CI workflows at 3f3d376: https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49029234968 (web), https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/49029234904 (firmware). Physical transfer verification outstanding.
