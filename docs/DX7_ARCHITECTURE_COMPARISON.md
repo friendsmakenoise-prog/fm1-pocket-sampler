@@ -43,3 +43,6 @@ B229 isolated preboot native guard passed; B230 offline package verified. See BE
 
 
 B231 visible gate preboot native guard and B232 offline package verified. Physical diagnostic pending. See BETA232_FM841_PACKAGE_AUDIT.md.
+
+
+B233 native guard and B234 offline package review passed. Raw octave matrix diagnostic and rail readings pending physical test. See BETA234_FM842_PACKAGE_AUDIT.md.
