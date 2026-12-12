@@ -51,3 +51,6 @@ Web 0.3.20 exact FM843 compatibility passed both host CI workflows at 3f3d376: h
 
 
 FX redesign: [specification](BBOY_FX_ENGINE_REDESIGN.md). Add versioned FX parameter editing and validated project round-trip alongside native changes; retain exact 0.3.20 identities and existing transfer safeguards. No Companion code change for design-only pass.
+
+
+B237 filter preview is deliberately session-only, no new project fields. FM844 exact identity remains locked until native/package review; add identity and test with reviewed package. Versioned FX editing still pending.

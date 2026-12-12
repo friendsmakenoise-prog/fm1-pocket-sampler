@@ -101,3 +101,6 @@ Delay follow-up: exact B235 native main SHA b9ca3e7cf90f34d06c5e859f50e6fe3732a8
 
 ## Owner-requested FX engine redesign — 12 December 2026
 See [FX engine redesign](BBOY_FX_ENGINE_REDESIGN.md) for exact FM843 source findings, proposed controls, routing, RAM and timing budgets, compatibility and acceptance. Design only. This creative workstream takes priority before returning to B209 gates; no new firmware or device action.
+
+
+B237 resonant filter preview source and host kernel tests complete; native review pending. See BETA237_FM844_RESONANT_FILTER_REVIEW.md. Full FX redesign remains in progress.
