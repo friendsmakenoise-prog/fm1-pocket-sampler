@@ -4,7 +4,7 @@ Default prepares a receipt; --run downloads the pinned emulator if needed and
 executes only its batch runner, never fm1-live USB, installers or flash tools.
 """
 import argparse, hashlib, json, os, platform, re, subprocess, tarfile, tempfile
-import urllib.request, wave, zipfile
+import wave, zipfile
 from pathlib import Path
 
 TAG='0.6.0'
@@ -47,9 +47,20 @@ def emulator(out,cache):
     if not p.exists():
         url='https://github.com/joakimeriksson/fm1-emu/releases/download/v'+TAG+'/'+name
         print('Downloading pinned emulator release:',url,flush=True)
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(20_000_001)
-        need(len(data)<=20_000_000 and sha(data)==digest,'emulator download SHA mismatch')
-        with p.open('xb') as f:f.write(data)
+        # macOS Python may not have its CA bundle configured. Use the system
+        # curl trust store, with TLS verification still required. Ignore curlrc.
+        # Keep failed/partial downloads out of the verified cache.
+        with tempfile.TemporaryDirectory(prefix='download-',dir=cache) as tmp:
+            part=Path(tmp)/name
+            cmd=['/usr/bin/curl','-q','--fail','--silent','--show-error',
+                 '--location','--proto','=https','--proto-redir','=https',
+                 '--connect-timeout','30','--max-time','120','--max-filesize','20000000',
+                 '--output',str(part),url]
+            run=subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                               text=True,timeout=135)
+            need(run.returncode==0,'curl download failed: '+run.stderr.strip())
+            data=read_pin(part,digest,20_000_000)
+            with p.open('xb') as f:f.write(data)
     read_pin(p,digest,20_000_000)
     # Read only the single ordinary executable member. Never extract archive paths.
     with tarfile.open(p,'r:gz') as t:
