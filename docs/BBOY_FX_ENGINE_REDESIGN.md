@@ -47,3 +47,6 @@ Hot path: external kernel instead of inlining inside mixer, dry branch before cl
 
 
 B239 native and B240 offline review pass. See BETA240_FM845_PACKAGE_AUDIT.md. Actual filter cost and sound still unverified.
+
+
+B241: named character controls and live handover, exact FM845 DSP unchanged. See BETA241_FM846_FILTER_CHARACTERS_REVIEW.md. No native or physical proof yet.
