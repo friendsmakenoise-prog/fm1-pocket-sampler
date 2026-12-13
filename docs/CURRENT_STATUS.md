@@ -131,3 +131,7 @@ Maintain this checkpoint whenever source/native/package/owner status changes. Ke
 
 ## B253 next action
 [B253 integrated lifecycle emulator review](BETA253_LIFECYCLE_EMULATOR.md): B252 native layout 16/16 PASS; exact-object and original RAM prefix verified. Run `python3 scripts/beta253_lifecycle_emulator.py` and upload `B253_FM846_LIFECYCLE_EMULATOR_EVIDENCE.zip` even on STOP. Temporary exact linked B252 application with emulator-only entry overlay; serial, parallel, corrupt digest, missing ACK and missing retirement cases staged. Actual target overlay link and emulator run pending. No physical activation, FWSC or device access. Flash path/IRQ, warm-reset/watchdog, power/physical hold and full project acceptance remain outstanding.
+
+
+## B253.1 next action
+B253 owner link STOP: compiler-generated undefined memcpy in standalone overlay. B253.1 supplies pinned overlay-local runtime helper and retains native build diagnostics. Run same `python3 scripts/beta253_lifecycle_emulator.py`; upload same evidence ZIP. Five cases and native target link still pending. B252 16/16 PASS unchanged. No physical activation.

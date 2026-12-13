@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """B253: exact B252 full application boot + real render/transport, emulator only."""
-import argparse,hashlib,json,re,struct,subprocess,sys,tempfile,zipfile
+import argparse,contextlib,hashlib,io,json,re,struct,subprocess,sys,tempfile,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 BUILD=ROOT/'hardware/ac791n/build'
@@ -67,6 +67,19 @@ def parse(log,pcs,mode):
     else:ok=boot and remote and q['started']==1 and q['phase']==3 and q['prepark']==1 and q['joins']==1 and q['join_status']==0xffffffff and hit('b250_audio_fault',0) and not hit('b253_done',0) and not hit('b251_compute',1)
     return {'mode':mode,'words':q,'breakpoint_hits':seen,'case_pass':bool(ok)}
 
+def build_tool(tc,out,tool,*args):
+    """Keep native compiler/linker diagnostics even on SystemExit."""
+    captured=io.StringIO()
+    try:
+        with contextlib.redirect_stderr(captured),contextlib.redirect_stdout(captured):
+            result=tc.tc(tool,*args)
+        return result
+    finally:
+        log=captured.getvalue()
+        with (out/'native_build.log').open('a') as f:
+            f.write(tool+' '+ ' '.join(map(str,args))+'\n'+log+'\n')
+        if log:print(log,end='',flush=True)
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--native',type=Path);ap.add_argument('--prepare-only',action='store_true');a=ap.parse_args()
     BUILD.mkdir(parents=True,exist_ok=True);out=Path(tempfile.mkdtemp(prefix='B253_LIFECYCLE_',dir=BUILD))
@@ -92,13 +105,23 @@ SECTIONS {
 }
 ASSERT(SIZEOF(.forbidden) == 0, "overlay must not allocate data/bss")
 ''')
-                obj=d/'overlay.o';elf=d/'overlay.elf'
-                tc.tc('cc','-std=c11','-Os','-ffunction-sections','-fdata-sections','-fno-builtin','-Wall','-c',c,'-o',obj)
-                tc.tc('pi32v2/bin/ld','--gc-sections','-u','b253_run','-T',ld,obj,'-o',elf)
+                (out/'overlay.ld').write_bytes(ld.read_bytes())
+                runtime=(ROOT/'scripts/b253_overlay_runtime.c').read_bytes()
+                need(sha(runtime)=='b62eb0723bc10de518c2ff55fc5a5a7f992efd9b623bcef5f8184412a486a3f5','overlay runtime source pin')
+                report['overlay_runtime_sha256']=sha(runtime)
+                runtime_c=d/'overlay_runtime.c';runtime_c.write_bytes(runtime)
+                obj=d/'overlay.o';rtobj=d/'overlay_runtime.o';elf=d/'overlay.elf'
+                flags=['-std=c11','-Os','-ffunction-sections','-fdata-sections','-fno-builtin','-Wall']
+                build_tool(tc,out,'cc',*flags,'-c',c,'-o',obj)
+                build_tool(tc,out,'cc',*flags,'-ffreestanding','-c',runtime_c,'-o',rtobj)
+                (out/'overlay_object_symbols.txt').write_text(tc.tc('common/bin/objdump','-t',obj))
+                (out/'runtime_object_symbols.txt').write_text(tc.tc('common/bin/objdump','-t',rtobj))
+                build_tool(tc,out,'pi32v2/bin/ld','--gc-sections','-u','b253_run','-T',ld,obj,rtobj,'-o',elf)
                 sy=tc.tc('common/bin/objdump','-t',elf);(out/'overlay_symbols.txt').write_text(sy)
                 (out/'overlay_disassembly.txt').write_text(tc.tc('common/bin/objdump','-d','-j','.text',elf));(out/'overlay.ld').write_bytes(ld.read_bytes())
                 for n in ('b253_run','b253_done'):pcs[n]=sym(sy,n)
                 need(pcs['b253_run']==OVERLAY,'overlay entry placement')
+                need(OVERLAY<=sym(sy,'memcpy')<OVERLAY+16384,'overlay-local memcpy location')
                 raw=sections(elf.read_bytes())['.text'];need(0<len(raw)<=16384,'overlay size')
                 case_at=sym(sy,'b253_case')-OVERLAY;need(0<=case_at<=len(raw)-4 and case_at%4==0 and raw[case_at:case_at+4]==b'\0'*4,'case word location')
                 image[HOOK-BASE:HOOK-BASE+4]=call(HOOK,pcs['b253_run']);report['pcs']=pcs;report['overlay_elf_sha256']=sha(elf.read_bytes())
