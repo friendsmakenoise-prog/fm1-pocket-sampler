@@ -9,9 +9,9 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | FM846 B242/B243 native and package review pass; physical filter controls audition pending |
+| Next candidate | B244 dual-core research and FM846 3+4 voice host proof PASS; native/hardware worker unproven |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.23 exact FM846 compatibility staged; CI and physical transfers pending |
+| Web Companion | 0.3.23 exact FM846 support; both CI passed; physical transfer verification pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -46,7 +46,7 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B243 FM846 package review](BETA243_FM846_PACKAGE_AUDIT.md): B242 corrected original FM843 RAM layout and passed native guard. Independent app/disassembly and package checks passed, FM845 and FM843 rollback included. Back up and explicitly approve candidate SHA 339d69a4aec6f7289fc2e6b972992126dee4a85f3f63aa9f010e932a48922136 before installation. Web 0.3.23 exact FM846 compatibility staged. Test live PRESETS selection and header labels, LFO times, full-project timing and recall. Session-only character resets Legacy on recall. Other FX and ARP piano-roll work remain queued.
+[B244 dual-core research](BETA244_DUAL_CORE_RESEARCH.md): FM846 installed, filter character sound accepted, REWNDSYNTH TOT6159 and worse glitching; Legacy improves but not clean. Owner requests dual core with features retained. Actual FM846 3+4 voice host proof passes 16384 blocks and 4096 quiesced-result fallbacks. Next offline emulator and boot/power review; no new firmware/flash/voltage approval. FM843 performance reference, FM830 functional baseline. Other FX and ARP sequencer queued.
 
 ## Queued sequencer correction
 [Recorded ARP piano roll](ARP_PIANO_ROLL_EDITING.md): expose and edit existing FM/Bass printed tick events at full timing resolution, preserve undo and recall. Source gap confirmed; not implemented yet. B241 filter review remains immediate next step.

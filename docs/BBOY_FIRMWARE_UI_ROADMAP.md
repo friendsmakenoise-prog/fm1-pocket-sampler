@@ -107,3 +107,7 @@ B237 resonant filter preview source and host kernel tests complete; native revie
 
 
 - [ ] Recorded FM/Bass ARP events visible and editable in piano roll: [source findings and acceptance](ARP_PIANO_ROLL_EDITING.md). Preserve actual tick/gate, distinct lane, undo and recall; queued, not implemented.
+
+
+## Dual-core development reopened — 13 December 2026
+FM846 filter characters accepted for sound; TOT6159 and glitches worse, Legacy improves but not clean. Owner requests dual core, no feature sacrifices. [B244 research and exact FM846 host split proof](BETA244_DUAL_CORE_RESEARCH.md), no linked or physical worker yet.
