@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""B217 FM833 cooperative audio service and same-strip diagnostics.
+Reuses the B207 source lineage and native build guards; no hardware access.
+No gate-duration changes, no new project format, no FWSC.
+"""
+from pathlib import Path
+import argparse,sys,zipfile,json,io,struct
+ROOT=Path(__file__).resolve().parents[1]
+sys.path[:0]=[str(ROOT/"scripts"),str(ROOT/"hardware/ac791n/tools"),str(ROOT/"companion")]
+import beta207_fm830_sampler_modes_review as p
+import beta212_fm830_phase_review as phase
+import beta217_audio_priority_transform as cpu
+DEST=ROOT/"hardware/ac791n/build/beta217_fm835_audio_priority_review"
+PROJECT=p.PROJECT
+SOURCE="B217_FM835_AUDIO_PRIORITY_REVIEW_ONLY_DO_NOT_FLASH.c"
+AUDIO,UI,ROLL,MODE,CODEC=p.AUDIO,p.UI,p.ROLL,p.MODE,p.CODEC
+PARENT_SHA=p.PARENT_SHA
+B207_MODE_SHA=p.B207_MODE_SHA
+B207_CODEC_SHA=p.B207_CODEC_SHA
+B212_ZIP_SHA="7bdb8752e45926d8c466c3a4aa3e6f3a03978f5aedaa86d78529c29ade911695"
+sha,need,codec=p.sha,p.need,p.codec
+
+def verified_parent():
+    name="Beta212_FM830_PHASE_Native_REVIEW_ONLY_DO_NOT_FLASH.zip"
+    paths=sorted(phase.DEST.glob("source-*/"+name))+[Path.home()/"Downloads"/name]
+    import beta191_fm822_project_fx_repair as fx
+    for path in paths:
+        if path.is_file() and not path.is_symlink() and sha(path.read_bytes())==B212_ZIP_SHA:
+            with zipfile.ZipFile(path) as z:
+                raw=z.read(phase.SOURCE)
+                need(sha(raw)==cpu.PARENT_SHA,"B212 main SHA")
+                for n in (AUDIO,UI,ROLL,MODE,fx.MODULE):
+                    need((PROJECT/n).read_bytes()==z.read(n),"B212 include drift "+n)
+                need(codec(fx.module()).encode()==z.read(CODEC),"B212 codec mismatch")
+                return raw.decode()
+    raise RuntimeError("STOP B217: exact B212 native review ZIP missing")
+
+def transform(s):
+    parent=phase.transform(s)
+    need(parent==verified_parent() and sha(parent.encode())==cpu.PARENT_SHA,"exact FM833 parent mismatch")
+    result=cpu.refine(parent)
+    need(sha(result.encode())==cpu.CANDIDATE_SHA and "bb210_headroom" not in result and "beta209_sampler_gate.inc" not in result,"B217 exact transformation failed")
+    return result
+
+def ram_text(elf):
+    # Compare actual linked bytes, not merely section size.
+    need(elf[:6]==b"\x7fELF\x01\x01","expected little-endian ELF32")
+    off=struct.unpack_from("<I",elf,32)[0]
+    size,count,index=struct.unpack_from("<HHH",elf,46)
+    need(size==40 and 0<index<count and off+size*count<=len(elf),"ELF section geometry")
+    hdr=[struct.unpack_from("<10I",elf,off+i*size) for i in range(count)]
+    h=hdr[index];names=elf[h[4]:h[4]+h[5]]
+    for h in hdr:
+        if names[h[0]:].split(b"\0",1)[0]==b".ram_text":
+            need(h[4]+h[5]<=len(elf),"ELF section range")
+            return elf[h[4]:h[4]+h[5]]
+    raise RuntimeError("STOP B217 missing .ram_text")
+
+def exact_parent_ram():
+    name="Beta212_FM830_PHASE_Native_REVIEW_ONLY_DO_NOT_FLASH.zip"
+    for path in sorted(phase.DEST.glob("source-*/"+name))+[Path.home()/"Downloads"/name]:
+        if path.is_file() and not path.is_symlink() and sha(path.read_bytes())==B212_ZIP_SHA:
+            with zipfile.ZipFile(path) as z:
+                return ram_text(z.read("StageBK9_FM808_REVIEW_ONLY.elf"))
+    raise RuntimeError("STOP B217 exact B212 native review ZIP missing")
+
+def build(native,link):
+    import beta198_fm825_packed_drum_package as parent
+    import beta136_fm816_mpc_review as util
+    parent.native(native)
+    import beta200_fm826_ui_package as b200
+    b200.native(b200.find_native(),native)
+    with zipfile.ZipFile(native) as z:
+        raw=z.read("B197_PACKED_DRUM_REVIEW_ONLY_DO_NOT_FLASH.c")
+        need(sha(raw)==PARENT_SHA,"parent C hash")
+        for name in parent.PIN:
+            if name.endswith((".inc",".h")):
+                need(sha((PROJECT/name).read_bytes())==parent.PIN[name],"linked include differs: "+name)
+    source=transform(raw.decode("utf-8")).encode()
+    import beta191_fm822_project_fx_repair as fx
+    additions={n:(PROJECT/n).read_bytes() for n in (AUDIO,UI,ROLL,MODE)}
+    additions[CODEC]=codec(fx.module()).encode()
+    need(sha(additions[MODE])==B207_MODE_SHA and sha(additions[CODEC])==B207_CODEC_SHA,"B207 exact mode/codec hash")
+    out=DEST/("source-"+sha(source+b"".join(additions.values())))
+    need(not DEST.is_symlink() and not out.is_symlink(),"unsafe output")
+    out.mkdir(parents=True,exist_ok=True)
+    src=out/SOURCE;util.safe_write(src,source)
+    for n,v in additions.items():util.safe_write(out/n,v)
+    report={"parent_source_sha256":PARENT_SHA,"exact_FM833_source_sha256":cpu.PARENT_SHA,"exact_FM833_native_zip_sha256":B212_ZIP_SHA,"source_sha256":sha(source),
+            "experiment":"cooperative service checkpoints and targeted diagnostic refresh; original FM833 DSP","gate_duration_extension":False,"performance_measured":False,
+            "includes":{n:sha(v) for n,v in additions.items()},
+            "status":"SOURCE ONLY — DO NOT FLASH","flash_approved":False,"device_access":False,
+            "splash_target_ms":3000,"lcd_buffer_bytes":15360,"fwsc_generated":False}
+    files=[src,out/AUDIO,out/UI,out/ROLL,out/MODE,out/CODEC]
+    if link:
+        import beta126_fm816_drum_writer as origin
+        import beta197_packed_drum_native_review as b197
+        import beta191_fm822_project_fx_repair as fx
+        import stagebk9_factory_free as linker
+        import build_beta01 as compiler
+        from beta135_fm816_linked_symbols import parse_sections,parse_symbols
+        b197.configure();b170=b197.b170
+        reconstructed=b170.candidate_source(b170.parent_source())
+        b170.included_core_guards()
+        need(sha(reconstructed.encode())==PARENT_SHA,"reconstructed parent differs")
+        pinned,_=b170.b164.b162.parent.b147.verified_parent()[:2]
+        need(origin.previous.stage_fm812_validator(ROOT,out,source.decode())==pinned["DX7_Bass_validator_sha256"],"vendor validator mismatch")
+        util.safe_write(out/fx.MODULE,fx.module().encode())
+        linked={};linker.actual_link(ROOT,out,src,linked)
+        app=out/"StageBK9_FM808_APP_LINK_ONLY.bin";elf=out/"StageBK9_FM808_REVIEW_ONLY.elf"
+        sections=compiler.tc("common/bin/objdump","-h",elf)
+        symbols=compiler.tc("common/bin/objdump","-t",elf)
+        disasm=compiler.tc("common/bin/objdump","-d","-j",".ram_text",elf)
+        sym={x["symbol"]:x for x in parse_symbols(symbols)}
+        sec=parse_sections(sections);binary=app.read_bytes()
+        free=linked["ram_remaining"];gap=0x5a000-0x4120-len(binary)
+        ram_identical=ram_text(elf.read_bytes())==exact_parent_ram()
+        guards=(ram_identical and free>=3072 and gap>=4096 and sec[".ram_text"]["bytes"]==10588 and
+                all(sym.get(n,{}).get("section")==".ram_text" for n in ("bb145_timer5_irq","fm1_input_tick")) and
+                all(sym.get(n,{}).get("section")==".text" for n in ("bb_fm_render","b197_usb_service","b195_usb_service","b126_usb_service","b187_checksum_usb_review","bb72_sync_service")) and
+                all(sym.get(n,{}).get("bytes")==v for n,v in (("bb903_strip",15360),("sx_out_q",256),("bb71d_mix",78),("bb71d_sample",1050),("bb164_velocity_full_q15",64))) and
+                binary.count(b"B199 DROP TITLE UI")==1 and binary.count(b"B201 BELL AND COLOUR UI")==1 and binary.count(b"B203 REVERSE GATE BLACK UI")==1 and binary.count(b"B205 EDITABLE PIANO ROLL")==1 and binary.count(b"B207 SAVED SLICE MODES")==1 and binary.count(b"B212 PHASE DIAGNOSTICS")==1 and binary.count(b"B215 LOCAL DRY BUS")==0 and binary.count(b"FM-1_994")==2 and
+                all(binary.count(m)==1 for m in (b"B195 PACKED BANK RESTORE REVIEW",b"B197 PACKED DRUM REVIEW",b"BB89 FULL FX PROJECT RECALL 782")))
+        report.update(status="NATIVE LINK REVIEW — DO NOT FLASH" if guards else "NATIVE GUARD STOP — DO NOT FLASH",
+            native_app_bytes=len(binary),native_app_sha256=sha(binary),native_elf_sha256=sha(elf.read_bytes()),
+            free_static_ram_bytes=free,gap_to_BBD1_bytes=gap,fast_sram_bytes=sec[".ram_text"]["bytes"],
+            ram_text_identical_to_FM833=ram_identical,guards_pass=guards,delta_app_bytes=len(binary)-173656,delta_free_ram=free-10272)
+        files += [app,elf,out/fx.MODULE]
+        for name,body in (("sections.txt",sections),("symbols.txt",symbols),("ram_disassembly.txt",disasm)):
+            util.safe_write(out/name,body.encode());files.append(out/name)
+    receipt=out/("B217_Native_Review.json" if link else "B217_Source_Review.json")
+    util.safe_write(receipt,(json.dumps(report,indent=2,sort_keys=True)+"\n").encode());files.append(receipt)
+    target=out/("Beta217_FM835_AUDIO_PRIORITY_Native_REVIEW_ONLY_DO_NOT_FLASH.zip" if link else "Beta217_FM835_AUDIO_PRIORITY_Source_REVIEW_ONLY_DO_NOT_FLASH.zip")
+    if not target.exists():
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as z:
+            for p in files:z.writestr(p.name,p.read_bytes())
+        util.safe_write(target,buf.getvalue())
+    with zipfile.ZipFile(target) as z:need(set(z.namelist())=={p.name for p in files} and all(z.read(p.name)==p.read_bytes() for p in files),"review ZIP mismatch")
+    print(json.dumps(report,indent=2));print("UPLOAD:",target);print("NO FWSC / NO DEVICE ACCESS / DO NOT FLASH")
+    return 0 if not link or report["guards_pass"] else 1
+def main():
+    import beta198_fm825_packed_drum_package as parent
+    p=argparse.ArgumentParser(description=__doc__);g=p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--source-only",action="store_true");g.add_argument("--link-review",action="store_true")
+    p.add_argument("--native",type=Path,default=parent.NATIVE);a=p.parse_args()
+    try:return build(a.native,a.link_review)
+    except Exception as e:print("STOP:",e,file=sys.stderr);return 1
+if __name__=="__main__":raise SystemExit(main())

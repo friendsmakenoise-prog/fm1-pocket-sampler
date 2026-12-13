@@ -111,7 +111,7 @@ def build(root,do_link):
     print('PASS: firmware source factory arrays removed; NOR/SAVE/BBX2 preserved')
     return report
 
-def actual_link(root,out,source_file,report):
+def actual_link(root,out,source_file,report,*,extra_objects=(),startup_source=None,msfa_source=None):
     sys.path.insert(0,str(root/'hardware/ac791n/tools'))
     import build_beta01 as base
     p=root/'hardware/ac791n/project';gen=root/'hardware/ac791n/build/beta43_src'
@@ -134,12 +134,12 @@ def actual_link(root,out,source_file,report):
            '-I'+str(hal.relative_to(root)),'-I'+str(srcdir.relative_to(root)),
            '-I'+str(gen.relative_to(root)),'-I'+str(p.relative_to(root)),
            '-I'+str(out.relative_to(root))]
-    base.tc('cc','-c',root/'hardware/ac791n/.deps/sloop-fm1/firmware/crt0.S','-o',out/'crt0.o')
-    for path,name in ((gen/'bboy_msfa_core.c','bboy_msfa_core'),(source_file,'bboy_beta43')):
+    base.tc('cc','-c',startup_source if startup_source is not None else root/'hardware/ac791n/.deps/sloop-fm1/firmware/crt0.S','-o',out/'crt0.o')
+    for path,name in ((msfa_source if msfa_source is not None else gen/'bboy_msfa_core.c','bboy_msfa_core'),(source_file,'bboy_beta43')):
         base.tc('cc',*flags,'-c',path,'-o',out/(name+'.o'))
     elf=out/'StageBK9_FM808_REVIEW_ONLY.elf'
     base.tc('pi32v2/bin/ld','--gc-sections','-T',root/'hardware/ac791n/beta3/app.ld',
-            out/'crt0.o',out/'bboy_beta43.o',out/'bboy_msfa_core.o','-o',elf)
+            out/'crt0.o',out/'bboy_beta43.o',out/'bboy_msfa_core.o',*extra_objects,'-o',elf)
     syms=base.tc('common/bin/objdump','-t',elf)
     for sec in ('text','ram_text','data'):
         base.tc('common/bin/objcopy','-O','binary','-j','.'+sec,elf,out/(sec+'.bin'))

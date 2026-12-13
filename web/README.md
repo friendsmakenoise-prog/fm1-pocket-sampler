@@ -11,3 +11,19 @@ Open http://localhost:8765 in Chrome or Edge desktop. Close the Python Companion
 Library migration: `python3 scripts/bboy_library_migrate.py` scans the known backup roots if present. Repeat `--source PATH` for other roots. Add `--copy` to create a new ~/Documents/B-Boy Library. All regular files and original directory structure are preserved under Legacy Imports; convenience copies of unique complete/song project archives, kits and firmware are listed in their respective folders. Content hashes checked on copy, not a semantic verification of every legacy archive. No old folder deletion, no symlink following, no overwrites. Index records duplicates and original source paths. User should inspect skipped entries and verify key archives before deleting anything. Never commit the private library or index.
 
 Next: share one event-driven transport, verified ZIP/project/profile reader, B194 equivalent selective restoration (one CRC-verified backup + guarded write + device CRC), full independent audit as advanced option, sample editor, kit/DX7 tools, project capture and persistent user-selected library. Keep Python recovery available until hardware parity is demonstrated. Browser local files never uploaded; no analytics or external scripts. No public deploy until licensing, private assets, and recovery procedures are reviewed. GitHub Pages may require separate public sanitized repository or appropriate plan/access settings; do not change repository visibility.
+
+
+### Web 0.3.19
+Web Companion 0.3.19 adds explicit FM840, FM841 and FM842 identities for existing packed bank/drum restore and capture/archive paths. FM839 guard-stop and unknown identities remain locked, FM831 gate extensions remain FM831-only. Exact B229/B231/B233 main source matched B217 byte-for-byte and compiled MSFA objects match; isolated core1 diagnostic ends before normal main startup, so unchanged storage/USB/project protocol supports host compatibility. Existing nonce, backup, CRC, confirmation, idle and readback requirements unchanged. Host CI pending; no physical transfer test on these identities or firmware flash approval. No native desktop redesign/update.
+
+
+### Web 0.3.20
+Web 0.3.20 adds exact FM843 compatibility for existing capture, archive, packed bank and drum restore paths. FM839 and unknown FM844 remain locked; recorded gates remain FM831-only. Original FM835 main and protocol unchanged. Existing backup, identity, nonce, checksum, confirmation and readback safeguards retained. Regression tests extended; CI pending for this commit. Physical transfers on FM843 not tested.
+
+
+### Web 0.3.21
+Web 0.3.21 explicitly adds FM844 for existing capture, archive, packed sample/bank/drum restores. FM839 and unknown FM845 remain locked; FM831-only gate extension remains restricted. Mixer layout remains 78 bytes; resonance is session-only and reset on project recall, so no new stored parameter or Companion FX editor. Existing transfer/backup/CRC/identity safeguards unchanged. New regression tests staged, CI and physical verification pending.
+
+
+### Web 0.3.22
+Web 0.3.22 adds exact FM845 identity for existing archive, capture, sample/bank/drum restore paths. FM839 and unknown FM846 remain locked, FM831-only gate extension remains restricted. Unchanged 78-byte mixer record; DJ filter preview session-only and resets to legacy on project recall. No new FX editor or schema. Existing transfer safeguards retained. CI pending, physical transfer unverified.

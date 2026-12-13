@@ -123,3 +123,108 @@ test("FM829 occupied sample replacement preserves actual firmware identity",asyn
   const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_829");assert.deepEqual(b.bytes,old);saved=true;return "FM829 backup";},confirm:()=>saved});
   assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
 });
+
+test("FM830 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_830"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_830");assert.deepEqual(b.bytes,old);saved=true;return "FM830 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM832 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_832"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_832");assert.deepEqual(b.bytes,old);saved=true;return "FM832 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM833 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_833"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_833");assert.deepEqual(b.bytes,old);saved=true;return "FM833 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM834 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_834"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_834");assert.deepEqual(b.bytes,old);saved=true;return "FM834 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM835 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_835"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_835");assert.deepEqual(b.bytes,old);saved=true;return "FM835 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM836 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_836"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_836");assert.deepEqual(b.bytes,old);saved=true;return "FM836 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM837 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_837"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_837");assert.deepEqual(b.bytes,old);saved=true;return "FM837 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM838 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_838"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_838");assert.deepEqual(b.bytes,old);saved=true;return "FM838 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM840 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_840"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_840");assert.deepEqual(b.bytes,old);saved=true;return "FM840 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM841 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_841"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_841");assert.deepEqual(b.bytes,old);saved=true;return "FM841 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM842 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_842"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_842");assert.deepEqual(b.bytes,old);saved=true;return "FM842 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM843 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_843"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_843");assert.deepEqual(b.bytes,old);saved=true;return "FM843 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM844 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_844"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_844");assert.deepEqual(b.bytes,old);saved=true;return "FM844 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM845 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_845"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_845");assert.deepEqual(b.bytes,old);saved=true;return "FM845 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});
+
+test("FM846 occupied sample replacement preserves actual firmware identity",async()=>{
+  const old=new Uint8Array(76800).fill(17),m=mock({initial:old,identity:"FM-1_846"});
+  let saved=false;
+  const got=await m.c.restoreBank(0,source,{saveBackup:async b=>{assert.equal(b.identity,"FM-1_846");assert.deepEqual(b.bytes,old);saved=true;return "FM846 backup";},confirm:()=>saved});
+  assert.equal(got.state,"verified");assert.deepEqual(m.content(),source);assert.equal(m.sent.filter(x=>x===DATA).length,600);
+});

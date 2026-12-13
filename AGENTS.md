@@ -1,9 +1,4 @@
-<!-- FM808-CURRENT-STATUS -->
-> **Status update (2026-11-01):** Owner has now physically verified FM-1_808
-> with custom NOR A/B/C, chopping, and SAVE/LOAD. Statements below describing
-> FM-1_793 as currently installed are historical; 793 remains a source/recovery
-> reference, not today's installed firmware. See `docs/CURRENT_FM808.md`.
-> All existing hardware safety and no-flash-without-approval requirements remain.
+> **Current status:** [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) is authoritative. FM830 is the latest accepted functional checkpoint as of 8 Dec 2026; confirm installed image with owner. Historical safety evidence below remains binding, not a claim of current firmware.
 
 # FM-1 B-Boy Edition — instructions for coding agents
 
@@ -12,12 +7,12 @@
 ## Non-negotiable hardware safety
 
 - This repository targets the **user's physical M-VAVE FM-1 (JieLi AC791N/WL82)**. This is not a generic emulator. Erroneous firmware previously caused a boot failure and required recovery.
-- **FM-1_793 is currently installed and boots/plays normally on the actual device**, confirmed by the owner on 2026-10-29 after restoration through M-UPGRADE. Treat that as the current physical recovery/functional baseline. Its original Stage AH release was REVIEW-ONLY; the successful recovery does **not** retroactively approve its experimental VM/journal writes.
+- **FM-1_793 historically booted/played normally on the actual device**, confirmed by the owner on 2026-10-29 after restoration through M-UPGRADE. Retain it as a historical recovery reference; use the current checkpoint for functional baseline. Its original Stage AH release was REVIEW-ONLY; the successful recovery does **not** retroactively approve its experimental VM/journal writes.
 - **FM-1_795 failed to boot when installed**; the owner recovered by reinstalling FM-1_793. **FM-1_794, _795 and _796, and all new experimental images are NOT APPROVED TO FLASH.** Stage AR/FM-1_796 is internally valid, not hardware-proven. Repartitioning/relocated `cfg_tool.bin`/shortened JLFS area is suspected but root cause remains **unknown**.
 - Never flash, erase, run hardware-writing SysEx, enable an NOR writer, or initiate any device-side destructive test without the owner's fresh explicit approval **for the specific image and action**. Never confuse successful compilation, package CRC validation, or host simulation with hardware approval.
 - Leave destructive BBX1/SFC/VM write gates **compiled OFF** until (a) boot layout is understood and tested using an agreed recovery procedure; (b) storage ownership is independently established; (c) old audio/project data is backed up and recoverable; (d) project/transport/nonce/CRC and interruption guards are tested; and (e) owner explicitly approves a narrowly scoped hardware test.
 - Manufacturer-managed VM region is approximately `0x93000..0xE8FFF`. Existing experimental project journal at `0xA0000..0xA3FFF` **overlaps OEM VM**. This journal once persisted a project on the user's hardware (FM-1_790), but **do not treat it as safe**. Do not re-enable it; preserve current device data, and design an ownership-safe replacement with migration/backup.
-- `0x80000..0x92FFF` Sample A slot is a **proposed repartition** in review-only images, not certified free space on FM-1_793. Never write it on the currently running firmware.
+- `0x80000..0x92FFF` Sample A slot is a **proposed repartition** in review-only images, not certified free space on FM-1_793. Never write it on that historical firmware or any firmware lacking proven ownership.
 - Keep original official M-VAVE V15 firmware and verified full-flash recovery dumps untouched; never put their only copy at risk. M-UPGRADE OTA USB mode was observed as `4d4a:4155` and used to recover the instrument. The owner has an Ubuntu QEMU VM and JieLi unbricker tools as fallback.
 
 ## Development approach

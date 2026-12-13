@@ -1,6 +1,6 @@
 # FM-1 B-Boy Edition — engineering handover
 
-**As of 2026-10-29.** This is a consolidation of project conversations and inspected repository/Stage AS files. Where a claim comes from earlier reports rather than current hardware/source verification, it is labelled accordingly. **Current machine and working tree remain the authority.**
+**Historical as of 2026-10-29.** For current firmware, active branch, Companion and next command, see [CURRENT_STATUS.md](../CURRENT_STATUS.md). Do not execute historical tasks or assume historical installed firmware is current. This is a consolidation of project conversations and inspected repository/Stage AS files. Where a claim comes from earlier reports rather than current hardware/source verification, it is labelled accordingly. **Current machine and working tree remain the authority.**
 
 ## 1. Mission and priorities
 
