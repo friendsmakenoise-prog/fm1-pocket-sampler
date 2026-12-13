@@ -104,3 +104,6 @@ See [FX engine redesign](BBOY_FX_ENGINE_REDESIGN.md) for exact FM843 source find
 
 
 B237 resonant filter preview source and host kernel tests complete; native review pending. See BETA237_FM844_RESONANT_FILTER_REVIEW.md. Full FX redesign remains in progress.
+
+
+- [ ] Recorded FM/Bass ARP events visible and editable in piano roll: [source findings and acceptance](ARP_PIANO_ROLL_EDITING.md). Preserve actual tick/gate, distinct lane, undo and recall; queued, not implemented.

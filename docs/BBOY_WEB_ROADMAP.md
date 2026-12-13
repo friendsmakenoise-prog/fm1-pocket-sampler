@@ -54,3 +54,6 @@ FX redesign: [specification](BBOY_FX_ENGINE_REDESIGN.md). Add versioned FX param
 
 
 B237 filter preview is deliberately session-only, no new project fields. FM844 exact identity remains locked until native/package review; add identity and test with reviewed package. Versioned FX editing still pending.
+
+
+- [ ] Expose existing recorded FM/Bass ARP tick events in Companion sequencer editing and verify complete archive round-trip: [ARP piano roll follow-up](ARP_PIANO_ROLL_EDITING.md). No schema change assumed before codec review.

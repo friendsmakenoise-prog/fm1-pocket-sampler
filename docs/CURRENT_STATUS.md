@@ -54,6 +54,9 @@ python3 scripts/beta241_fm846_filter_characters_review.py --link-review
 ```
 Upload Beta241_FM846_FILTER_CHARACTERS_Native_REVIEW_ONLY_DO_NOT_FLASH.zip including guard STOP if produced. No FWSC or flash approval. Exact FM845 filter DSP retained; physical controls, sound and timing unverified. Companion support added after review. FM843 performance baseline; other effects pending.
 
+## Queued sequencer correction
+[Recorded ARP piano roll](ARP_PIANO_ROLL_EDITING.md): expose and edit existing FM/Bass printed tick events at full timing resolution, preserve undo and recall. Source gap confirmed; not implemented yet. B241 filter review remains immediate next step.
+
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
 2. Finish B209 gate durations and cross-bar playback after appropriate baseline, then coherent piano-roll/transport refinements.
