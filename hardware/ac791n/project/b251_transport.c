@@ -128,7 +128,11 @@ static int join(void *unused,uint32_t *digest)
     return b251_quiet()?B250_QUIESCENT:B250_FATAL;
 }
 void b251_begin_half(uint32_t t){half_start=t;}
-b250_link *b250_get_link(void){return enabled&&!inflight&&!failed?&link:0;}
+extern void b250_audio_fault(void) __attribute__((noreturn));
+b250_link *b250_get_link(void){
+    if(failed || inflight)b250_audio_fault();
+    return enabled?&link:0;
+}
 /* Review-only retained symbol, deliberately NO caller in normal app.
  * Not a runtime switch, UI command, or USB command. Do not package this
  * link as firmware. Later emulator can test a separate entry build. */

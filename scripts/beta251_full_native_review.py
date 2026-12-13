@@ -51,6 +51,7 @@ static __attribute__((noinline,used)) void bb_audio_stop(void)
     c=edit(c,'    fm1_wdt_arm(0x0Du);\n\n    for (d=_bss_start;',
         '    fm1_wdt_arm(0x0Du);\n#ifdef B250_REVIEW_PARALLEL\n    if(!b228_hold())b250_audio_fault(); /* no BSS initialization until hold ACK */\n#endif\n\n    for (d=_bss_start;')
     need('b251_start_review' not in c,'normal app must not call start')
+    need(sha(c.encode())=='0e3db84c2d37fd04ef718daafec9bd38959840d06d68bb4b9e705d266dfb1d9a','integrated source pin')
     return c
 
 def elf(raw):
