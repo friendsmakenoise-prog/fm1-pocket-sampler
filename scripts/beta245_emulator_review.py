@@ -111,8 +111,8 @@ def main():
                 report['cases'].append(run_case(binary,out,id,id+'_boot',4500))
             if 'FM842' in report['packages']:
                 report['cases'].append(run_case(binary,out,'FM842','FM842_plain',8500))
-                report['cases'].append(run_case(binary,out,'FM842','FM842_oct_plus',8500,'0-800:k1'))
-                report['cases'].append(run_case(binary,out,'FM842','FM842_oct_plus_fault',8500,'0-800:k1',True))
+                report['cases'].append(run_case(binary,out,'FM842','FM842_oct_plus',8500,'0-800:OCTUP'))
+                report['cases'].append(run_case(binary,out,'FM842','FM842_oct_plus_fault',8500,'0-800:OCTUP',True))
             else:report['diagnostic_skipped']='exact FM842 package not in packages directory'
         report['status']='CAPTURES COLLECTED - REVIEW REQUIRED' if a.run else 'PACKAGE PREPARATION PASS - EMULATOR NOT RUN'
     except (OSError,ValueError,zipfile.BadZipFile,tarfile.TarError,subprocess.SubprocessError) as e:

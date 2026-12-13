@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B245 exact-package emulator harness staged; package prep PASS, emulator execution pending |
+| Next candidate | B246 isolated CPU1 emulator fixture staged; B245 FM843/FM846 boot PASS; CPU1 execution pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.23 exact FM846 support; both CI passed; physical transfer verification pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -99,3 +99,7 @@ Upload B245_Emulator_Evidence.zip. No physical device access, no flash approval,
 - [Historical handover](codex/ENGINEERING_HANDOVER.md) and [cleanup policy](codex/REPOSITORY_CLEANUP_PLAN.md)
 
 Maintain this checkpoint whenever source/native/package/owner status changes. Keep versioned reports historical. Do not delete or move build dependencies or recovery material without inventory and proof. No device writes without explicit approval of exact image and action.
+
+
+## B246 next action (13 December)
+[B246 CPU1 emulator probe](BETA246_CPU1_EMULATOR_PROBE.md): run python3 scripts/beta246_cpu1_emulator_probe.py and upload B246_CPU1_Emulator_Evidence.zip. Exact sparse fixture construction verified locally, actual emulator run pending. No hardware flash or rail change.
