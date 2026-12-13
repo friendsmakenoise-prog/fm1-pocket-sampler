@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B248 dual-core FM846 emulator correctness PASS; B249 matched transfer timing staged, host word-transfer checks PASS |
+| Next candidate | B249 timing PASS: 34.5% emulated synthesis reduction; B250 actual FM846 render seam HOST TESTED; target lifecycle/link pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.23 exact FM846 support; both CI passed; physical transfer verification pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -115,3 +115,7 @@ Maintain this checkpoint whenever source/native/package/owner status changes. Ke
 
 ## B249 next action
 [B249 matched transfer timing](BETA249_TIMING_EMULATOR.md): run `python3 scripts/beta249_timing_emulator.py` and upload `B249_Timing_Emulator_Evidence.zip`. B248 actual parallel synthesis and isolated fallback verified. B249 native timing pending. No device access or FWSC; physical power, halt and deadline unproven.
+
+
+## B250 checkpoint
+[B250 render integration](BETA250_RENDER_INTEGRATION.md): choose 32-bit transfer. Actual FM846 render seam host-tested; full transport and physical safety gate remain. No new FWSC, no physical activation, no new user test required until full native review.
