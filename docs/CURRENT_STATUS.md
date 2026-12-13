@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B241 proposed FM846 filter character controls staged; host test passed; native review pending |
+| Next candidate | B241 FM846 guard STOP (actual original RAM movement); B242 isolated handover host tested, native pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.22 exact FM845 compatibility; both host CI passed; physical transfers pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -46,13 +46,13 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B241 filter characters](BETA241_FM846_FILTER_CHARACTERS_REVIEW.md): FM845 more character but mode selection/readout unclear. B241 enables live PRESETS selection with large names and safe fade between engines. Host control tests passed; native review:
+[B242 isolated filter controls](BETA242_FM846_FILTER_CHARACTERS_REVIEW.md): B241 native guard stopped for real global-address changes; no packaging. Revised isolated handover and simpler UI control host test passed, native layout proof pending. Run:
 ```bash
 cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
 git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta241_fm846_filter_characters_review.py --link-review
+python3 scripts/beta242_fm846_filter_characters_review.py --link-review
 ```
-Upload Beta241_FM846_FILTER_CHARACTERS_Native_REVIEW_ONLY_DO_NOT_FLASH.zip including guard STOP if produced. No FWSC or flash approval. Exact FM845 filter DSP retained; physical controls, sound and timing unverified. Companion support added after review. FM843 performance baseline; other effects pending.
+Upload Beta242_FM846_FILTER_CHARACTERS_Native_REVIEW_ONLY_DO_NOT_FLASH.zip including guard STOP if produced. No FWSC/flash approval. Existing DSP, five names, legacy recall retained. Companion compatibility only after reviewed package. FM843 performance baseline; ARP piano-roll correction queued separately.
 
 ## Queued sequencer correction
 [Recorded ARP piano roll](ARP_PIANO_ROLL_EDITING.md): expose and edit existing FM/Bass printed tick events at full timing resolution, preserve undo and recall. Source gap confirmed; not implemented yet. B241 filter review remains immediate next step.
@@ -65,6 +65,7 @@ Upload Beta241_FM846_FILTER_CHARACTERS_Native_REVIEW_ONLY_DO_NOT_FLASH.zip inclu
 
 ## Reading map
 - [Mandatory safety and development rules](../AGENTS.md)
+- [B242 isolated filter controls](BETA242_FM846_FILTER_CHARACTERS_REVIEW.md)
 - [B241 filter character controls](BETA241_FM846_FILTER_CHARACTERS_REVIEW.md)
 - [B240 FM845 package audit](BETA240_FM845_PACKAGE_AUDIT.md)
 - [B239 DJ filter revision](BETA239_FM845_DJ_FILTER_REVIEW.md)

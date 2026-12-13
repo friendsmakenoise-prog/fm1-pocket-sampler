@@ -50,3 +50,6 @@ B239 native and B240 offline review pass. See BETA240_FM845_PACKAGE_AUDIT.md. Ac
 
 
 B241: named character controls and live handover, exact FM845 DSP unchanged. See BETA241_FM846_FILTER_CHARACTERS_REVIEW.md. No native or physical proof yet.
+
+
+B241 native guard STOP (actual original RAM address movement); B242 isolated handover host-tested, native pending. No package. See BETA242_FM846_FILTER_CHARACTERS_REVIEW.md.
