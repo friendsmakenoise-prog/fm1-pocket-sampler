@@ -23,3 +23,7 @@ Web 0.3.20 adds exact FM843 compatibility for existing capture, archive, packed 
 
 ### Web 0.3.21
 Web 0.3.21 explicitly adds FM844 for existing capture, archive, packed sample/bank/drum restores. FM839 and unknown FM845 remain locked; FM831-only gate extension remains restricted. Mixer layout remains 78 bytes; resonance is session-only and reset on project recall, so no new stored parameter or Companion FX editor. Existing transfer/backup/CRC/identity safeguards unchanged. New regression tests staged, CI and physical verification pending.
+
+
+### Web 0.3.22
+Web 0.3.22 adds exact FM845 identity for existing archive, capture, sample/bank/drum restore paths. FM839 and unknown FM846 remain locked, FM831-only gate extension remains restricted. Unchanged 78-byte mixer record; DJ filter preview session-only and resets to legacy on project recall. No new FX editor or schema. Existing transfer safeguards retained. CI pending, physical transfer unverified.

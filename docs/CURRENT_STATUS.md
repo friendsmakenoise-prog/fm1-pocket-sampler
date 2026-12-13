@@ -9,9 +9,9 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B239 proposed FM845 DJ filter source staged; host kernel tested, native review pending |
+| Next candidate | FM845 B239/B240 native and offline package pass; physical DJ filter audition pending exact approval |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
-| Web Companion | 0.3.21 FM844 compatibility; both CI workflows passed, physical transfer pending |
+| Web Companion | 0.3.22 exact FM845 compatibility staged; CI and physical transfers pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
 | Host CI | [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096514), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48028096491) at B217 source commit; exact owner-parent tests may skip in CI. B221 commit 3d22910: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386077), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48512386066). B218 commit f338873: [firmware PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873712), [web PASS](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/actions/runs/48034873727) |
 
@@ -44,13 +44,7 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B239 DJ filter revision](BETA239_FM845_DJ_FILTER_REVIEW.md): FM844 rejected, use exact FM843 baseline. Wider cutoff, stronger resonance, cheap dry bypass, settled wet shortcut and unipolar centre LFO in preview. Host kernel tests pass; native integration/timing pending. Build review only:
-```bash
-cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
-git pull --ff-only origin feature/fm831-gates-stretch-209 &&
-python3 scripts/beta239_fm845_dj_filter_review.py --link-review
-```
-Upload Beta239_FM845_DJ_FILTER_Native_REVIEW_ONLY_DO_NOT_FLASH.zip (including STOP if produced). No FWSC or flash approval. Verify actual DJ mode selected before listening, compare dry/legacy/DJ at same workload, then LFO times. Exact Companion identity only after package. Delay/dynamics/crush/repeat pending.
+[B240 FM845 review](BETA240_FM845_PACKAGE_AUDIT.md): native guard passed; original SRAM, named RAM variables and compiled MSFA preserved. Offline package verified, exact FM843 rollback included. Back up and explicitly approve candidate SHA 6e891550f88c3926ed40694573fcc300c9bcc16c898a92a63ccd2fc2872d1afc before installation. Web 0.3.22 exact FM845 compatibility staged. Test legacy and DJ4 at matched load; clear filters and LFO routes before switching; confirm DJ4; then vary LFO timing and record phase peaks/crackles. Physical CPU and audible response unverified. FM843 preferred baseline; other FX pending.
 
 ## Priorities
 1. Audio deadlines and audible performance: retain six voices, effects and original FM833 DSP; target <=5200 us peak, nominal half deadline ~5805 us. Compare same REWNDSYNTH project, mode, FX, duration and reset state; CTL/OPS/MIX/TOT, LATE, FLIP, audible outcome, screen-open/closed separately. FLIP is not exact underruns. FM835 owner reports modest audible improvement; scheduling root cause not isolated.
@@ -60,6 +54,7 @@ Upload Beta239_FM845_DJ_FILTER_Native_REVIEW_ONLY_DO_NOT_FLASH.zip (including ST
 
 ## Reading map
 - [Mandatory safety and development rules](../AGENTS.md)
+- [B240 FM845 package audit](BETA240_FM845_PACKAGE_AUDIT.md)
 - [B239 DJ filter revision](BETA239_FM845_DJ_FILTER_REVIEW.md)
 - [B238 FM844 package audit](BETA238_FM844_PACKAGE_AUDIT.md)
 - [B237 resonant filter preview](BETA237_FM844_RESONANT_FILTER_REVIEW.md)
