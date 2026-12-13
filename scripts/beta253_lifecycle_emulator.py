@@ -11,6 +11,14 @@ BASE=0x02000000;APP=BASE+0x120;OVERLAY=0x02040000;HOOK=0x0201cc44;REPORT=0x01c1f
 IMAGE_SHA='b0ea9585dbaf734ca2559b7abde714b411bf6ad52edf65beb9d0da24bed513a6'
 ALIASES=('bb_fm_render','bb_audio_stop','b251_start_review','b250_get_link','b251_begin_half','bb_msfa_voice_init','bb_msfa_voice_active','bb690_note_on','bb_voice','bb47_extra_voice','bb55_voice3','bb55_voice4','bb58_voice5','bb58_voice6','bb65_voice','bb55_key','bb_master_q12','bb_abuf','bb_audio_started','b228_mb','b228_stack','b250_audio_fault')
 TRACE=('fm1_cstart','b228_hold','bb_audio_stop','b251_start_review','b228_entry','b251_idle','b251_compute','bb_fm_render','b251_quiet','b250_audio_fault')
+# B252 ELF-pinned, one-time boot checkpoints. Do not trace the hot timer loop:
+# repeated hits would consume the emulator's breakpoint budget.
+BOOT_PCS={'lcd_setup_complete':0x0201c4b6,'recovery_window_start':0x0201c4ba,
+          'recovery_window_elapsed':0x0201c4fc,'normal_boot_selected':0x0201c508,
+          'audio_init_call':0x0201cbd0,'audio_init_returned':0x0201cbd4,
+          'normal_loop_hook':HOOK}
+STEP_BUDGET=1200000000
+CASE_TIMEOUT_SECONDS=1800
 FIELDS=('magic','phase','mode','started','active','audio_hash','voice_hash','prepark','seq','ack','joins','join_status','nonzero','retired','held','canary','boot_audio','stop_audio','link_disabled')
 def sha(b):return hashlib.sha256(b).hexdigest()
 def need(ok,msg):
@@ -47,6 +55,7 @@ def fixture(path):
     need(sym(s,'_bss_end')<=REPORT and REPORT+128<=0x01c20000-3072,'report allocation reserve')
     aliases={n:sym(s,n) for n in ALIASES};aliases['b253_report']=REPORT
     pcs={n:sym(s,n) for n in TRACE}
+    pcs.update(BOOT_PCS)
     return image,headers,aliases,pcs
 
 def parse(log,pcs,mode):
@@ -65,7 +74,17 @@ def parse(log,pcs,mode):
     elif mode==2:ok=complete and remote and hit('b251_compute',1) and q['started']==1 and q['joins']==1 and q['join_status']==1 and q['retired']==1
     elif mode==3:ok=complete and remote and q['started']==1 and q['prepark']==1 and q['joins']==1 and q['join_status']==0 and q['retired']==1 and not hit('b251_compute',1)
     else:ok=boot and remote and q['started']==1 and q['phase']==3 and q['prepark']==1 and q['joins']==1 and q['join_status']==0xffffffff and hit('b250_audio_fault',0) and not hit('b253_done',0) and not hit('b251_compute',1)
-    return {'mode':mode,'words':q,'breakpoint_hits':seen,'case_pass':bool(ok)}
+    elapsed=re.search(r'^time (\d+) ms, (\d+) interrupts, (\d+) audio halves',log,re.M)
+    stopped=re.search(r'^stopped after (\d+) instructions \(([^,\n]+)',log,re.M)
+    tail=re.search(r'^last executed pcs:\s*\n([^\n]+)',log,re.M)
+    return {'mode':mode,'words':q,'breakpoint_hits':seen,'case_pass':bool(ok),
+            'boot_checkpoints_reached':[n for n in BOOT_PCS if hit(n,0)],
+            'emulated_ms':int(elapsed[1]) if elapsed else None,
+            'interrupts':int(elapsed[2]) if elapsed else None,
+            'audio_halves':int(elapsed[3]) if elapsed else None,
+            'instructions_executed':int(stopped[1]) if stopped else None,
+            'stop_reason':stopped[2] if stopped else None,
+            'last_executed_pcs':tail[1] if tail else None}
 
 def build_tool(tc,out,tool,*args):
     """Keep native compiler/linker diagnostics even on SystemExit."""
@@ -83,7 +102,7 @@ def build_tool(tc,out,tool,*args):
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--native',type=Path);ap.add_argument('--prepare-only',action='store_true');a=ap.parse_args()
     BUILD.mkdir(parents=True,exist_ok=True);out=Path(tempfile.mkdtemp(prefix='B253_LIFECYCLE_',dir=BUILD))
-    report={'device_access':False,'fwsc_generated':False,'flash_approved':False,'physical_start_proven':False,'physical_hold_proven':False,'physical_watchdog_proven':False,'storage_paths_verified':False,'cases':[],'guards_pass':False}
+    report={'device_access':False,'fwsc_generated':False,'flash_approved':False,'physical_start_proven':False,'physical_hold_proven':False,'physical_watchdog_proven':False,'storage_paths_verified':False,'cases':[],'guards_pass':False,'step_budget_per_case':STEP_BUDGET,'case_timeout_seconds':CASE_TIMEOUT_SECONDS}
     try:
         paths=[a.native] if a.native else sorted(BUILD.glob('B252_FM846_LAYOUT_REVIEW_*/'+NAME))+[Path.home()/'Downloads'/NAME]
         native=next((p for p in paths if p.is_file() and not p.is_symlink() and sha(p.read_bytes())==ZIP_SHA),None);need(native is not None,'exact B252 native ZIP required (use --native)')
@@ -131,10 +150,10 @@ ASSERT(SIZEOF(.forbidden) == 0, "overlay must not allocate data/bss")
                     code=bytearray(raw);struct.pack_into('<I',code,case_at,mode);fixture_bytes=bytes(image)+code
                     fixture_path=work/'emulator-only.xip';fixture_path.write_bytes(fixture_bytes)
                     env=clean_env();env['FM1_BREAK_PCS']=','.join(hex(v) for v in pcs.values());env['FM1_DUAL_TRACE']='1'
-                    args=[str(binary),'--bin',str(fixture_path),'--entry',hex(APP),'--steps','160000000','--dump',hex(REPORT),'32']
+                    args=[str(binary),'--bin',str(fixture_path),'--entry',hex(APP),'--steps',str(STEP_BUDGET),'--dump',hex(REPORT),'32']
                     print('Running',label,flush=True);log=out/(label+'.log')
                     with log.open('wb') as f:
-                        try:rc=subprocess.run(args,cwd=work,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=900).returncode
+                        try:rc=subprocess.run(args,cwd=work,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=CASE_TIMEOUT_SECONDS).returncode
                         except subprocess.TimeoutExpired:rc='timeout'
                     result=parse(log.read_text(errors='replace'),pcs,mode);result.update(case=label,returncode=rc,fixture_sha256=sha(fixture_bytes),log_sha256=sha(log.read_bytes()))
                     report['cases'].append(result);fixture_path.unlink()

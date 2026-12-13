@@ -135,3 +135,7 @@ Maintain this checkpoint whenever source/native/package/owner status changes. Ke
 
 ## B253.1 next action
 B253 owner link STOP: compiler-generated undefined memcpy in standalone overlay. B253.1 supplies pinned overlay-local runtime helper and retains native build diagnostics. Run same `python3 scripts/beta253_lifecycle_emulator.py`; upload same evidence ZIP. Five cases and native target link still pending. B252 16/16 PASS unchanged. No physical activation.
+
+
+## B253.2 next action
+B253.1 native overlay link PASS, emulator serial startup incomplete at 160M instructions / 666ms. B253.2 extends budget and adds exact linked boot checkpoints and stop diagnostics. No test criteria, firmware or overlay changes. Run same lifecycle script; upload same ZIP, including STOP. B252 native PASS retained; physical activation blocked.
