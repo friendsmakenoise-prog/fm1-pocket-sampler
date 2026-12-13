@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B244 dual-core research and FM846 3+4 voice host proof PASS; native/hardware worker unproven |
+| Next candidate | B245 exact-package emulator harness staged; package prep PASS, emulator execution pending |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.23 exact FM846 support; both CI passed; physical transfer verification pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -46,7 +46,11 @@ Owner observed another preset/fewer effects TOT5911 us; see [DX7 architecture co
 Owner reports power cycling while holding OCT+ but no clearly visible diagnostic screen. Actual installed identity, USB/power state and normal boot/audio acceptance not independently reconfirmed. Source b229_preboot.c shows silent returns on reset read timeout, absent POR bit, other reset flags, OCT- veto or insufficient OCT+ polling; the visible diagnostic is intended to last 1500 ms after hold. No visible result is not evidence of a core1 start or failure. Suggested one unplugged cold power-cycle retry with OCT+ held before power-on until splash. If still absent, improve diagnostic observability (report skipped reset/key gate, longer result hold) without bypassing power/guard checks or initiating runtime audio. No new firmware or device action in this update.
 
 ## Next action
-[B244 dual-core research](BETA244_DUAL_CORE_RESEARCH.md): FM846 installed, filter character sound accepted, REWNDSYNTH TOT6159 and worse glitching; Legacy improves but not clean. Owner requests dual core with features retained. Actual FM846 3+4 voice host proof passes 16384 blocks and 4096 quiesced-result fallbacks. Next offline emulator and boot/power review; no new firmware/flash/voltage approval. FM843 performance reference, FM830 functional baseline. Other FX and ARP sequencer queued.
+[B245 offline emulator harness](BETA245_EMULATOR_REVIEW.md) validates original FM846/FM843/FM842 package hashes, collects startup and CPU1 gate traces with pinned emulator v0.6.0. Package preparation, tamper rejection and parser tests pass; emulator binary not available in assistant runtime. Run from repo root with B243 archive and optional B234 archive in Downloads:
+
+    python3 scripts/beta245_emulator_review.py --run
+
+Upload B245_Emulator_Evidence.zip. No physical device access, no flash approval, no power change. B244 host split passed again; actual CPU1 start and target timing not proven. Other FX and ARP work queued.
 
 ## Queued sequencer correction
 [Recorded ARP piano roll](ARP_PIANO_ROLL_EDITING.md): expose and edit existing FM/Bass printed tick events at full timing resolution, preserve undo and recall. Source gap confirmed; not implemented yet. B241 filter review remains immediate next step.
