@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B252 exact-object native layout correction; B251 link complete, guard STOP; activation intentionally unreachable |
+| Next candidate | B253 integrated lifecycle emulator review; B252 native guards 16/16 PASS; physical activation blocked |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.23 exact FM846 support; both CI passed; physical transfer verification pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -127,3 +127,7 @@ Maintain this checkpoint whenever source/native/package/owner status changes. Ke
 
 ## B252 next action
 [B252 exact-object native layout review](BETA252_NATIVE_LAYOUT_REVIEW.md): run `python3 scripts/beta252_native_layout_review.py` and upload `B252_FM846_NATIVE_LAYOUT_REVIEW_ONLY.zip`. B251 linked but guard STOP (three original COMMON symbols moved, mailbox alignment and RAM prefix failed); B252 preserves exact B251 objects and corrects only review linker ordering. No FWSC, no physical activation. Target relink pending.
+
+
+## B253 next action
+[B253 integrated lifecycle emulator review](BETA253_LIFECYCLE_EMULATOR.md): B252 native layout 16/16 PASS; exact-object and original RAM prefix verified. Run `python3 scripts/beta253_lifecycle_emulator.py` and upload `B253_FM846_LIFECYCLE_EMULATOR_EVIDENCE.zip` even on STOP. Temporary exact linked B252 application with emulator-only entry overlay; serial, parallel, corrupt digest, missing ACK and missing retirement cases staged. Actual target overlay link and emulator run pending. No physical activation, FWSC or device access. Flash path/IRQ, warm-reset/watchdog, power/physical hold and full project acceptance remain outstanding.
