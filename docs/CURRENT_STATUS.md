@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B247 persistent emulator worker and two rejection cases PASS; B248 actual FM846 dual-core DX7 native probe staged |
+| Next candidate | B248 dual-core FM846 emulator correctness PASS; B249 matched transfer timing staged, host word-transfer checks PASS |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.23 exact FM846 support; both CI passed; physical transfer verification pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -111,3 +111,7 @@ Maintain this checkpoint whenever source/native/package/owner status changes. Ke
 
 ## B248 next action
 [B248 actual DX7 emulator](BETA248_DX7_EMULATOR.md): run `python3 scripts/beta248_dx7_emulator.py` and upload `B248_DX7_Emulator_Evidence.zip`. Exact B233 and B242 native ZIPs required. No device access, no FWSC. B247 persistent jobs and two rejection cases passed; native DX7 probe not yet linked or run.
+
+
+## B249 next action
+[B249 matched transfer timing](BETA249_TIMING_EMULATOR.md): run `python3 scripts/beta249_timing_emulator.py` and upload `B249_Timing_Emulator_Evidence.zip`. B248 actual parallel synthesis and isolated fallback verified. B249 native timing pending. No device access or FWSC; physical power, halt and deadline unproven.
