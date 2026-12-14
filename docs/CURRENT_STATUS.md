@@ -163,3 +163,7 @@ B256 static IRQ/read inventory PASS; host Mac syntax STOP on ELF section attribu
 
 ## B257 next action
 B256.1 4/4 PASS, exact ZIP and log hashes checked. B257 single-core boot-only read-only diagnostic source staged, no CPU1 release or clock/rail changes. Run `python3 scripts/beta257_physical_diagnostic_review.py`, upload `B257_FM846_PHYSICAL_DIAGNOSTIC_REVIEW_ONLY.zip` even on STOP. Native review pending, no FWSC/flash approval. Physical power and reset/IRQ proof outstanding. See [B257 review](BETA257_PHYSICAL_DIAGNOSTIC_REVIEW.md).
+
+
+## B257.1 next action
+B257 native link succeeds but original RAM layout guard STOP (204 moved/mismatched entries, input scanner -32 B). Reject candidate. B257.1 links an isolated boot diagnostic against exact unchanged B254 parent, only a single existing show_normal call redirected; no original main recompilation or new static RAM. Run `python3 scripts/beta2571_isolated_diagnostic_review.py`, upload `B2571_FM846_ISOLATED_DIAGNOSTIC_REVIEW_ONLY.zip`. Host/target link pending; no FWSC/flash approval. See [B257.1 review](BETA2571_ISOLATED_DIAGNOSTIC_REVIEW.md).
