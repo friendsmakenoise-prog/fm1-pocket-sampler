@@ -159,3 +159,7 @@ B255 4/4 emulator PASS, raw logs verified. B256 stages real raw-read/JEDEC guard
 
 ## B256.1 next action
 B256 static IRQ/read inventory PASS; host Mac syntax STOP on ELF section attribute. B256.1 uses Mach-O section declaration for Apple host only, preserving original target section. Representative declaration syntax checks PASS on both targets; full native build/emulator not run. Same `python3 scripts/beta256_physical_prep.py` and evidence ZIP. No physical activation.
+
+
+## B257 next action
+B256.1 4/4 PASS, exact ZIP and log hashes checked. B257 single-core boot-only read-only diagnostic source staged, no CPU1 release or clock/rail changes. Run `python3 scripts/beta257_physical_diagnostic_review.py`, upload `B257_FM846_PHYSICAL_DIAGNOSTIC_REVIEW_ONLY.zip` even on STOP. Native review pending, no FWSC/flash approval. Physical power and reset/IRQ proof outstanding. See [B257 review](BETA257_PHYSICAL_DIAGNOSTIC_REVIEW.md).
