@@ -151,3 +151,7 @@ Exact uploaded B254 native ELF relocation review PASS; original STOP receipt unc
 
 ## B255 next action
 Exact B254.1 native acceptance rerun PASS. B255 integrated emulator dispatch test staged: ten writer entry stubs (no NOR writes), dormant/active pending job/missing retirement/software startup re-entry. Run `python3 scripts/beta255_storage_emulator.py`, upload `B255_FM846_STORAGE_EMULATOR_EVIDENCE.zip` even on STOP. Host overlay syntax checked; native overlay and emulator pending. No FWSC/device access or physical reset/IRQ/power approval. [B255 review](BETA255_STORAGE_EMULATOR.md).
+
+
+## B256 next action
+B255 4/4 emulator PASS, raw logs verified. B256 stages real raw-read/JEDEC guarded dispatch + Timer5 IRQ-window evidence + bounded read-only P33 capture in emulator, with existing writer stubs. Run `python3 scripts/beta256_physical_prep.py` and upload `B256_FM846_PHYSICAL_PREP_EVIDENCE.zip`. Physical activation/power/IRQ/real reset not approved; three OTA read sites rely on enclosing recovery path. No FWSC. See [B256 review](BETA256_PHYSICAL_PREP.md).
