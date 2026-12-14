@@ -147,3 +147,7 @@ B253.2 integrated emulator 5/5 PASS, B252 native 16/16 PASS. B254 introduces com
 
 ## B254.1 next action
 Exact uploaded B254 native ELF relocation review PASS; original STOP receipt unchanged. Seven unchanged objects, original RAM symbols and 10588-byte RAM prefix exact, sole compute address relocation accepted, six negative mutations rejected, 18 data pointers matched, 12 identified raw references wrapped. No owner rerun needed. Next integrated emulator storage interlock/reset review on exact B254; physical power/hold and IRQ/watchdog unresolved. [B254.1 evidence](BETA2541_EXACT_RELOCATION_REVIEW.md).
+
+
+## B255 next action
+Exact B254.1 native acceptance rerun PASS. B255 integrated emulator dispatch test staged: ten writer entry stubs (no NOR writes), dormant/active pending job/missing retirement/software startup re-entry. Run `python3 scripts/beta255_storage_emulator.py`, upload `B255_FM846_STORAGE_EMULATOR_EVIDENCE.zip` even on STOP. Host overlay syntax checked; native overlay and emulator pending. No FWSC/device access or physical reset/IRQ/power approval. [B255 review](BETA255_STORAGE_EMULATOR.md).
