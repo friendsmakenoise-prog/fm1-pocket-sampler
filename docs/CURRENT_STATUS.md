@@ -143,3 +143,7 @@ B253.1 native overlay link PASS, emulator serial startup incomplete at 160M inst
 
 ## B254 next action
 B253.2 integrated emulator 5/5 PASS, B252 native 16/16 PASS. B254 introduces common flash retirement interlock, original B252 dormant start and region restrictions retained. Host guard tests 4/4 PASS; target relink pending. Run `python3 scripts/beta254_storage_recovery_review.py`, upload `B254_FM846_STORAGE_RECOVERY_REVIEW_ONLY.zip` even on STOP. No FWSC, no physical activation; reset/IRQ/physical hold/power and storage transaction proof still outstanding. See [B254 review](BETA254_STORAGE_RECOVERY_REVIEW.md).
+
+
+## B254.1 next action
+Exact uploaded B254 native ELF relocation review PASS; original STOP receipt unchanged. Seven unchanged objects, original RAM symbols and 10588-byte RAM prefix exact, sole compute address relocation accepted, six negative mutations rejected, 18 data pointers matched, 12 identified raw references wrapped. No owner rerun needed. Next integrated emulator storage interlock/reset review on exact B254; physical power/hold and IRQ/watchdog unresolved. [B254.1 evidence](BETA2541_EXACT_RELOCATION_REVIEW.md).
