@@ -175,3 +175,7 @@ B257.1 native layout PASS, exact composite independently reconstructed. Reject d
 
 ## B258 next action
 B257.2 exact diagnostic evidence accepted for packaging review only. Run `python3 scripts/beta258_diagnostic_package_review.py --package-review-only`, upload B258_FM847_DIAGNOSTIC_PACKAGE_REVIEW_ONLY.zip. FM846 package required, actual packaging pending, no flash approval. Proposed FM847 identity; CPU1 stays held. See BETA258_DIAGNOSTIC_PACKAGE_REVIEW.md.
+
+
+## B259 next action
+Owner confirms FM847 B258 physical diagnostic and normal B-Boy boot. P33 0B/1B, valid F, no errors, core held. Proposed B259 opt-in stock V15 power setup and 64 detached transport jobs before audio, no automatic start, no PLL change; review only, no FWSC. Run `python3 scripts/beta259_core_activation_review.py` and upload B259_FM847_CORE_ACTIVATION_REVIEW_ONLY.zip. Exact stock evidence, linked instruction review and physical package approval pending. See BETA259_CORE_ACTIVATION_REVIEW.md.
