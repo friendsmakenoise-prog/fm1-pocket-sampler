@@ -155,3 +155,7 @@ Exact B254.1 native acceptance rerun PASS. B255 integrated emulator dispatch tes
 
 ## B256 next action
 B255 4/4 emulator PASS, raw logs verified. B256 stages real raw-read/JEDEC guarded dispatch + Timer5 IRQ-window evidence + bounded read-only P33 capture in emulator, with existing writer stubs. Run `python3 scripts/beta256_physical_prep.py` and upload `B256_FM846_PHYSICAL_PREP_EVIDENCE.zip`. Physical activation/power/IRQ/real reset not approved; three OTA read sites rely on enclosing recovery path. No FWSC. See [B256 review](BETA256_PHYSICAL_PREP.md).
+
+
+## B256.1 next action
+B256 static IRQ/read inventory PASS; host Mac syntax STOP on ELF section attribute. B256.1 uses Mach-O section declaration for Apple host only, preserving original target section. Representative declaration syntax checks PASS on both targets; full native build/emulator not run. Same `python3 scripts/beta256_physical_prep.py` and evidence ZIP. No physical activation.

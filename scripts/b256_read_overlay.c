@@ -19,7 +19,14 @@ extern int b251_start_review(void);
 extern b250_link *b250_get_link(void);
 extern int b254_wrap_fl_read_ram(uint32_t,uint8_t *,uint32_t);
 extern uint32_t b254_wrap_fl_jedec_ram(void);
-const volatile uint32_t b256_case __attribute__((section(".rodata.b256_case"),used))=0;
+/* Host syntax check uses Apple's Mach-O format; the JieLi link uses ELF.
+ * Preserve the exact target section and case word used by the fixture. */
+#if defined(__APPLE__) && defined(__MACH__)
+#define B256_CASE_SECTION __attribute__((section("__DATA,__b256_case"),used))
+#else
+#define B256_CASE_SECTION __attribute__((section(".rodata.b256_case"),used))
+#endif
+const volatile uint32_t b256_case B256_CASE_SECTION=0;
 static __attribute__((noinline,noreturn,used)) void b256_done(void){for(;;)SYNC();}
 static unsigned retired(void){SYNC();return b228_mb.retired==B247_RETIRED && b228_mb.retired_inv==~B247_RETIRED;}
 static unsigned scanner_moves(void){
