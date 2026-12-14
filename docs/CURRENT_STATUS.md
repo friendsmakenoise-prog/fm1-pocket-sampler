@@ -191,3 +191,7 @@ B259.1 native PASS, authentic V15 recovered and stock call operands match publis
 
 ## Web Companion 0.3.24 — FM849 benchmark compatibility
 Explicit FM849 allowlist for existing packed bank/drum restore, song, archive/capture. FM847/848/850 and unknown identities remain locked. No wire or schema change; FM831 extension remains restricted. Host regression tests added; CI pending, physical transfer unverified. Prepare benchmark using single-core boot; guarded storage operations can retire CPU1, and onboard LOAD may also retire it after reboot. Confirm C1 ON and rising ACK before measuring, report retirement instead of bypassing guards. FM848 physical activation 64/64 and normal operation owner-confirmed; FM849 live DSP physical result pending. Local B261 patch remains outside GitHub history.
+
+
+## Web Companion 0.3.25 — FM850 deferred activation
+Explicit FM850 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/851 and unknown identities remain locked; no protocol or schema changes. Restore benchmark before CPU1 activation; no transfers during initial active test. Host CI and physical FM850 transfer verification pending. FM850 B264 candidate SHA ae040acc0a3222e0813066deae38e0b6e6cf35c6e39fce41464c96975c8c2c22, owner approved test; extracted exact FM849 rollback. B263 source patch remains local, no firmware binaries committed.

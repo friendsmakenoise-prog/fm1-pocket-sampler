@@ -30,3 +30,6 @@ Web 0.3.22 adds exact FM845 identity for existing archive, capture, sample/bank/
 
 ### Web 0.3.24
 Explicit FM849 support for existing project/song, sample/synth bank, drum, capture and archive paths. FM847/848 and unknown identities stay locked; FM831 gate extension remains restricted. FM849 experimental: boot single-core for any transfer or onboard SAVE. Storage safeguards may retire CPU1; after preparing the benchmark, power-cycle, opt in, and check C1 ON and increasing ACK before measuring. Onboard LOAD may also retire CPU1; if it does, report the blocker rather than bypassing retirement. No wire protocol, record layout, nonce, backup, CRC, confirmation or readback changes. Physical FM849 transfers and benchmark recall with CPU1 active are not validated. Host CI pending.
+
+### Web 0.3.25
+Adds exact FM850 compatibility for existing archive/capture, song and packed bank/drum transfers. FM847/848/851 and unknown identities remain locked. FM831 gate extension remains restricted. Restore project and sounds while CPU1 is held, before deferred activation; do not transfer or save during the initial active benchmark. No wire protocol or schema changes. Host CI and physical FM850 transfer verification pending.
