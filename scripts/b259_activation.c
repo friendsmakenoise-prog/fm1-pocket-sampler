@@ -77,8 +77,13 @@ static int trans(void *unused,unsigned op,unsigned reg,uint8_t d,uint8_t *out){
 }
 static void settle(void *unused){
     (void)unused;
+#ifdef B259_HOST_SYNTAX_ONLY
+    /* Host parser only: never used by native compilation. */
+    for (volatile unsigned i=0;i<1000u;i++) {}
+#else
     int32_t n=-1000;
     __asm__ volatile("goto 2f\n1:\n\tnop\n\t%0 += 1\n2:\n\tif (%0 != 0) goto 1b" : "+r"(n)::"memory");
+#endif
 }
 static uint32_t pack(const uint8_t v[4]){return (uint32_t)v[0]<<24|(uint32_t)v[1]<<16|(uint32_t)v[2]<<8|v[3];}
 static int snapshot(uint8_t v[4]){

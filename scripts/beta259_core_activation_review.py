@@ -53,7 +53,7 @@ def main():
             (out/log).write_text(run.stdout+run.stderr);need(run.returncode==0,log)
         host_run(['cc',*flags,str(out/'b259_power_host.c'),'-o',str(host)],'host_compile.log')
         host_run([str(host)],'host_power.log');host.unlink()
-        host_run(['cc',*flags,'-fsyntax-only',str(out/'b259_activation.c')],'host_overlay.log')
+        host_run(['cc',*flags,'-DB259_HOST_SYNTAX_ONLY','-fsyntax-only',str(out/'b259_activation.c')],'host_overlay.log')
         report['host_power_pass']=True
         sys.path.insert(0,str(ROOT/'hardware/ac791n/tools'));import build_beta01 as tc
         if a.stock:stock=a.stock

@@ -179,3 +179,7 @@ B257.2 exact diagnostic evidence accepted for packaging review only. Run `python
 
 ## B259 next action
 Owner confirms FM847 B258 physical diagnostic and normal B-Boy boot. P33 0B/1B, valid F, no errors, core held. Proposed B259 opt-in stock V15 power setup and 64 detached transport jobs before audio, no automatic start, no PLL change; review only, no FWSC. Run `python3 scripts/beta259_core_activation_review.py` and upload B259_FM847_CORE_ACTIVATION_REVIEW_ONLY.zip. Exact stock evidence, linked instruction review and physical package approval pending. See BETA259_CORE_ACTIVATION_REVIEW.md.
+
+
+## B259.1
+B259 owner power mock PASS; Mac host syntax STOP on JieLi operand width. Host-only syntax macro corrected, GCC/Clang Linux syntax and mock execution PASS. Original target delay unchanged. Same `python3 scripts/beta259_core_activation_review.py` and B259_FM847_CORE_ACTIVATION_REVIEW_ONLY.zip upload. No target link or stock evidence yet; DO NOT FLASH.
