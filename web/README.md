@@ -27,3 +27,6 @@ Web 0.3.21 explicitly adds FM844 for existing capture, archive, packed sample/ba
 
 ### Web 0.3.22
 Web 0.3.22 adds exact FM845 identity for existing archive, capture, sample/bank/drum restore paths. FM839 and unknown FM846 remain locked, FM831-only gate extension remains restricted. Unchanged 78-byte mixer record; DJ filter preview session-only and resets to legacy on project recall. No new FX editor or schema. Existing transfer safeguards retained. CI pending, physical transfer unverified.
+
+### Web 0.3.24
+Explicit FM849 support for existing project/song, sample/synth bank, drum, capture and archive paths. FM847/848 and unknown identities stay locked; FM831 gate extension remains restricted. FM849 experimental: boot single-core for any transfer or onboard SAVE. Storage safeguards may retire CPU1; after preparing the benchmark, power-cycle, opt in, and check C1 ON and increasing ACK before measuring. Onboard LOAD may also retire CPU1; if it does, report the blocker rather than bypassing retirement. No wire protocol, record layout, nonce, backup, CRC, confirmation or readback changes. Physical FM849 transfers and benchmark recall with CPU1 active are not validated. Host CI pending.

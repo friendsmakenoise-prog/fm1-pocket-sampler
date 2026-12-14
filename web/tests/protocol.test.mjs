@@ -39,3 +39,8 @@ test("FM840–846 exact reviewed identities; rejected FM839 and unknown FM847 st
  for(const n of [840,841,842,843,844,845,846]){const id="FM-1_"+n;assert.equal(supportedIdentity(id),true);assert.equal(packedWriteIdentity(id),true);}
  for(const id of ["FM-1_839","FM-1_847","FM-1_842x","FM-1_999"]){assert.equal(supportedIdentity(id),false);assert.equal(packedWriteIdentity(id),false);}
 });
+
+test("FM849 exact experimental identity only",()=>{
+ assert.equal(supportedIdentity("FM-1_849"),true);assert.equal(packedWriteIdentity("FM-1_849"),true);
+ for(const id of ["FM-1_847","FM-1_848","FM-1_850","FM-1_849x"]){assert.equal(supportedIdentity(id),false);assert.equal(packedWriteIdentity(id),false);}
+});

@@ -187,3 +187,7 @@ B259 owner power mock PASS; Mac host syntax STOP on JieLi operand width. Host-on
 
 ## B260 next action
 B259.1 native PASS, authentic V15 recovered and stock call operands match published helper mapping. FM848 exact offline review package created, candidate SHA bd01e40cfad6e15bf3fea5e5255f1c48db0a728c51603b77fc3d6c3c43e81ed6. Both FM847 and FM846 exact rollbacks included. No device access or approval to flash yet; physical supply stability and recovery remain unproven. See [B260 review](BETA260_FM848_ACTIVATION_PACKAGE_REVIEW.md). No further build required for this exact candidate.
+
+
+## Web Companion 0.3.24 — FM849 benchmark compatibility
+Explicit FM849 allowlist for existing packed bank/drum restore, song, archive/capture. FM847/848/850 and unknown identities remain locked. No wire or schema change; FM831 extension remains restricted. Host regression tests added; CI pending, physical transfer unverified. Prepare benchmark using single-core boot; guarded storage operations can retire CPU1, and onboard LOAD may also retire it after reboot. Confirm C1 ON and rising ACK before measuring, report retirement instead of bypassing guards. FM848 physical activation 64/64 and normal operation owner-confirmed; FM849 live DSP physical result pending. Local B261 patch remains outside GitHub history.
