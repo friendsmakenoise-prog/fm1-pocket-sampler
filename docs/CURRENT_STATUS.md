@@ -167,3 +167,7 @@ B256.1 4/4 PASS, exact ZIP and log hashes checked. B257 single-core boot-only re
 
 ## B257.1 next action
 B257 native link succeeds but original RAM layout guard STOP (204 moved/mismatched entries, input scanner -32 B). Reject candidate. B257.1 links an isolated boot diagnostic against exact unchanged B254 parent, only a single existing show_normal call redirected; no original main recompilation or new static RAM. Run `python3 scripts/beta2571_isolated_diagnostic_review.py`, upload `B2571_FM846_ISOLATED_DIAGNOSTIC_REVIEW_ONLY.zip`. Host/target link pending; no FWSC/flash approval. See [B257.1 review](BETA2571_ISOLATED_DIAGNOSTIC_REVIEW.md).
+
+
+## B257.2 next action
+B257.1 native layout PASS, exact composite independently reconstructed. Reject diagnostic ABI: original LCD routine specialised to two args, P33 read return unused by parent, full core value masked in linked overlay. Corrected local P33 capture, LCD ABI and volatile core snapshot, host syntax PASS. Run `python3 scripts/beta2572_isolated_diagnostic_review.py`, upload `B2572_FM846_ISOLATED_DIAGNOSTIC_REVIEW_ONLY.zip`. Native link and ABI review pending, no FWSC or physical activation. See [B257.2 review](BETA2572_ISOLATED_DIAGNOSTIC_REVIEW.md).
