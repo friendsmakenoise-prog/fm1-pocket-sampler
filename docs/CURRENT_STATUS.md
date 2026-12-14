@@ -183,3 +183,7 @@ Owner confirms FM847 B258 physical diagnostic and normal B-Boy boot. P33 0B/1B, 
 
 ## B259.1
 B259 owner power mock PASS; Mac host syntax STOP on JieLi operand width. Host-only syntax macro corrected, GCC/Clang Linux syntax and mock execution PASS. Original target delay unchanged. Same `python3 scripts/beta259_core_activation_review.py` and B259_FM847_CORE_ACTIVATION_REVIEW_ONLY.zip upload. No target link or stock evidence yet; DO NOT FLASH.
+
+
+## B260 next action
+B259.1 native PASS, authentic V15 recovered and stock call operands match published helper mapping. FM848 exact offline review package created, candidate SHA bd01e40cfad6e15bf3fea5e5255f1c48db0a728c51603b77fc3d6c3c43e81ed6. Both FM847 and FM846 exact rollbacks included. No device access or approval to flash yet; physical supply stability and recovery remain unproven. See [B260 review](BETA260_FM848_ACTIVATION_PACKAGE_REVIEW.md). No further build required for this exact candidate.
