@@ -139,3 +139,7 @@ B253 owner link STOP: compiler-generated undefined memcpy in standalone overlay.
 
 ## B253.2 next action
 B253.1 native overlay link PASS, emulator serial startup incomplete at 160M instructions / 666ms. B253.2 extends budget and adds exact linked boot checkpoints and stop diagnostics. No test criteria, firmware or overlay changes. Run same lifecycle script; upload same ZIP, including STOP. B252 native PASS retained; physical activation blocked.
+
+
+## B254 next action
+B253.2 integrated emulator 5/5 PASS, B252 native 16/16 PASS. B254 introduces common flash retirement interlock, original B252 dormant start and region restrictions retained. Host guard tests 4/4 PASS; target relink pending. Run `python3 scripts/beta254_storage_recovery_review.py`, upload `B254_FM846_STORAGE_RECOVERY_REVIEW_ONLY.zip` even on STOP. No FWSC, no physical activation; reset/IRQ/physical hold/power and storage transaction proof still outstanding. See [B254 review](BETA254_STORAGE_RECOVERY_REVIEW.md).
