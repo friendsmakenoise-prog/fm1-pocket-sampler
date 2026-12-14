@@ -195,3 +195,7 @@ Explicit FM849 allowlist for existing packed bank/drum restore, song, archive/ca
 
 ## Web Companion 0.3.25 — FM850 deferred activation
 Explicit FM850 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/851 and unknown identities remain locked; no protocol or schema changes. Restore benchmark before CPU1 activation; no transfers during initial active test. Host CI and physical FM850 transfer verification pending. FM850 B264 candidate SHA ae040acc0a3222e0813066deae38e0b6e6cf35c6e39fce41464c96975c8c2c22, owner approved test; extracted exact FM849 rollback. B263 source patch remains local, no firmware binaries committed.
+
+
+## Web Companion 0.3.26 — FM851 automatic activation
+Explicit FM851 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/852 and unknown identities remain locked; no protocol or schema changes. Restore benchmark before first musical action and stop playback before transfers. Host CI and physical FM851 transfer verification pending. FM851 B266 candidate SHA d946dac78d8c81e0cc0b4e6e864bf610be21ec7eea18ead74a5654c46da4553c, owner approved hardware test; exact FM850 rollback extracted. B265 source patch remains local, no firmware binaries committed. Automatic activation and post-flash restart are not yet physically verified.
