@@ -171,3 +171,7 @@ B257 native link succeeds but original RAM layout guard STOP (204 moved/mismatch
 
 ## B257.2 next action
 B257.1 native layout PASS, exact composite independently reconstructed. Reject diagnostic ABI: original LCD routine specialised to two args, P33 read return unused by parent, full core value masked in linked overlay. Corrected local P33 capture, LCD ABI and volatile core snapshot, host syntax PASS. Run `python3 scripts/beta2572_isolated_diagnostic_review.py`, upload `B2572_FM846_ISOLATED_DIAGNOSTIC_REVIEW_ONLY.zip`. Native link and ABI review pending, no FWSC or physical activation. See [B257.2 review](BETA2572_ISOLATED_DIAGNOSTIC_REVIEW.md).
+
+
+## B258 next action
+B257.2 exact diagnostic evidence accepted for packaging review only. Run `python3 scripts/beta258_diagnostic_package_review.py --package-review-only`, upload B258_FM847_DIAGNOSTIC_PACKAGE_REVIEW_ONLY.zip. FM846 package required, actual packaging pending, no flash approval. Proposed FM847 identity; CPU1 stays held. See BETA258_DIAGNOSTIC_PACKAGE_REVIEW.md.
