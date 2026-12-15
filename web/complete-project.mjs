@@ -19,7 +19,7 @@ export async function kitZip(plain){
 }
 export async function completeZip(capture){
   const {identity,record,recordAfter,first,second}=capture;
-  need(["FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835","FM-1_836","FM-1_837","FM-1_838","FM-1_840","FM-1_841","FM-1_842","FM-1_843","FM-1_844","FM-1_845","FM-1_846","FM-1_849","FM-1_850","FM-1_851","FM-1_852"].includes(identity)&&record instanceof Uint8Array&&recordAfter instanceof Uint8Array&&equal(record,recordAfter),"Song changed across capture");
+  need(["FM-1_824","FM-1_825","FM-1_826","FM-1_827","FM-1_828","FM-1_829","FM-1_830","FM-1_832","FM-1_833","FM-1_834","FM-1_835","FM-1_836","FM-1_837","FM-1_838","FM-1_840","FM-1_841","FM-1_842","FM-1_843","FM-1_844","FM-1_845","FM-1_846","FM-1_849","FM-1_850","FM-1_851","FM-1_852","FM-1_853"].includes(identity)&&record instanceof Uint8Array&&recordAfter instanceof Uint8Array&&equal(record,recordAfter),"Song changed across capture");
   const song=parseSong(record),assets=new Map();
   for(const name of [...BANKS,"drums_raw_encrypted.bin"]){
     const a=first.get(name),b=second.get(name);
