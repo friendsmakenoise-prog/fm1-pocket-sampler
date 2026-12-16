@@ -42,3 +42,6 @@ Adds exact FM852 compatibility for existing archive/capture, song and packed ban
 
 ### Web 0.3.28
 Adds exact FM853 compatibility for existing archive/capture, song and packed bank/drum transfers. FM847/848/854 and unknown identities remain locked. FM831 gate extension remains restricted. Restore the project before playing notes or starting playback for the diagnostic trial; stop playback before transfers. No wire protocol or schema changes. Host CI and physical FM853 transfer verification pending.
+
+### Web 0.3.29
+Adds exact FM854 compatibility for existing archive/capture, song and packed bank/drum transfers. FM847/848/855 and unknown identities remain locked. FM831 gate extension remains restricted. Restore the project before playing notes or starting playback for the filter fast-path trial; stop playback before transfers. No wire protocol or schema changes. Host CI and physical FM854 transfer verification pending.
