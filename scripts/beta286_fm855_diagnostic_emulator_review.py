@@ -135,6 +135,13 @@ def retrigger_source()->bytes:
     x='b253_case!=5u'
     need(s.count(x)==2,'serial selection plus stack canary anchors')
     s=s.replace(x,'b253_case!=5u && b253_case!=8u && b253_case!=10u')
+    # B278 injects b278_set_drums() before B253's later b253_case
+    # definition. Its R1 retrigger cases access that symbol in the early
+    # helper, so provide a type-identical forward declaration *before* it.
+    # No emulator DSP or target firmware code is changed by this declaration.
+    decl='static void b278_set_drums(unsigned n){'
+    need(s.count(decl)==1,'drum helper declaration anchor')
+    s=s.replace(decl,'extern const volatile uint32_t b253_case;\\n'+decl,1)
     x='  Q[21]=n;'
     need(s.count(x)==1,'drum fixture final anchor')
     s=s.replace(x,'''  if(b253_case==8u || b253_case==9u ||
