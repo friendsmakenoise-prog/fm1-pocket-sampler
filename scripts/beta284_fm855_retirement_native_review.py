@@ -13,11 +13,12 @@ import sys
 import zipfile
 from pathlib import Path
 
+ROOT=Path(__file__).resolve().parents[1]
+# Also works when this module is loaded by unittest discover from repo root.
+sys.path.insert(0,str(ROOT/'scripts'))
 import beta275_core_drum_review as parent
 import beta283_pad_retirement_diagnostic_review as b283
 from b275_source_edit import edit as original_edit
-
-ROOT=Path(__file__).resolve().parents[1]
 SOURCE_SHA={
     'transport': '5dbffecfb364c5bd6f21b60fc3f7b2f3508c5b0999c8502643efb4fec8156252',
     'render': '66377a67856a58b64a9e242f6695914bfb5df9a76e5f424876d4ea9795801a2d',
