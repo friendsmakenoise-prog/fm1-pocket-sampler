@@ -45,7 +45,7 @@ def verify_sources(root: Path) -> list[str]:
     require_match(texts['drum'], r'b275_snapshot\(\)', 'drum snapshot/dispatch')
     require_match(texts['drum'], r'b275_worker\(\)', 'drum worker')
     require_match(texts['policy'], r'SINGLE / WORK', 'worker retirement label')
-    require_match(texts['audit'], r'3,428 bytes', 'linked RAM result')
+    require_match(texts['audit'], r'free SRAM through 0x01c20000\s*=\s*3428 B', 'linked RAM result')
     return list(files.values())
 
 
