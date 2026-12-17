@@ -212,13 +212,19 @@ def main() -> int:
     parser.add_argument('--package', type=Path, default=B277_DEFAULT,
                         help='pinned B277 review-only ZIP')
     parser.add_argument('--evidence', type=Path, default=None,
-                        help='B278 R3 emulator evidence ZIP; default: build/ then Downloads/')
+                        help='B278 R3 emulator evidence; auto-find root/nested B278 build or Downloads')
     parser.add_argument('--output', type=Path, default=BUILD / OUTPUT)
     args = parser.parse_args()
     evidence = args.evidence
     if evidence is None:
+        # B278 writes the evidence inside a unique B278_FM855_EMU_* folder.
+        # Prefer an exact SHA-pinned R3 result over older STOP evidence.
         options = [BUILD / EVIDENCE_NAME, Path.home() / 'Downloads' / EVIDENCE_NAME]
-        evidence = next((p for p in options if p.is_file()), options[0])
+        options += sorted(BUILD.glob('B278_FM855_EMU_*/' + EVIDENCE_NAME))
+        matching = [p for p in options if p.is_file() and not p.is_symlink()
+                    and sha(p.read_bytes()) == EVIDENCE_SHA]
+        evidence = matching[0] if matching else next(
+            (p for p in options if p.is_file() and not p.is_symlink()), options[0])
     report = {'status': 'STOP B280: preflight incomplete', 'flash_approved': False,
               'device_access': False, 'firmware_generated': False,
               'physical_audio_proven': False, 'physical_timing_proven': False,
