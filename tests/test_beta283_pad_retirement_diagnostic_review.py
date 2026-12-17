@@ -34,10 +34,13 @@ class B283RetirementTests(unittest.TestCase):
         self.assertLess(changed.index('b283_note_digest();'),changed.index('link->retire(link->ctx)'))
 
     def test_footer_reuses_existing_strip(self):
-        example='    bb903_text(px,sy,75,220,label,current==B265_ON?0x07e0u:0xffe0u,1);\n'
+        example=('    if(was){READY=0;REASON=ok&&retired_clean()?B265_FLASH:B265_WORK;}\n'
+                 '    bb903_text(px,sy,75,220,label,current==B265_ON?0x07e0u:0xffe0u,1);\n')
         changed=b283.policy(example)
         self.assertIn('WORK/JOB',changed)
         self.assertIn('WORK/DIGEST',changed)
+        self.assertIn('WORK/FLASH',changed)
+        self.assertIn('if(!gate()[6])gate()[6]=11u',changed)
         self.assertEqual(changed.count('bb903_text('),1)
 
     def test_review_bundle_reads_repo_without_writing(self):
