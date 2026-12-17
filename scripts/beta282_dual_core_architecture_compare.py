@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""B282: read-only, source-pinned RAM/dependency comparison; never builds/flashes.
+"""B282: read-only, source-guarded RAM/dependency comparison; never builds/flashes.
 
 Results are *lower-bound memory feasibility*, not physical timing or audio proof.
 Run from repo root. For machine-readable output: --json.
