@@ -22,7 +22,7 @@ REASONS = {
     1: "JOB_TIMEOUT", 2: "HALF_TIMEOUT", 3: "CPU1_BAD",
     4: "ACK_MALFORMED", 5: "POLL_LIMIT", 6: "OUTPUT_DIGEST",
     7: "SEQUENCE", 8: "BAD_SUBMIT", 9: "QUIET_HOLD",
-    10: "STACK_CANARY",
+    10: "STACK_CANARY", 11: "FLASH_GUARD_UNCLEAN",
 }
 
 def replace_once(src: str, old: str, new: str, label: str) -> str:
@@ -83,6 +83,19 @@ def render(src: str) -> str:
 def policy(src: str) -> str:
     if 'gate()[6]' in src:
         raise ValueError('STOP B283: mailbox word already used')
+    # Raw NOR guard invokes b265_flash_quiet. When b251_quiet() can retire
+    # safely but strict restart checks are not clean, B265 labels WORK.
+    src = replace_once(src,
+        '    if(was){READY=0;REASON=ok&&retired_clean()?B265_FLASH:B265_WORK;}\n',
+        '''    if(was){
+        READY=0;
+        if(ok&&retired_clean())REASON=B265_FLASH;
+        else{
+            if(!gate()[6])gate()[6]=11u; /* first unclean flash retirement */
+            REASON=B265_WORK;
+        }
+    }
+''', 'flash guard unclean retirement')
     return replace_once(src,
         '    bb903_text(px,sy,75,220,label,current==B265_ON?0x07e0u:0xffe0u,1);\n',
         '''    /* Existing display strip; no writes, timeouts or audio policy changed. */
@@ -98,6 +111,7 @@ def policy(src: str) -> str:
           case 8:label="WORK/SUB";break;
           case 9:label="WORK/HOLD";break;
           case 10:label="WORK/STACK";break;
+          case 11:label="WORK/FLASH";break;
           default:break;
         }
     }
