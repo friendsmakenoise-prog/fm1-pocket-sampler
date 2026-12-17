@@ -26,6 +26,7 @@ Run the B283 Python source generator against the repository original B251 transp
 | WORK/SUB | Submission on failed/in-flight state |
 | WORK/HOLD | Cooperative retirement / hardware hold failed |
 | WORK/STACK | Worker stack canary invalid |
+| WORK/FLASH | Flash-guard entry retired CPU1 but strict clean-restart checks failed |
 
 This is a *diagnostic proposal*, not hardware verification. It records first observed failure only, not exact elapsed cycles or root cause. A fatal fault might not display text. Instrumentation overhead may affect deadlines.
 
@@ -53,3 +54,11 @@ If the local branch already exists, use git switch with the existing branch name
 Upload the ZIP path printed after UPLOAD. The next substantive step is native integration and review, then an owner-approved controlled hardware trial if justified. After isolating the pad cause, resume B282 CPU1 six-FM vs drum/sample comparison; neither architecture is currently a measured winner.
 
 Reference: BETA282_CPU1_TASK_PLACEMENT_REVIEW.md and BETA281_FM855_OWNER_TRIAL_COMPANION.md.
+
+## R1: guard-path distinction following independent ZIP review
+
+The first B283 archive (ZIP SHA-256 6776103cbf41b5fc247e5d83d9caadb6ca765b765a0de1f4fdc1d9d09127c686) passes CRC and all three proposed source hashes. A further linked-source inspection found that the B254 FL_FAR raw-NOR wrappers call b254_flash_guard, whose b251_quiet call is replaced by b265_flash_quiet at the exact rebase hook 0x0201f112. The old B265 label can say SINGLE / WORK when retirement succeeds but retired_clean rejects the resulting incomplete sequence or acknowledgement. That occurrence would not necessarily latch an existing B283 error code. The R1 source generator records WORK/FLASH in spare pad0[6] when that guard path is unclean, without changing the safety verdict, and the footer displays it as the first cause unless a deeper fault was latched earlier.
+
+This is a **hypothesis and diagnostic**, not proof that physical pad presses actually call a raw NOR function. Direct XIP sample reads, flash service details and real CPU1 timing still require a native source/control-flow audit. Do not bypass the raw-flash/XIP guard or treat WORK/FLASH as a recoverable condition.
+
+Run current B283 branch tests and generator again after updating. R1 changes proposed C source only; no FWSC, no hardware permission and no native linker result. Keep the B283 first uploaded ZIP as historical R0 evidence. Native gate next.
