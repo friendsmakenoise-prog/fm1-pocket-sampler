@@ -25,6 +25,9 @@ class B286EmulatorReviewTests(unittest.TestCase):
 
     def test_emulator_retrigger_source_has_a_real_pending_voice(self):
         source=b286.retrigger_source().decode()
+        self.assertIn('extern const volatile uint32_t b253_case;',source)
+        self.assertLess(source.index('extern const volatile uint32_t b253_case;'),
+                        source.index('static void b278_set_drums(unsigned n){'))
         self.assertIn('bb_sample_voice[i].pending=1u',source)
         self.assertIn('bb_sample_voice[i].retrigger_rem=i==0u?1u:16u',source)
         self.assertIn('Q[22]=b228_mb.pad0[6]',source)
