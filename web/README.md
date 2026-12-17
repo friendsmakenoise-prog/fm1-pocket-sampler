@@ -45,3 +45,7 @@ Adds exact FM853 compatibility for existing archive/capture, song and packed ban
 
 ### Web 0.3.29
 Adds exact FM854 compatibility for existing archive/capture, song and packed bank/drum transfers. FM847/848/855 and unknown identities remain locked. FM831 gate extension remains restricted. Restore the project before playing notes or starting playback for the filter fast-path trial; stop playback before transfers. No wire protocol or schema changes. Host CI and physical FM854 transfer verification pending.
+
+### Web 0.3.30 — experimental FM855 identity compatibility
+
+Adds exact FM855 to established packed bank/drum/pad, song, complete-project and archive capture/restore allowlists. FM847/848, FM856 and unknown suffixes remain locked; the FM831 gate-stretch exception is unchanged. No USB wire protocol or archive schema changes. B278 R3 emulator checks PASS 4-drum and 16-drum serial/CPU1-parallel audio and state equivalence, but not sustained real-time hardware performance. The B277 FM855 firmware remains **REVIEW ONLY — DO NOT FLASH** pending explicit owner approval. Post-export PLAY reset and filter-character persistence issues are still open; host test and physical FM855 transfer results must be recorded separately.
