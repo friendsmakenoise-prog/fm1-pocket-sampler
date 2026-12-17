@@ -9,7 +9,7 @@
 | Diagnostic comparison | FM833 (B212/B213), hardware measured |
 | Rejected experiments | FM832 (arithmetic), FM834 (dry-bus), FM836 (display snapshot), FM837 (sampler pair cache), all worse audible glitching; FM838 (compressor detector) no improvement; FM844 filter soft and crackles returned |
 | Performance comparison | FM843 (B235/B236), owner main crackling seems gone, TOT5395/OPS1990/LATE0/FLIP0, delay noise remains; FM835 prior reference |
-| Next candidate | B251 full FM846 dormant dual-core native link review staged; activation intentionally unreachable |
+| Next candidate | B253 integrated lifecycle emulator review; B252 native guards 16/16 PASS; physical activation blocked |
 | Independent feature stream | FM831 (B209) recorded sampler gates, source implemented; native review pending; do not mix with B217 |
 | Web Companion | 0.3.23 exact FM846 support; both CI passed; physical transfer verification pending |
 | Source commit | [2aa021d](https://github.com/friendsmakenoise-prog/fm1-pocket-sampler/commit/2aa021db63968602d9a239a6e7b422db07186c29) |
@@ -123,3 +123,103 @@ Maintain this checkpoint whenever source/native/package/owner status changes. Ke
 
 ## B251 next action
 [B251 full native review](BETA251_FULL_NATIVE_REVIEW.md): run `python3 scripts/beta251_full_native_review.py` and upload `B251_FM846_FULL_NATIVE_REVIEW_ONLY.zip`. No FWSC, no physical activation. Exact B242 local source build required; native link and memory checks pending.
+
+
+## B252 next action
+[B252 exact-object native layout review](BETA252_NATIVE_LAYOUT_REVIEW.md): run `python3 scripts/beta252_native_layout_review.py` and upload `B252_FM846_NATIVE_LAYOUT_REVIEW_ONLY.zip`. B251 linked but guard STOP (three original COMMON symbols moved, mailbox alignment and RAM prefix failed); B252 preserves exact B251 objects and corrects only review linker ordering. No FWSC, no physical activation. Target relink pending.
+
+
+## B253 next action
+[B253 integrated lifecycle emulator review](BETA253_LIFECYCLE_EMULATOR.md): B252 native layout 16/16 PASS; exact-object and original RAM prefix verified. Run `python3 scripts/beta253_lifecycle_emulator.py` and upload `B253_FM846_LIFECYCLE_EMULATOR_EVIDENCE.zip` even on STOP. Temporary exact linked B252 application with emulator-only entry overlay; serial, parallel, corrupt digest, missing ACK and missing retirement cases staged. Actual target overlay link and emulator run pending. No physical activation, FWSC or device access. Flash path/IRQ, warm-reset/watchdog, power/physical hold and full project acceptance remain outstanding.
+
+
+## B253.1 next action
+B253 owner link STOP: compiler-generated undefined memcpy in standalone overlay. B253.1 supplies pinned overlay-local runtime helper and retains native build diagnostics. Run same `python3 scripts/beta253_lifecycle_emulator.py`; upload same evidence ZIP. Five cases and native target link still pending. B252 16/16 PASS unchanged. No physical activation.
+
+
+## B253.2 next action
+B253.1 native overlay link PASS, emulator serial startup incomplete at 160M instructions / 666ms. B253.2 extends budget and adds exact linked boot checkpoints and stop diagnostics. No test criteria, firmware or overlay changes. Run same lifecycle script; upload same ZIP, including STOP. B252 native PASS retained; physical activation blocked.
+
+
+## B254 next action
+B253.2 integrated emulator 5/5 PASS, B252 native 16/16 PASS. B254 introduces common flash retirement interlock, original B252 dormant start and region restrictions retained. Host guard tests 4/4 PASS; target relink pending. Run `python3 scripts/beta254_storage_recovery_review.py`, upload `B254_FM846_STORAGE_RECOVERY_REVIEW_ONLY.zip` even on STOP. No FWSC, no physical activation; reset/IRQ/physical hold/power and storage transaction proof still outstanding. See [B254 review](BETA254_STORAGE_RECOVERY_REVIEW.md).
+
+
+## B254.1 next action
+Exact uploaded B254 native ELF relocation review PASS; original STOP receipt unchanged. Seven unchanged objects, original RAM symbols and 10588-byte RAM prefix exact, sole compute address relocation accepted, six negative mutations rejected, 18 data pointers matched, 12 identified raw references wrapped. No owner rerun needed. Next integrated emulator storage interlock/reset review on exact B254; physical power/hold and IRQ/watchdog unresolved. [B254.1 evidence](BETA2541_EXACT_RELOCATION_REVIEW.md).
+
+
+## B255 next action
+Exact B254.1 native acceptance rerun PASS. B255 integrated emulator dispatch test staged: ten writer entry stubs (no NOR writes), dormant/active pending job/missing retirement/software startup re-entry. Run `python3 scripts/beta255_storage_emulator.py`, upload `B255_FM846_STORAGE_EMULATOR_EVIDENCE.zip` even on STOP. Host overlay syntax checked; native overlay and emulator pending. No FWSC/device access or physical reset/IRQ/power approval. [B255 review](BETA255_STORAGE_EMULATOR.md).
+
+
+## B256 next action
+B255 4/4 emulator PASS, raw logs verified. B256 stages real raw-read/JEDEC guarded dispatch + Timer5 IRQ-window evidence + bounded read-only P33 capture in emulator, with existing writer stubs. Run `python3 scripts/beta256_physical_prep.py` and upload `B256_FM846_PHYSICAL_PREP_EVIDENCE.zip`. Physical activation/power/IRQ/real reset not approved; three OTA read sites rely on enclosing recovery path. No FWSC. See [B256 review](BETA256_PHYSICAL_PREP.md).
+
+
+## B256.1 next action
+B256 static IRQ/read inventory PASS; host Mac syntax STOP on ELF section attribute. B256.1 uses Mach-O section declaration for Apple host only, preserving original target section. Representative declaration syntax checks PASS on both targets; full native build/emulator not run. Same `python3 scripts/beta256_physical_prep.py` and evidence ZIP. No physical activation.
+
+
+## B257 next action
+B256.1 4/4 PASS, exact ZIP and log hashes checked. B257 single-core boot-only read-only diagnostic source staged, no CPU1 release or clock/rail changes. Run `python3 scripts/beta257_physical_diagnostic_review.py`, upload `B257_FM846_PHYSICAL_DIAGNOSTIC_REVIEW_ONLY.zip` even on STOP. Native review pending, no FWSC/flash approval. Physical power and reset/IRQ proof outstanding. See [B257 review](BETA257_PHYSICAL_DIAGNOSTIC_REVIEW.md).
+
+
+## B257.1 next action
+B257 native link succeeds but original RAM layout guard STOP (204 moved/mismatched entries, input scanner -32 B). Reject candidate. B257.1 links an isolated boot diagnostic against exact unchanged B254 parent, only a single existing show_normal call redirected; no original main recompilation or new static RAM. Run `python3 scripts/beta2571_isolated_diagnostic_review.py`, upload `B2571_FM846_ISOLATED_DIAGNOSTIC_REVIEW_ONLY.zip`. Host/target link pending; no FWSC/flash approval. See [B257.1 review](BETA2571_ISOLATED_DIAGNOSTIC_REVIEW.md).
+
+
+## B257.2 next action
+B257.1 native layout PASS, exact composite independently reconstructed. Reject diagnostic ABI: original LCD routine specialised to two args, P33 read return unused by parent, full core value masked in linked overlay. Corrected local P33 capture, LCD ABI and volatile core snapshot, host syntax PASS. Run `python3 scripts/beta2572_isolated_diagnostic_review.py`, upload `B2572_FM846_ISOLATED_DIAGNOSTIC_REVIEW_ONLY.zip`. Native link and ABI review pending, no FWSC or physical activation. See [B257.2 review](BETA2572_ISOLATED_DIAGNOSTIC_REVIEW.md).
+
+
+## B258 next action
+B257.2 exact diagnostic evidence accepted for packaging review only. Run `python3 scripts/beta258_diagnostic_package_review.py --package-review-only`, upload B258_FM847_DIAGNOSTIC_PACKAGE_REVIEW_ONLY.zip. FM846 package required, actual packaging pending, no flash approval. Proposed FM847 identity; CPU1 stays held. See BETA258_DIAGNOSTIC_PACKAGE_REVIEW.md.
+
+
+## B259 next action
+Owner confirms FM847 B258 physical diagnostic and normal B-Boy boot. P33 0B/1B, valid F, no errors, core held. Proposed B259 opt-in stock V15 power setup and 64 detached transport jobs before audio, no automatic start, no PLL change; review only, no FWSC. Run `python3 scripts/beta259_core_activation_review.py` and upload B259_FM847_CORE_ACTIVATION_REVIEW_ONLY.zip. Exact stock evidence, linked instruction review and physical package approval pending. See BETA259_CORE_ACTIVATION_REVIEW.md.
+
+
+## B259.1
+B259 owner power mock PASS; Mac host syntax STOP on JieLi operand width. Host-only syntax macro corrected, GCC/Clang Linux syntax and mock execution PASS. Original target delay unchanged. Same `python3 scripts/beta259_core_activation_review.py` and B259_FM847_CORE_ACTIVATION_REVIEW_ONLY.zip upload. No target link or stock evidence yet; DO NOT FLASH.
+
+
+## B260 next action
+B259.1 native PASS, authentic V15 recovered and stock call operands match published helper mapping. FM848 exact offline review package created, candidate SHA bd01e40cfad6e15bf3fea5e5255f1c48db0a728c51603b77fc3d6c3c43e81ed6. Both FM847 and FM846 exact rollbacks included. No device access or approval to flash yet; physical supply stability and recovery remain unproven. See [B260 review](BETA260_FM848_ACTIVATION_PACKAGE_REVIEW.md). No further build required for this exact candidate.
+
+
+## Web Companion 0.3.24 — FM849 benchmark compatibility
+Explicit FM849 allowlist for existing packed bank/drum restore, song, archive/capture. FM847/848/850 and unknown identities remain locked. No wire or schema change; FM831 extension remains restricted. Host regression tests added; CI pending, physical transfer unverified. Prepare benchmark using single-core boot; guarded storage operations can retire CPU1, and onboard LOAD may also retire it after reboot. Confirm C1 ON and rising ACK before measuring, report retirement instead of bypassing guards. FM848 physical activation 64/64 and normal operation owner-confirmed; FM849 live DSP physical result pending. Local B261 patch remains outside GitHub history.
+
+
+## Web Companion 0.3.25 — FM850 deferred activation
+Explicit FM850 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/851 and unknown identities remain locked; no protocol or schema changes. Restore benchmark before CPU1 activation; no transfers during initial active test. Host CI and physical FM850 transfer verification pending. FM850 B264 candidate SHA ae040acc0a3222e0813066deae38e0b6e6cf35c6e39fce41464c96975c8c2c22, owner approved test; extracted exact FM849 rollback. B263 source patch remains local, no firmware binaries committed.
+
+
+## Web Companion 0.3.26 — FM851 automatic activation
+Explicit FM851 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/852 and unknown identities remain locked; no protocol or schema changes. Restore benchmark before first musical action and stop playback before transfers. Host CI and physical FM851 transfer verification pending. FM851 B266 candidate SHA d946dac78d8c81e0cc0b4e6e864bf610be21ec7eea18ead74a5654c46da4553c, owner approved hardware test; exact FM850 rollback extracted. B265 source patch remains local, no firmware binaries committed. Automatic activation and post-flash restart are not yet physically verified.
+
+
+## Web Companion 0.3.27 — FM852 FX insert trial
+Explicit FM852 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/853 and unknown identities remain locked; no protocol or schema changes. FM851 automatic activation reported working on first press and sustained by owner. Restore benchmark before first musical action and stop playback before transfers. Host CI and physical FM852 transfer verification pending. FM852 B268 candidate SHA 4bce752674dfafa8802d625dbda8acf70d8f3df77924f42a452ca9a30fa77ccd, owner approved hardware test; exact FM851 rollback extracted. B267 source patch remains local, no firmware binaries committed. Physical FX performance, audio equivalence and peak stack usage remain unverified.
+
+
+## Web Companion 0.3.28 — FM853 resonant filter profiling trial
+Explicit FM853 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/854 and unknown identities remain locked; no protocol or schema changes. FM852 owner reports overload with filters pushed (TOT 6083, LATE 22, FLIP 96); FM851 is the working rollback baseline. FM853 restores FM851 DSP and adds sparse resonant-filter profiling, not Legacy or wet/dry timing. Profiler overhead affects total runtime. Restore benchmark before first musical action and stop playback before transfers. Host CI and physical FM853 transfer verification pending. FM853 B270 candidate SHA 3ccb9502741f006f17e736bf782d1f4f4426fbd52d2a56b1aea89515407d5289, owner approved hardware trial; exact FM851 rollback verified. B269 source patch remains local, no firmware binaries committed. Physical timing and peak stack usage remain unverified.
+
+
+## Web Companion 0.3.29 — FM854 resonant filter fast-path trial
+Explicit FM854 allowlist for existing packed bank/drum restore, song and archive/capture. FM847/848/855 and unknown identities remain locked; no protocol or schema changes. FM853 hardware profiling: original TOT 4917, bypassed 4922, filters pushed 5920, RES AVG 1002 us, N1222, LATE 6. FM854 B272 uses FM851 baseline with stable fully wet resonant filter fast path, original transition routine, no profiler. Delay unchanged. Restore benchmark before first musical action and stop playback before transfers. Host CI and physical FM854 transfer verification pending. FM854 B272 candidate SHA 6b44f4304ed31d7a8024b2257e977aad52a802a573ef1cafbd2a39fc12142baf, owner approved hardware trial; exact FM851 rollback verified. B271 source patch remains local, no firmware binaries committed. Physical performance, audio equivalence and peak stack usage remain unverified.
+
+
+## Web Companion 0.3.30 — FM855 experimental identity gate
+
+Adds exact FM855 to existing song/archive/complete-project/packed-bank/drum/pad identity allowlists, without altering transport/schema or the FM831 gate-stretch exception. FM847/848, FM856 and unknown identities remain blocked. Regression tests updated; CI and physical FM855 transfers pending. B278 R3 emulator evidence SHA-256 `ea8029cc85e11897419fcd151f7aee4934c561421d8d97c8fd7035f02030fc70` passes serial/parallel DSP-state equivalence at 4 and 16 drums with genuine CPU1 worker hits; it does **not** prove sustained real-time deadlines. FM855 B277 candidate SHA-256 `1967d6ceeeb04f4a0b861ee5404e76d9ff70291d60ff0d330a875422ebba800e` remains **REVIEW ONLY — DO NOT FLASH** pending explicit owner approval. Exact FM854 rollback SHA-256 `6b44f4304ed31d7a8024b2257e977aad52a802a573ef1cafbd2a39fc12142baf`. Post-export PLAY reset and filter-character persistence remain open.
+
+
+## B281 FM855 owner-approved hardware trial and Web 0.3.31 (17 December 2026)
+
+Owner explicitly approved experimental flashing of exact B277 FM855 SHA-256 `1967d6ceeeb04f4a0b861ee5404e76d9ff70291d60ff0d330a875422ebba800e` with exact FM854 rollback SHA-256 `6b44f4304ed31d7a8024b2257e977aad52a802a573ef1cafbd2a39fc12142baf`. B280 passed offline preflight; this is not a physical timing or transfer PASS. The B281 trial package keeps binary contents identical and merely renames the approved candidate for the download. The original B280 receipt's `flash_approved:false` is historical pre-approval provenance, not a contradiction.
+
+Companion Web 0.3.31 is pushed: FM855 exact identity for existing guarded bank/16-pad/complete-project/song flows, trial-specific restoration-before-playback copy, local launcher `scripts/start-bboy-companion-fm855.sh`, and offline host identity/sampler regression tests. No USB protocol, storage layout or destructive-write engine changes. Physical FM855 restoration and hardware timing remain to be tested. User must retain an independently verified complete project, run Web Companion only on an idle machine after installation, restore changed sounds and reboot before RAM song recall. Never power off during drum recovery. See `docs/BETA281_FM855_OWNER_TRIAL_COMPANION.md`. Filter-mode persistence and post-export PLAY reset remain open.

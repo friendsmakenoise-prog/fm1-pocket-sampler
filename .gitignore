@@ -12,3 +12,8 @@ __pycache__/
 .coverage
 
 /hardware/ac791n/.deps/
+
+# Reviewed native test fixtures stay local, sources are committed separately.
+/scripts/b275/*.zip
+/scripts/b276/*.zip
+/scripts/b278/*.zip
