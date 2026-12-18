@@ -181,13 +181,15 @@ def parse(log:str, pcs:dict[str,int],mode:int)->dict:
     else:
         base=base and q['started']==0 and not seen.get('b265_flash_quiet')
     if mode==13:
-        base=base and q['flash_quiet_result']==1 and
+        base=base and (
+            q['flash_quiet_result']==1 and
             q['reason_before_audio_stop']==2 and
-            seen.get('b265_flash_quiet')==[0]
+            seen.get('b265_flash_quiet')==[0])
     else:
-        base=base and q['flash_quiet_result']==0 and
+        base=base and (
+            q['flash_quiet_result']==0 and
             q['reason_before_audio_stop']==0 and
-            not seen.get('b265_flash_quiet')
+            not seen.get('b265_flash_quiet'))
     return {'case_pass':bool(base),'words':q,'breakpoint_hits':seen,
             'breakpoint_events':len(hits),'mode':mode}
 
