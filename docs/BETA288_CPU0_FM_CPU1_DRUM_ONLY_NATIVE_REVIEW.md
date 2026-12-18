@@ -61,3 +61,24 @@ Upload that review ZIP even if any gate fails. The output may contain source, EL
 5. Only after review of RAM, CPU0/CPU1 measured deadlines and SAVE/reset safety, propose a new hash-pinned hardware image for separate owner approval. Previous approval applied solely to FM855 B277.
 
 A physical SAVE-reset after extra layers reinforces the importance of separately diagnosing load-dependent CPU1 retirement and the SAVE/audio/watchdog path. Don't equate correlation with cause, and don't stress-test valuable unbacked songs.
+
+## B288 R0 owner ZIP failure and R1 patch (18 December 2026)
+
+Owner-uploaded R0 archive `B288_CPU0_FM_CPU1_DRUM_ONLY_NATIVE_REVIEW_ONLY.zip`, SHA-256 `7cc07953f606d428d44b99f1bc24d5ddfbd61ba0521319bfd13e83e8e0bf100c`, opens with valid ZIP CRC and one STOP receipt. **It is a STOP, not a native-link PASS**. The B275 independent drum renderer host regression passed `1280000 output samples / 20000 randomized blocks / 2858 quiet fallbacks`, with no state mismatch. R0 host syntax compilation of `b265_live_b283.c` then failed before target linkage because the source transform left `b275_input_digest` and `b275_output_digest` declarations inside `#ifdef B275_REVIEW_DRUM` while its new inline `b250_input/output` used them even in the unguarded diagnostic overlay. The R0 ZIP has no `B288_DRUM_ONLY_FULL_NATIVE_REVIEW_ONLY.elf` and **no measured new BSS/free-RAM result**.
+
+R1 fixes exactly that declaration visibility. It also removes a redundant hashing pass: `b275_output_digest(2166136261u)` already includes the input snapshot plus 256-byte output bus; both cores use the same digest definition.
+
+**Important ordering correction:** B251's existing 24,000-tick per-job deadline starts at CPU0 submit, before rendering. R0 rendered all seven FM/Bass voices locally before invoking `join`, which could falsely classify an otherwise completed CPU1 job as expired due to CPU0's own rendering time. R1 preserves the timeout policy and calls `join` after **one** CPU0 voice, then finishes the remaining six voice blocks, retaining 16-pad detached serial fallback and B283 first-digest-failure latching. This intentionally limits overlap; true full-CPU0-FM/CPU1-drum overlap requires **separately verified worker-completion timing evidence** rather than accepting stale ACKs or relaxing the 1ms deadline. Performance remains unknown until target timing measurement.
+
+R1 additionally compiles and runs a **five-case actual generated-header host handoff test** before the native link: authenticated DONE, already-quiescent worker, zero-job submit, corrupted output digest with safe retirement, and FATAL. It checks every FM/Bass block is rendered locally on nonfatal paths and that the CPU1 join occurs before the last six voice blocks. It does not simulate a true parallel CPU1 or the physical 1ms deadline. The original 1.28-million-frame drum-math test remains mandatory.
+
+**Run R1 on the existing B288 development branch** (not a new branch):
+
+    cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+    git status --short
+    git switch feature/b288-cpu0-fm-cpu1-drums-native-review
+    git pull --ff-only origin feature/b288-cpu0-fm-cpu1-drums-native-review
+    python3 -m unittest discover -s tests -p 'test_beta288*.py' -q
+    python3 scripts/beta288_cpu0_fm_cpu1_drum_only_native_review.py
+
+If the branch is not yet local, `git fetch origin` and `git switch --track origin/feature/b288-cpu0-fm-cpu1-drums-native-review` first. STOP on unexpected local changes. Output ZIP remains `B288_CPU0_FM_CPU1_DRUM_ONLY_NATIVE_REVIEW_ONLY.zip`; upload it even on STOP. **Do not flash anything.**
