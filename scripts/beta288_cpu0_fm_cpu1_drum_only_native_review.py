@@ -100,6 +100,21 @@ def main():
             asm=z.read('b251_entry.S').decode()
         main,tr,hdr,ref_loop,worker_loop=b284.compose_base(original_main,transport,render)
         main,tr,hdr,asm=b288.transform(main,tr,hdr,asm)
+        # The generic B251 1ms job timeout begins at publication. Joining
+        # only after all seven CPU0 FM blocks may report a false timeout even
+        # after the CPU1 ACK is ready. Gate the bounded-overlap design here.
+        first=hdr.index('b250_voice(v[0],o[0]);')
+        join=hdr.index('link->join(link->ctx,&digest)')
+        remaining=hdr.index('for(unsigned i=1u;i<7u;i++)b250_voice(v[i],o[i]);')
+        need(first<join<remaining,'CPU1 join must precede six remaining FM voices')
+        need('extern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);' in hdr,
+             'R1 digest prototypes absent')
+        need('return b275_output_digest(2166136261u);' in hdr,
+             'single-pass output digest missing')
+        report.update(cpu0_voices_before_worker_join=1,
+                      worker_join_policy_unchanged=True,
+                      full_CPU0_FM_voice_render_before_join=False,
+                      b288_r1_diagnostic_header_guard=True)
         (out/'main_b288.c').write_text(main)
         (out/'b251_transport.c').write_text(tr)
         (out/'b250_render.h').write_text(hdr)
