@@ -34,7 +34,7 @@ test("B298 bad firmware and missing records return distinct explanatory errors",
     );
   }
   await assert.rejects(
-    completeZip(base("FM-1_856",undefined,tiny)),
+    completeZip(base("FM-1_856",null,tiny)),
     /Missing before\/after song capture/
   );
   await assert.rejects(
