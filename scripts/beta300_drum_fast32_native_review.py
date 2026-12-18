@@ -178,8 +178,8 @@ def main()->int:
     dest=out/OUT
     with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for f in sorted(out.iterdir()):
-            if f.is_file() and f!=dest and f.suffix in
-               ('.c','.S','.h','.o','.elf','.ld','.txt','.log','.json'):
+            if (f.is_file() and f!=dest and
+                f.suffix in ('.c','.S','.h','.o','.elf','.ld','.txt','.log','.json')):
                 z.write(f,f.name)
     with zipfile.ZipFile(dest) as z:
         need(z.testzip() is None,'generated review ZIP CRC')
