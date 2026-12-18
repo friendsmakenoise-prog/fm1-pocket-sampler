@@ -31,13 +31,13 @@ B292_OUTPUT='B292_INTEGRATED_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_ONLY.zi
 PASSES=((14,'serial_silent_32'),
         (12,'cpu1_silent_32'),
         (13,'cpu1_silent_then_flash_quiet'))
-# B292 R3: the exact B290 image calls b265_flash_quiet 40 times during
-# ordinary startup BEFORE b253_run. Tracing those plus 32 manual render
-# entries exhausts fm1-emu 0.6.0's 64-breakpoint capture cap, even when the
-# serial test itself completes normally. Preserve the startup flash evidence
-# and detect any additional call AFTER test entry. The 32 renders are verified
-# through the native report counter and (for CPU1) 128 actual seq/ACK/joins.
-TRACE=('b253_run','b265_flash_quiet','b250_audio_fault','b253_done')
+# B292 R4: B290 performs 40 startup flash-quiet calls. An additional trace
+# on b253_done is UNSAFE: b253_done is an intentional infinite parking loop,
+# so the emulator repeatedly breaks there until FM1_BREAK_MAX=64. Trace only
+# one-shot entry, flash-quiet calls and the fatal path. Completion is proved
+# by the final SRAM report (phase=5 and all counters/state), NOT a breakpoint
+# on a spin loop. Genuine 128-worker seq/ACK/joins and audio parity retained.
+TRACE=('b253_run','b265_flash_quiet','b250_audio_fault')
 REPORT=0x01c1f2a0
 EXTRA_FIELDS=('silence_confirmed','seq_after_first_render',
               'additional_renders','seq_before_stop','ack_before_stop',
@@ -200,7 +200,6 @@ def parse(log:str, pcs:dict[str,int],mode:int)->dict:
         q['audio_hash']==q['audio_hash_before_stop'] and
         q['joins']==seq and
         seen.get('b253_run')==[0] and
-        seen.get('b253_done')==[0] and
         flash_before>=1 and flash_after==(1 if mode==13 else 0) and
         not seen.get('b250_audio_fault')
     )
