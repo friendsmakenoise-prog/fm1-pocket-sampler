@@ -31,10 +31,13 @@ B292_OUTPUT='B292_INTEGRATED_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_ONLY.zi
 PASSES=((14,'serial_silent_32'),
         (12,'cpu1_silent_32'),
         (13,'cpu1_silent_then_flash_quiet'))
-# Keep CPU1 worker hits untraced because 32 manual renders produce 128 jobs,
-# which would exhaust the emulator's 64-breakpoint trace cap. Instead require
-# 32 foreground render breakpoints and the real 128 seq/ACK pair.
-TRACE=('b253_run','bb_fm_render','b265_flash_quiet','b250_audio_fault')
+# B292 R3: the exact B290 image calls b265_flash_quiet 40 times during
+# ordinary startup BEFORE b253_run. Tracing those plus 32 manual render
+# entries exhausts fm1-emu 0.6.0's 64-breakpoint capture cap, even when the
+# serial test itself completes normally. Preserve the startup flash evidence
+# and detect any additional call AFTER test entry. The 32 renders are verified
+# through the native report counter and (for CPU1) 128 actual seq/ACK/joins.
+TRACE=('b253_run','b265_flash_quiet','b250_audio_fault','b253_done')
 REPORT=0x01c1f2a0
 EXTRA_FIELDS=('silence_confirmed','seq_after_first_render',
               'additional_renders','seq_before_stop','ack_before_stop',
@@ -169,6 +172,19 @@ def parse(log:str, pcs:dict[str,int],mode:int)->dict:
           re.findall(r'^break c(\d+) pc=(0x[0-9a-fA-F]+)',log,re.M)]
     seen={name:[cpu for cpu,pc in hits if pc==addr]
           for name,addr in pcs.items()}
+    # Do not interpret native flash-quiet calls in the unmodified boot
+    # sequence as an explicit B292 flash test! The owner R2 log has 40
+    # calls before b253_run; the injected mode-13 call must occur afterward.
+    run_hits=[i for i,(cpu,pc) in enumerate(hits)
+              if pc==pcs.get('b253_run') and cpu==0]
+    entry=run_hits[0] if len(run_hits)==1 else None
+    flash_addr=pcs.get('b265_flash_quiet')
+    flash_before=sum(1 for i,(cpu,pc) in enumerate(hits)
+                     if entry is not None and i<entry
+                     and pc==flash_addr and cpu==0)
+    flash_after=sum(1 for i,(cpu,pc) in enumerate(hits)
+                    if entry is not None and i>entry
+                    and pc==flash_addr and cpu==0)
     parallel=mode in (12,13)
     seq=128 if parallel else 0
     base=(
@@ -183,27 +199,30 @@ def parse(log:str, pcs:dict[str,int],mode:int)->dict:
         q['drum_voices']==4 and q['nonzero']==0 and
         q['audio_hash']==q['audio_hash_before_stop'] and
         q['joins']==seq and
-        seen.get('bb_fm_render')==[0]*32 and
         seen.get('b253_run')==[0] and
-        not seen.get('b250_audio_fault') and
-        not seen.get('b283_note_digest')
+        seen.get('b253_done')==[0] and
+        flash_before>=1 and flash_after==(1 if mode==13 else 0) and
+        not seen.get('b250_audio_fault')
     )
     if parallel:
         base=base and q['started']==1 and q['retired']==1
     else:
-        base=base and q['started']==0 and not seen.get('b265_flash_quiet')
+        base=base and q['started']==0
     if mode==13:
         base=base and (
             q['flash_quiet_result']==1 and
             q['reason_before_audio_stop']==2 and
-            seen.get('b265_flash_quiet')==[0])
+            flash_after==1)
     else:
         base=base and (
             q['flash_quiet_result']==0 and
             q['reason_before_audio_stop']==0 and
-            not seen.get('b265_flash_quiet'))
+            flash_after==0)
     return {'case_pass':bool(base),'words':q,'breakpoint_hits':seen,
-            'breakpoint_events':len(hits),'mode':mode}
+            'breakpoint_events':len(hits),
+            'startup_flash_quiet_calls':flash_before,
+            'test_flash_quiet_calls':flash_after,
+            'mode':mode}
 
 def main():
     harness.input_fixture=fixture
