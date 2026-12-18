@@ -50,8 +50,9 @@ def find_b291_evidence():
            Path.home()/'Downloads'/B291_EVIDENCE_NAME]
     paths+=sorted(build.glob('B286_FM855_DIAG_EMU_*/'+B291_EVIDENCE_NAME))
     for p in dict.fromkeys(paths):
-        if p.is_file() and not p.is_symlink() and
-           p.stat().st_size<2_000_000 and sha(p.read_bytes())==B291_EVIDENCE_SHA:
+        if (p.is_file() and not p.is_symlink()
+                and p.stat().st_size < 2_000_000
+                and sha(p.read_bytes()) == B291_EVIDENCE_SHA):
             with zipfile.ZipFile(p) as z:
                 need(z.testzip() is None,'B291 evidence ZIP CRC')
                 r=json.loads(z.read('receipt.json'))
