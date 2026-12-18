@@ -90,7 +90,7 @@ def load_pins():
     elf=native.read('B288_DRUM_ONLY_FULL_NATIVE_REVIEW_ONLY.elf')
     need(digest(elf)==B288_ELF_SHA==r288['native_full_link_elf_sha256'],
          'exact B288 native ELF')
-    need(r285['auto_overlay_rebased'] is True and
+    need(r285['auto_core_overlay_rebased'] is True and
          r285['resonant_fast_overlay_rebased'] is True and
          b'WORK/FLASH' in old.read('b265_live.c'),
          'B285 R1 diagnostic source/overlay acceptance')
