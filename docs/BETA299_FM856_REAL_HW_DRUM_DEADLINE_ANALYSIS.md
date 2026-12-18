@@ -89,3 +89,30 @@ The same user reports that *both CPU1-enabled and SELECT-boot single-core modes 
 **Next low-risk physical test (no write):** Reset/record LATE/FLIP and TOT while project sequencer plays, tap the same pads 10–20s, return to Performance. If feasible repeat after reducing DRUM mixer level from 62% to ~25–30% without altering pad density; if FLIP still climbs while audio is quieter, prioritize audio timing/buffer ownership rather than pure gain clipping. Prefer one controlled short test per mode rather than repeated high-load hammering; retain backups. Only propose a separately audited diagnostic firmware after confirming original `bb_audio_service`, `bb_audio_free_half` and manual-pad trigger timing; it should timestamp buffer boundary transitions, CPU1 join cost, and first active-pad transition in SRAM with low overhead, avoid any USB or LCD calls inside audio IRQ, and never change 1ms/5ms guards, flash, storage, or feature counts by default.
 
 This completes B299's empirical evidence, **not a firmware fix or hardware timing proof**.
+
+## Confirmed SINGLE CORE pad-onset deadline failures (owner images IMG_7840 / IMG_7841, 18 December 2026)
+
+The owner completed the independent single-core control with the *same project* using SELECT-disabled CPU1 at boot. Two new photos now establish a zero-event baseline followed by a live-pad stress result **in SINGLE CORE**, not just DUAL CORE. The source photos are user-provided, not packaged in the repository:
+
+| FM856 SINGLE CORE | Before manual drum tapping | After manual drum tapping | Change |
+|---|---:|---:|---:|
+| CTL | 31 | 29 | -2 |
+| OPS | 1,973 | 2,030 | +57 |
+| MIX | 3,434 | 3,917 | +483 |
+| TOT | 5,440 us | 5,978 us | +538 us |
+| LATE | 0 | **145** | +145 |
+| FLIP | 0 | **452** | +452 |
+| Mode / ARP | CHORD, MAJOR, UP | CHORD, MAJOR, UP | same |
+| Footer | SINGLE CORE | SINGLE CORE | same |
+
+The nominal 256-frame / 44.1kHz audio half is ~5,805us, so single-core peak 5,978us **exceeds nominal sample deadline by ~173us**. This is consistent with an overloaded CPU0 drum mix path and an observed ownership failure during manual triggering. LATE is explicitly nonzero; FLIP is an audio-half ownership mismatch counter. Both failure counters also occur in a configuration where CPU1 is disabled, showing that **the core-crossing transport is not necessary for failure**.
+
+For comparison, the prior **DUAL CORE** before/after live pad photos from the same project showed:
+- before: CTL 38, OPS 2,580, MIX 2,667, TOT 5,291us, LATE 0, FLIP 0.
+- after: CTL 27, OPS 2,881, MIX 2,773, TOT 5,683us, LATE 0, FLIP **86**.
+
+The separate-mode stress tests had different session durations and non-identical pad hit timing, so **452 versus 86 is not a controlled rate or relative performance benchmark**. Nevertheless the dual-core snapshots have lower maximum audio time and lower absolute error counts. CPU1 offload appears beneficial, but it has not eliminated missed audio-half ownership with extra live pads. We cannot infer CPU1 job execution or meaningful exact capacity from footer alone. Contrast the two modes: in single core, the peak increase is mostly **MIX +483us**, not OPS +57us; in dual core, source profiler OPS also includes handoff/join and MIX remains lower. These bucket definitions support prioritizing the *drum mixing / trigger / buffer deadline shared path*, not treating an FM oscillator computation regression as primary.
+
+**Next engineering gate (no firmware generated):** inspect the actual single- and dual-path \`bb_sample_trigger\`, \`bb_sample_mix_one\`, \`bb_audio_service\`, \`bb_audio_free_half\` and B288 \`b250_render\` call boundaries. Design a minimal SRAM-only native diagnostic to latch a low-overhead peak per 256-frame buffer, sample-counted manual trigger/retrigger events, active pads, CPU0 serial drum time, CPU1 worker elapsed, CPU0 submit/join wait, buffer half mismatch and first fault reason. Read it *after* rendering or on a diagnostic page; no blocking UI, USB or logging inside audio IRQ. Preserve existing musical functionality, eight-bit G.711 mixing and exact updater/rollback guard. Validate test probes via host/no-overhead baseline/emulator before proposing any target image. No need to ask owner to repeat further pad hammering at this stage. Current project has a separately verified complete FM855 baseline backup and the new FM856 project capture fix, but the fresh FM856 version copy/backups remain owner-controlled.
+
+**Result:** confirmed common CPU0 audio-buffer deadline problem with manual pad hits, plus possibly secondary CPU1 handoff overhead; not evidence that CPU1 is idle. No code change or flash authorization from this documentation update.
