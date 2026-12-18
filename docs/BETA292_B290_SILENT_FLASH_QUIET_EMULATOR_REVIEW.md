@@ -129,3 +129,16 @@ Rerun B292 from the same branch after pulling latest:
     python3 scripts/beta292_integrated_silent_flash_emulator_review.py
 
 If running as one paste, chain using `&&` to stop on any failure. Keep the original `scripts/b276/` untracked fixture untouched. Upload the new B292 evidence ZIP, whether PASS or STOP; no flashing.
+
+
+## Owner B292 R4 PASS — independently verified (18 December 2026)
+
+The owner-uploaded \`B292_INTEGRATED_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_ONLY.zip\` has SHA-256 \`ae54285edc46ab23d3477ec7c7c9e6c3b9842720657c18ba9f7213728e3bab52\`. ZIP integrity PASS; seven unique entries, including three case logs and native build/disassembly/symbol evidence. Independently verified that each raw case log SHA-256 equals the receipt and that all three cases have \`returncode=0\`, \`case_pass=true\`, \`trace_budget_exhausted=false\`, \`phase=5\`, \`additional_renders=31\`, \`silence_confirmed=1\`, \`nonzero=0\`, and zero \`first_failure\` or unexpected \`b250_audio_fault\` hits.
+
+- \`serial_silent_32\`: 32 silent 256-frame renders, no CPU1 job, \`seq=ack=joins=0\`, final buffer hash \`1299645893\`; 40 flash-quiet calls *before* B292 test entry, none after; 41 total breakpoint events.
+- \`cpu1_silent_32\`: 32 silent renders, \`seq=ack=joins=128\`, CPU1 cleanly retired at final audio-stop, matching hash \`1299645893\` and same FM/drum-state hashes as serial; 40 startup flash-quiet calls, zero test flash calls, 41 total events.
+- \`cpu1_silent_then_flash_quiet\`: same 128 acknowledged jobs and matching hashes; one additional flash-quiet call *after* B292 test entry, \`flash_quiet_result=1\`, \`reason_before_audio_stop=2\` (FLASH), \`reason_after_audio_stop=3\` (AUDIO), clean final retirement, 42 total events. Exactly the expected transition in this test harness.
+
+**Accepted:** \`PASS B292 3/3 B290 SILENT DMA / FLASH-QUIET CPU1 LIFECYCLE - EMULATOR REVIEW ONLY\`. The R3 repeated parking-loop breakpoint issue is corrected: no trace saturation. This is an actual 3/3 emulator PASS, not a physical stability claim.
+
+**Still not tested:** true onboard NOR erase/program/journal/recovery, natural B265 musical-edge CPU1 activation or post-FLASH restart, long-time unattended idle, voltage/power-state changes, watchdog cause, physical 1ms/5ms render deadlines and FM855 loaded-project crackle. The owner intermittently observed resets after some SAVE/PLAY/idle histories and also successful identical actions. No root cause is established; no FM855 firmware was changed. Complete Companion backup and exact rollback are still required before any new hardware experiment.
