@@ -27,7 +27,9 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
         self.assertEqual(b292.FIELDS[30],'reason_before_audio_stop')
         self.assertEqual(b292.FIELDS[31],'reason_after_audio_stop')
         self.assertEqual(b292.TRACE,
-             ('b253_run','b265_flash_quiet','b250_audio_fault','b253_done'))
+             ('b253_run','b265_flash_quiet','b250_audio_fault'))
+        # b253_done spins forever; tracing it fills all 64 event slots.
+        self.assertNotIn('b253_done',b292.TRACE)
 
     def test_emulator_only_source_keeps_b251_deadlines(self):
         c=b292.source().decode()
@@ -70,7 +72,7 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
         if flash_after is None:flash_after=(1 if mode==13 else 0)
         parallel=mode in (12,13)
         total=128 if parallel else 0
-        values=dict(magic=0xb253d00d,phase=5,mode=mode,
+        values=dict(magic=0xb253d00d,phase=(5 if done else 4),mode=mode,
             active=7,boot_audio=1,stop_audio=0,held=1,
             link_disabled=1,canary=1,drum_voices=4,
             silence_confirmed=1,additional_renders=31,
@@ -82,11 +84,12 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
             flash_quiet_result=int(mode==13),
             reason_before_audio_stop=(2 if mode==13 else 0))
         pcs=dict(b253_run=0x02040000,b265_flash_quiet=0x0202c9fc,
-                 b250_audio_fault=0x02000c58,b253_done=0x02040520)
+                 b250_audio_fault=0x02000c58)
         events=['break c0 pc=0x0202c9fc [1]']*flash_before
         events+=['break c0 pc=0x02040000 [2]']
         events+=['break c0 pc=0x0202c9fc [3]']*flash_after
-        if done:events+=['break c0 pc=0x02040520 [4]']
+        # Completion must be proved by phase=5 in SRAM, never a breakpoint
+        # at b253_done's infinite parking loop.
         words=[values.get(name,0) for name in b292.FIELDS]
         dumps=[
             f'0x{b292.REPORT+i*4:08x}: '+
@@ -110,8 +113,16 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
         self.assertFalse(b292.parse(log,pcs,13)['case_pass'])
 
     def test_missing_test_completion_fails_closed(self):
+        # An incomplete report has phase=4; no b253_done trace is needed.
         log,pcs=self.synthetic_log(14,done=False)
         self.assertFalse(b292.parse(log,pcs,14)['case_pass'])
+
+    def test_trace_does_not_repeat_park_loop_breakpoint(self):
+        log,pcs=self.synthetic_log(14)
+        self.assertNotIn('0x02040520',log)
+        result=b292.parse(log,pcs,14)
+        self.assertTrue(result['case_pass'],result)
+        self.assertEqual(result['breakpoint_events'],41)
 
     def test_fail_closed_parser_on_missing_log(self):
         for mode,_ in b292.PASSES:
