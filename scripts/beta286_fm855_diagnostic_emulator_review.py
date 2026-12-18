@@ -141,7 +141,7 @@ def retrigger_source()->bytes:
     # No emulator DSP or target firmware code is changed by this declaration.
     decl='static void b278_set_drums(unsigned n){'
     need(s.count(decl)==1,'drum helper declaration anchor')
-    s=s.replace(decl,'extern const volatile uint32_t b253_case;\\n'+decl,1)
+    s=s.replace(decl,'extern const volatile uint32_t b253_case;\n'+decl,1)
     x='  Q[21]=n;'
     need(s.count(x)==1,'drum fixture final anchor')
     s=s.replace(x,'''  if(b253_case==8u || b253_case==9u ||
