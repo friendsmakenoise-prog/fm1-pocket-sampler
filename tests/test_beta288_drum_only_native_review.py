@@ -31,7 +31,10 @@ void worker(void){
 RENDER='''typedef struct { bb_msfa_voice_t voice[3]; int32_t out[3][64]; bb_msfa_scratch_t scratch; } b250_batch;
 _Static_assert(sizeof(bb_msfa_voice_t)==472 && sizeof(b250_batch)==2696,"FM846 ABI");
 _Static_assert(_Alignof(bb_msfa_voice_t)>=4 && offsetof(b250_batch,out)%4==0,"word alignment");
+#ifdef B275_REVIEW_DRUM
+extern void b275_worker(void);
 extern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);
+#endif
 static inline uint32_t b250_input(const b250_batch *b){return b275_input_digest(0);}
 static inline uint32_t b250_output(const b250_batch *b){return b275_output_digest(0);}
 static inline void b250_voice(bb_msfa_voice_t *v,int32_t *o){}
