@@ -62,3 +62,11 @@ Owner reports **immediate PLAY after FLASH SAVED does not crash**. With the inst
 4. Any proposed change should target an experimentally confirmed failure pathway (safe silent worker gating or controlled quiescence, with no stale in-flight jobs), not arbitrarily shutting CPU1 down, increasing timeouts or eliminating synth/drum features. Native instruction, static RAM, resume/retrigger audio parity, storage and physical timing gates remain mandatory.
 
 **Corrected current issue title:** FM855 spontaneous delayed reset during STOP/idle, sometimes after SAVE, with a separate high-load transition to SINGLE / WORK. Source evidence does **not** show an intended automatic CPU1 idle power-off timer.
+
+## Owner follow-up — intermittent recovery / successful idle and SAVE (18 December 2026)
+
+After the earlier STOP/HOME/SAVE/PLAY lights-out report and one unattended reset, owner reports **leaving the unit alone again without a reset**, plus **another successful onboard SAVE**. The instrument subsequently appeared functional. The exact elapsed idle duration, CPU1 footer state, power conditions, and project persistence after reboot were not captured.
+
+**Revised interpretation:** The failure is **intermittent**. Neither SAVE, pressing PLAY shortly after SAVE, nor elapsed idle time alone is established as a sufficient crash trigger. Do not encode a deterministic SAVE->PLAY reset or idle-timeout shutdown claim in test gates; observations are compatible with a history-dependent state/race/watchdog/power issue, but cause remains unknown. Keep the Overloaded CPU1 WORK/high-load crackling as a potentially separate bug until correlated evidence exists.
+
+**Passive evidence to capture only if another incident occurs:** whether the performance footer was DUAL CORE/SINGLE/WORK before the incident, playing vs STOP, last musical or flash/Companion action, approximate interval since last action, whether FLASH SAVED was shown, and whether it recovered its project after reboot. Do not deliberately force repeated saves/resets on valuable material. Preserve backups and known rollback. B286 R1 review/emulator evidence remains pending. No firmware changes authorised by this report.
