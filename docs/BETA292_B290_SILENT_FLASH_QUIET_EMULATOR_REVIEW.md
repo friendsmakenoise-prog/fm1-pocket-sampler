@@ -67,3 +67,23 @@ The owner's initial Mac checkout reached `python3 -m unittest discover -s tests 
 R1 commit `804d6fbf5d65b9da2818bef8430931debe151e27` wraps the ZIP-search predicate in parentheses. Independent source inspection also checked exact B291 evidence hash, stage aliases, test-source injection anchors and the three-case configuration. The Mac must execute `python3 -m py_compile scripts/beta292_integrated_silent_flash_emulator_review.py` and the tests before trying the expensive emulator, so any further issue remains an explicit STOP. No device write/firmware change is involved.
 
 The initial `git status --short` showed `?? scripts/b276/` (untracked fixture directory). B292 R1 does not edit, stage, clean, delete or otherwise alter that directory. Keep it intact, as other native review workflows may depend on its pinned files.
+
+## B292 R2 — uploaded STOP ZIP: shared-generator recursion (18 December 2026)
+
+The owner-uploaded `B292_INTEGRATED_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_ONLY.zip` has exact SHA-256 `2620de2034dff2cb182eb3b65fc4a3191838d263c5c204a62938f25aa476e846`. The 2-member ZIP passes CRC and contains `receipt.json` plus `python_exception.log`. Receipt reports `guards_pass:false`, `cases:[]`, `STOP B286: RecursionError: maximum recursion depth exceeded`. **No target compiler or emulator cases executed in this attempt.**
+
+The traceback identifies B292 `source()` invoking `harness.retrigger_source()` after B292's `main()` had already replaced that shared attribute with `source` itself. This creates Python self-recursion, not a B290 CPU1/SAVE failure.
+
+**R2 correction:** Capture `ORIGINAL_RETRIGGER_SOURCE=harness.retrigger_source` at import time *before any monkeypatch*, and call `ORIGINAL_RETRIGGER_SOURCE()` from `source()`. A new Python regression test temporarily patches `harness.retrigger_source` to the B292 handler and verifies the generated 32-block/flash-quiet C fixture is still produced without recursion; the test restores the original function afterward. No firmware, worker timing, loader geometry or test acceptance thresholds changed.
+
+Rerun from the existing clean B292 branch:
+
+    cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+    git status --short
+    git pull --ff-only origin feature/b292-integrated-silent-flash-emulator-review
+    python3 -m py_compile scripts/beta292_integrated_silent_flash_emulator_review.py
+    python3 -m unittest discover -s tests -p 'test_beta292*.py' -q
+    python3 scripts/beta292_integrated_silent_flash_emulator_review.py --prepare-only
+    python3 scripts/beta292_integrated_silent_flash_emulator_review.py
+
+Use `&&` between checks if running in a single shell paste to prevent proceeding after an error. Preserve `?? scripts/b276/` as an untracked prior-work directory. Upload new review ZIP whether PASS or STOP. Do **not** flash.
