@@ -14,10 +14,19 @@ def once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old,new,1)
 
 def region(text: str, first: str, last: str, replacement: str, label: str) -> str:
-    if text.count(first)!=1 or text.count(last)!=1:
-        raise ValueError(f"STOP B288: ambiguous {label} markers")
+    if text.count(first)!=1:
+        raise ValueError(f"STOP B288: ambiguous {label} opening marker")
     a=text.index(first)
-    b=text.index(last,a+len(first))
+    if last=='\\n#endif':
+        # B275 introduces internal #ifdef/#endif blocks before the final
+        # header guard; the final #endif is the only legal function boundary.
+        if not text.endswith('\\n#endif\\n'):
+            raise ValueError(f"STOP B288: {label} missing closing header guard")
+        b=text.rfind(last)
+    else:
+        if text.count(last)!=1:
+            raise ValueError(f"STOP B288: ambiguous {label} closing marker")
+        b=text.index(last,a+len(first))
     if b<=a:raise ValueError(f"STOP B288: {label} marker order")
     return text[:a]+replacement+text[b:]
 
@@ -78,8 +87,12 @@ static inline int b250_render(b250_link *link,bb_msfa_voice_t *v[7],int32_t *o[7
     if(status==B250_FATAL)return B250_FATAL;
     if(status==B250_DONE && digest==b250_output(link->batch))
         return B250_DONE;
-    if(status==B250_DONE && !link->retire(link->ctx))
-        return B250_FATAL;
+    if(status==B250_DONE){
+        /* Preserve B283 first-fault evidence before safe retirement. */
+        extern void b283_note_digest(void);
+        b283_note_digest();
+        if(!link->retire(link->ctx))return B250_FATAL;
+    }
     if(status!=B250_DONE && status!=B250_QUIESCENT)
         return B250_FATAL;
     return B250_QUIESCENT;
