@@ -56,3 +56,23 @@ A PASS writes `B295_FM856_DRUM_ONLY_FWSC_CANDIDATE_REVIEW_ONLY.zip` inside a new
 - **Explicit owner approval of one exact candidate FWSC SHA-256**, only after reviewing audit and backup plan. The script returns `flash_approved:false` unconditionally.
 
 The goal is to obtain a genuinely testable, independently audited candidate rather than prolong architecture-only reviews. No running device was altered by B295.
+
+## B295 Companion 0.3.32 source update (staged, not physical verification)
+
+B295 also updates the existing full Web Companion (not a separate application). It recognises exactly `FM-1_856` alongside `FM-1_855` for existing checksum inventory, bank/synth/drum restore protocol gates and saved sound-backup manifest parsing. The FM831-only gate-extension feature remains explicitly **not** supported for FM856, while the previously supported slice-mode format remains accepted. Unknown versions such as FM857 or trailing characters remain rejected. The interface displays a reminder to verify backups before playback and changes the version caption to **0.3.32**.
+
+The original `scripts/start-bboy-companion-fm855.sh` accepts both web versions 0.3.31/0.3.32, preserving the installed FM855 workflow. A separate `scripts/start-bboy-companion-fm856.sh` serves the same complete Companion code with the new exact identity guard. The new `web/tests/fm856-candidate-readiness.test.mjs` checks the allowlist, sound/pad write gates, unsupported versions and release notes. **These are source/host checks only**: successful physical Web MIDI read/restore and B290 protocol compatibility still require actual hardware acceptance and a disposable backup.
+
+On the B295 branch, run before package generation:
+
+    node --test web/tests/fm856-candidate-readiness.test.mjs web/tests/fm855-owner-trial.test.mjs web/tests/protocol.test.mjs web/tests/gate-stretch.test.mjs
+
+If they pass, launching the browser Companion for **current installed FM855** remains:
+
+    bash scripts/start-bboy-companion-fm855.sh
+
+Only after explicit owner-approved new firmware installation should the B295 branch's FM856 launcher and actual FM856 device identification be tested:
+
+    bash scripts/start-bboy-companion-fm856.sh
+
+The browser app does not flash firmware. The new identity allowlist does not imply the physical device has been tested, and it must not be used to send a restore to an unidentified or malfunctioning device.
