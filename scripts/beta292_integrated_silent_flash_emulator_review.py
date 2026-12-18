@@ -20,6 +20,11 @@ import beta291_integrated_drum_only_emulator_review as b291
 import beta286_fm855_diagnostic_emulator_review as harness
 from beta278_fm855_core_drum_emulator import sy
 
+# Save the original B286 generator *before* main() replaces the harness hook.
+# Calling harness.retrigger_source() from our replacement after that point
+# recursively calls source() forever, as the first owner ZIP demonstrated.
+ORIGINAL_RETRIGGER_SOURCE=harness.retrigger_source
+
 B291_EVIDENCE_SHA='616b5f44d69ffd24a64f805ac939af9bfb6f438c9bb038bc86ae1bfef71c29c2'
 B291_EVIDENCE_NAME='B291_INTEGRATED_DRUM_ONLY_EMULATOR_EVIDENCE_REVIEW_ONLY.zip'
 B292_OUTPUT='B292_INTEGRATED_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_ONLY.zip'
@@ -93,7 +98,7 @@ def fixture():
 
 def source()->bytes:
     # Use the precise B291-PASS input harness; modify only test-fixture logic.
-    s=harness.retrigger_source().decode()
+    s=ORIGINAL_RETRIGGER_SOURCE().decode()
     anchor='void __attribute__((noinline,noreturn,used)) b253_run(void){'
     need(s.count(anchor)==1,'emulator-only runner entry missing')
     s=s.replace(anchor,'extern int b265_flash_quiet(void);\n'+anchor,1)
@@ -202,6 +207,10 @@ def parse(log:str, pcs:dict[str,int],mode:int)->dict:
 
 def main():
     harness.input_fixture=fixture
+    # Verify the underlying implementation is not already monkey-patched.
+    # A second invocation in the same process must fail closed, not recurse.
+    need(harness.retrigger_source in (ORIGINAL_RETRIGGER_SOURCE,source),
+         'unexpected shared emulator source-generator hook')
     harness.retrigger_source=source
     harness.parse=parse
     harness.CASES=PASSES
