@@ -27,7 +27,7 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
         self.assertEqual(b292.FIELDS[30],'reason_before_audio_stop')
         self.assertEqual(b292.FIELDS[31],'reason_after_audio_stop')
         self.assertEqual(b292.TRACE,
-             ('b253_run','bb_fm_render','b265_flash_quiet','b250_audio_fault'))
+             ('b253_run','b265_flash_quiet','b250_audio_fault','b253_done'))
 
     def test_emulator_only_source_keeps_b251_deadlines(self):
         c=b292.source().decode()
@@ -61,6 +61,57 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
             self.assertIn('Q[29]=(uint32_t)b265_flash_quiet();',generated)
             self.assertIn('for(unsigned n=1u;n<32u;n++)',generated)
         self.assertIs(b292.harness.retrigger_source,original)
+
+    @staticmethod
+    def synthetic_log(mode, flash_before=40, flash_after=None, done=True):
+        # Isolate R3's *acceptance parser* from expensive native emulation.
+        # Owner R2 proved 40 startup flash callbacks consume the 64-hit cap
+        # before the 32 audio render events can be captured in parallel.
+        if flash_after is None:flash_after=(1 if mode==13 else 0)
+        parallel=mode in (12,13)
+        total=128 if parallel else 0
+        values=dict(magic=0xb253d00d,phase=5,mode=mode,
+            active=7,boot_audio=1,stop_audio=0,held=1,
+            link_disabled=1,canary=1,drum_voices=4,
+            silence_confirmed=1,additional_renders=31,
+            audio_hash=0x12345678,audio_hash_before_stop=0x12345678,
+            seq=total,ack=total,seq_before_stop=total,
+            ack_before_stop=total,joins=total,
+            seq_after_first_render=(4 if parallel else 0),
+            started=int(parallel),retired=int(parallel),
+            flash_quiet_result=int(mode==13),
+            reason_before_audio_stop=(2 if mode==13 else 0))
+        pcs=dict(b253_run=0x02040000,b265_flash_quiet=0x0202c9fc,
+                 b250_audio_fault=0x02000c58,b253_done=0x02040520)
+        events=['break c0 pc=0x0202c9fc [1]']*flash_before
+        events+=['break c0 pc=0x02040000 [2]']
+        events+=['break c0 pc=0x0202c9fc [3]']*flash_after
+        if done:events+=['break c0 pc=0x02040520 [4]']
+        words=[values.get(name,0) for name in b292.FIELDS]
+        dumps=[
+            f'0x{b292.REPORT+i*4:08x}: '+
+            ' '.join(f'{n:08x}' for n in words[i:i+8])
+            for i in range(0,len(words),8)]
+        return '\n'.join(events+dumps),pcs
+
+    def test_pre_boot_flash_callbacks_do_not_exhaust_or_fake_failure(self):
+        for mode,_ in b292.PASSES:
+            with self.subTest(mode=mode):
+                log,pcs=self.synthetic_log(mode)
+                result=b292.parse(log,pcs,mode)
+                self.assertTrue(result['case_pass'],result)
+                self.assertEqual(result['startup_flash_quiet_calls'],40)
+                self.assertEqual(result['test_flash_quiet_calls'],
+                                 1 if mode==13 else 0)
+                self.assertLess(result['breakpoint_events'],64)
+
+    def test_missing_real_explicit_flash_call_fails_closed(self):
+        log,pcs=self.synthetic_log(13,flash_after=0)
+        self.assertFalse(b292.parse(log,pcs,13)['case_pass'])
+
+    def test_missing_test_completion_fails_closed(self):
+        log,pcs=self.synthetic_log(14,done=False)
+        self.assertFalse(b292.parse(log,pcs,14)['case_pass'])
 
     def test_fail_closed_parser_on_missing_log(self):
         for mode,_ in b292.PASSES:
