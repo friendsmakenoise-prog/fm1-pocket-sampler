@@ -87,3 +87,25 @@ Rerun from the existing clean B292 branch:
     python3 scripts/beta292_integrated_silent_flash_emulator_review.py
 
 Use `&&` between checks if running in a single shell paste to prevent proceeding after an error. Preserve `?? scripts/b276/` as an untracked prior-work directory. Upload new review ZIP whether PASS or STOP. Do **not** flash.
+
+## B292 R3 — owner native serial test completed; 64-event trace saturation
+
+Uploaded B292 R2 archive **SHA-256 `63e70ff65e663a41d57ece89aedd07021c15044a516b8ec1d61c039a9c4d869d`**, 6 archive members, CRC verified. It includes compiled `overlay_disassembly.txt`, native linker symbols, raw `serial_silent_32.log` and a STOP receipt. The previous Python recursion is gone: native C source compiled and linked, and the emulator executed the first serial test. `status=STOP B286: ValueError: serial_silent_32 emulator failed`, `guards_pass=false`, 1 case in receipt, no CPU1 cases run.
+
+The **serial report itself completed**: `phase=5`, `additional_renders=31` (32 total), `silence_confirmed=1`, `nonzero=0`, matching final audio hashes, `seq=ack=joins=0`, no first failure and no fatal audio breakpoints. The final report was captured despite the emulator subsequently idling until its step cap. The STOP came from breakpoint accounting: the exact B290 boot/runtime executed **40 `b265_flash_quiet` entries at 0x0202c9fc before entering the emulator's `b253_run` at 0x02040000**, followed by 23 of the expected 32 `bb_fm_render` entries; `FM1_BREAK_MAX=64` truncated the trace (`breakpoint_events=64`). The earlier requirement that serial cases contain *no* flash-quiet entry was also wrong: boot/runtime calls must be separated from the explicit B292 flash-quiet call. These early calls are authentic linked B290 execution, **not evidence of flash erase/write or the physical SAVE crash**.
+
+R3 keeps the flash-quiet breakpoint **but removes the 32 render-entry breakpoints**. It traces only `b253_run`, `b265_flash_quiet`, `b250_audio_fault` and `b253_done`. The injected report counter and, in the CPU1 cases, 128 genuine mailbox sequence/ack/join values continue to enforce completion of the 32 silent audio frames. The acceptance parser divides flash-quiet calls chronologically into those **before** the test runner (must be at least one for this pinned B290 app) and those **after** test entry: zero for serial and ordinary CPU1 silent, exactly one for the explicit flash case. It requires one completed `b253_done` breakpoint and zero fatal callbacks. Any unexpected post-entry flash retirement remains a STOP. Existing job/half timer policy is unchanged.
+
+New synthetic acceptance tests exercise all three full report shapes under 40 pre-entry flash breakpoints and assert that a missing explicit flash call, or missing test completion, fails closed. They do not substitute for the real B292 target execution. No firmware or MIDI/USB operations.
+
+**Rerun R3 from existing B292 branch**:
+
+    cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+    git status --short
+    git pull --ff-only origin feature/b292-integrated-silent-flash-emulator-review
+    python3 -m py_compile scripts/beta292_integrated_silent_flash_emulator_review.py
+    python3 -m unittest discover -s tests -p 'test_beta292*.py' -q
+    python3 scripts/beta292_integrated_silent_flash_emulator_review.py --prepare-only
+    python3 scripts/beta292_integrated_silent_flash_emulator_review.py
+
+Use a shell `&&` chain if pasting all checks together. Retain the untracked `scripts/b276/` fixture folder. Upload the new B292 review ZIP on PASS **or STOP**. There is still no hardware proof of automatic activation, flash journal recovery, idle stability, power transition or physical audio budget.
