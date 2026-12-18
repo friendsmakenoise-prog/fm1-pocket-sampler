@@ -55,7 +55,12 @@ class B288DrumOnlyTests(unittest.TestCase):
 
     def test_all_seven_fm_voices_on_cpu0(self):
         _,transport,render,_=self.revised()
-        self.assertIn('for(unsigned i=0;i<7u;i++)b250_voice(v[i],o[i]);',render)
+        self.assertIn('b250_voice(v[0],o[0]);',render)
+        self.assertIn('for(unsigned i=1u;i<7u;i++)b250_voice(v[i],o[i]);',render)
+        self.assertLess(render.index('b250_voice(v[0],o[0]);'),
+                        render.index('link->join(link->ctx,&digest)'))
+        self.assertLess(render.index('link->join(link->ctx,&digest)'),
+                        render.index('for(unsigned i=1u;i<7u;i++)'))
         self.assertNotIn('b250_worker(',render)
         self.assertNotIn('b250_worker(',transport)
         self.assertIn('    b275_worker();',transport)
@@ -78,6 +83,21 @@ class B288DrumOnlyTests(unittest.TestCase):
         self.assertIn('b275_output_digest',render)
         self.assertIn('link->retire(link->ctx)',render)
         self.assertIn('b283_note_digest',transport)
+
+    def test_digest_prototypes_visible_to_unmodified_auto_overlay(self):
+        _,_,render,_=self.revised()
+        self.assertLess(render.index('extern uint32_t b275_input_digest'),
+                        render.index('static inline uint32_t b250_input'))
+        self.assertNotIn('#ifdef B275_REVIEW_DRUM\nextern uint32_t b275_input_digest',render)
+        self.assertIn('return b275_output_digest(2166136261u);',render)
+        self.assertIn('b283_note_digest();',render)
+
+    def test_join_precedes_full_fm_render(self):
+        _,_,render,_=self.revised()
+        self.assertEqual(render.count('link->join(link->ctx,&digest)'),1)
+        self.assertEqual(render.count('b250_voice(v[0],o[0]);'),1)
+        self.assertEqual(render.count('for(unsigned i=1u;i<7u;i++)'),1)
+        self.assertIn('if(!link->retire(link->ctx))return B250_FATAL;',render)
 
     def test_timer_limits_intact(self):
         _,transport,_,_=self.revised()
