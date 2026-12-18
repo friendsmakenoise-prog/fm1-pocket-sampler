@@ -17,10 +17,10 @@ def region(text: str, first: str, last: str, replacement: str, label: str) -> st
     if text.count(first)!=1:
         raise ValueError(f"STOP B288: ambiguous {label} opening marker")
     a=text.index(first)
-    if last=='\\n#endif':
+    if last=='\n#endif':
         # B275 introduces internal #ifdef/#endif blocks before the final
         # header guard; the final #endif is the only legal function boundary.
-        if not text.endswith('\\n#endif\\n'):
+        if not text.endswith('\n#endif\n'):
             raise ValueError(f"STOP B288: {label} missing closing header guard")
         b=text.rfind(last)
     else:
