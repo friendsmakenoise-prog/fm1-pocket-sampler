@@ -51,6 +51,13 @@ typedef struct { struct { int32_t bus1[64]; } scratch; } b250_batch;''',
         '_Static_assert(_Alignof(bb_msfa_voice_t)>=4 && offsetof(b250_batch,out)%4==0,"word alignment");',
         '_Static_assert(_Alignof(bb_msfa_voice_t)>=4 && offsetof(b250_batch,scratch.bus1)%4==0,"B288 bus alignment");',
         'drum output alignment')
+    # B265 diagnostic overlay compiles without B275_REVIEW_DRUM.
+    # These declarations still need to be visible in its translation unit
+    # because b250_input/output are unconditionally defined below.
+    render=once(render,
+        '#ifdef B275_REVIEW_DRUM\\nextern void b275_worker(void);\\nextern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);\\n#endif',
+        '#ifdef B275_REVIEW_DRUM\\nextern void b275_worker(void);\\n#endif\\nextern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);',
+        'digest declarations visible to auto overlay')
     render=region(render,
         'static inline uint32_t b250_input(const b250_batch *b)',
         'static inline void b250_voice(',
@@ -60,7 +67,9 @@ static inline uint32_t b250_input(const b250_batch *b){
     return b275_input_digest(2166136261u);
 }
 static inline uint32_t b250_output(const b250_batch *b){
-    return b275_output_digest(b250_input(b));
+    (void)b;
+    /* b275_output_digest already incorporates the drum input snapshot. */
+    return b275_output_digest(2166136261u);
 }
 ''', 'drum-only transport digest')
     render=region(render,
