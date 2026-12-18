@@ -321,7 +321,7 @@ ASSERT(SIZEOF(.forbidden) == 0, "overlay must not allocate static RAM")
                             need(entry['words'][field]==base['words'][field],
                                  'digest failure does not revert to serial '+field)
                 report.update(status=PASS_STATUS,
-                              guards_pass=True,emulator_cases_passed=9)
+                              guards_pass=True,emulator_cases_passed=len(CASES))
     except (Exception,SystemExit) as e:
         import traceback
         report['status']='STOP B286: '+type(e).__name__+': '+str(e)
