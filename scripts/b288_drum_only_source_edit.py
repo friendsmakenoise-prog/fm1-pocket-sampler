@@ -89,22 +89,28 @@ static inline int b250_render(b250_link *link,bb_msfa_voice_t *v[7],int32_t *o[7
         sent=link->submit(link->ctx,b250_input(link->batch));
         if(sent<0)return B250_FATAL;
     }
-    for(unsigned i=0;i<7u;i++)b250_voice(v[i],o[i]);
-    if(!sent)return B250_QUIESCENT;
-    uint32_t digest=0;
-    int status=link->join(link->ctx,&digest);
-    if(status==B250_FATAL)return B250_FATAL;
-    if(status==B250_DONE && digest==b250_output(link->batch))
-        return B250_DONE;
-    if(status==B250_DONE){
-        /* Preserve B283 first-fault evidence before safe retirement. */
-        extern void b283_note_digest(void);
-        b283_note_digest();
-        if(!link->retire(link->ctx))return B250_FATAL;
+    /* B288 R1: only a bounded part of the CPU0 render may overlap CPU1.
+     * Joining after all seven voices can miss JOB_TICKS even if CPU1 finished
+     * correctly. Keep the 1ms guard intact and complete remaining FM locally
+     * after a verified join/retirement. No timer or fault policy relaxation. */
+    b250_voice(v[0],o[0]);
+    int result=B250_QUIESCENT;
+    if(sent){
+        uint32_t digest=0;
+        result=link->join(link->ctx,&digest);
+        if(result==B250_FATAL)return B250_FATAL;
+        if(result==B250_DONE && digest!=b250_output(link->batch)){
+            /* Preserve B283 first-fault evidence before safe retirement. */
+            extern void b283_note_digest(void);
+            b283_note_digest();
+            if(!link->retire(link->ctx))return B250_FATAL;
+            result=B250_QUIESCENT;
+        }
+        if(result!=B250_DONE && result!=B250_QUIESCENT)
+            return B250_FATAL;
     }
-    if(status!=B250_DONE && status!=B250_QUIESCENT)
-        return B250_FATAL;
-    return B250_QUIESCENT;
+    for(unsigned i=1u;i<7u;i++)b250_voice(v[i],o[i]);
+    return result;
 }
 ''', 'local seven-voice CPU0 render')
     transport=once(transport,
@@ -127,8 +133,10 @@ static inline int b250_render(b250_link *link,bb_msfa_voice_t *v[7],int32_t *o[7
         raise ValueError('STOP B288: FM worker still referenced on CPU1')
     if 'b250_copy(&b->voice' in render or 'b->out' in render:
         raise ValueError('STOP B288: FM remote copy retained')
-    if render.count('for(unsigned i=0;i<7u;i++)b250_voice(v[i],o[i]);')!=1:
+    if render.count('b250_voice(v[0],o[0]);')!=1 or render.count('for(unsigned i=1u;i<7u;i++)b250_voice(v[i],o[i]);')!=1:
         raise ValueError('STOP B288: not all voices render on CPU0')
+    if not (render.index('b250_voice(v[0],o[0]);') < render.index('link->join(link->ctx,&digest)') < render.index('for(unsigned i=1u;i<7u;i++)')):
+        raise ValueError('STOP B288: unsafe late job join after full CPU0 render')
     if entry.count('    .space 256')!=2:
         # One 256B upper stack area and one exactly 256B worker output bus.
         raise ValueError('STOP B288: unexpected assembler 256B sections')
