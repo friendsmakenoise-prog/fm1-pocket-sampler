@@ -44,6 +44,7 @@ OUTNAME='B286_FM855_PAD_RETIREMENT_EMULATOR_EVIDENCE_REVIEW_ONLY.zip'
 # Allow B289 to reuse this exact emulator engine against a different pinned
 # native parent; default B286 archive provenance remains unchanged.
 REPORT_INPUTS={'b285_zip_sha256':B285_SHA,'b284_zip_sha256':B284_SHA}
+PASS_STATUS='PASS B286 9/9 EMULATOR AUDIO/STATE/RETRIGGER/DIAGNOSTIC - REVIEW ONLY'
 CASES=((0,'serial_4'),(1,'parallel_4'),(5,'serial_16'),(6,'parallel_16'),
        (8,'serial_4_retrigger'),(9,'parallel_4_retrigger'),
        (10,'serial_16_retrigger'),(11,'parallel_16_retrigger'),
@@ -319,7 +320,7 @@ ASSERT(SIZEOF(.forbidden) == 0, "overlay must not allocate static RAM")
                                       'drum_gain_hash','nonzero'):
                             need(entry['words'][field]==base['words'][field],
                                  'digest failure does not revert to serial '+field)
-                report.update(status='PASS B286 9/9 EMULATOR AUDIO/STATE/RETRIGGER/DIAGNOSTIC - REVIEW ONLY',
+                report.update(status=PASS_STATUS,
                               guards_pass=True,emulator_cases_passed=9)
     except (Exception,SystemExit) as e:
         import traceback
