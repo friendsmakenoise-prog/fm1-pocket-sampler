@@ -107,7 +107,9 @@ def check_images(z288:zipfile.ZipFile,z290:zipfile.ZipFile)->dict:
          and 'if(!b251_quiet() || !b228_hold())b250_audio_fault();' in guard,
          'original NOR wrappers or flash guard changed')
     need('int __attribute__((noinline,used)) b265_flash_quiet(void)' in auto
-         and 'REASON=ok&&retired_clean()?B265_FLASH:B265_WORK;' in auto
+         and 'if(ok&&retired_clean())REASON=B265_FLASH;' in auto
+         and 'if(!gate()[6])gate()[6]=11u;' in auto
+         and 'REASON=B265_WORK;' in auto
          and 'if(restart&&(!retired_clean()||REASON!=B265_FLASH||POWER_INV!=~expected))' in auto
          and '(!attempted||REASON==B265_FLASH)' in auto
          and 'if(!writer_active()&&quiet_music())launch();' in auto,
