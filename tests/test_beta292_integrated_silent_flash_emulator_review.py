@@ -40,6 +40,14 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
         self.assertIn('b251_begin_half(TIMER);',c)
         self.assertNotIn('JOB_TICKS 48000',c)
 
+    def test_real_b290_flash_quiet_symbol_is_bound_for_emulator_linker(self):
+        image,headers,aliases,pcs=b292.fixture()
+        self.assertIn('b265_flash_quiet',aliases)
+        self.assertEqual(aliases['b265_flash_quiet'],pcs['b265_flash_quiet'])
+        self.assertGreater(pcs['b265_flash_quiet'],b292.b291.APP)
+        self.assertLess(pcs['b265_flash_quiet'],
+                        b292.b291.APP+b292.b291.B290_LEN)
+
     def test_fail_closed_parser_on_missing_log(self):
         for mode,_ in b292.PASSES:
             r=b292.parse('',{},mode)
