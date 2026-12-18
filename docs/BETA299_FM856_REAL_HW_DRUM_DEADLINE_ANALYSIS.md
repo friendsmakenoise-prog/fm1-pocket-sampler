@@ -66,3 +66,26 @@ The owner confirmed that switching off CPU1 at startup **does not eliminate crac
 - The actual drum and final audio path uses saturation/clipping and master/FX processing. **An audible crackle is not sufficient proof of a missed DMA deadline.** If pad hits produce crackle but LATE/FLIP remain unchanged, distinguish clipping/discontinuity from missed deadlines by trying the *same pattern/pad hits* with the DRUM channel level reduced by a meaningful amount, with FX otherwise unchanged. Volume-dependent disappearance supports a level/clip mechanism; persistence points back to timing/retrigger/state discontinuity (not conclusive alone).
 
 **Recommended non-writing A/B test:** With original backed-up song, choose exactly the pad-hit combination that crackles. Establish current LATE/FLIP/TOT from Performance, trigger on DR page for 10–20 seconds, return to Performance and record counters without changing FM mode. Repeat with DRUM channel level reduced while leaving the number of simultaneous pad hits unchanged. Run on SINGLE then DUAL if needed, but do not repeatedly SAVE or flash. If deadline counters increase, target timing/offload; if counters stay zero and a lower DRUM level fixes artifacts, inspect gain staging/clipping before redesigning CPU1 scheduling. A complete hardware-trigger diagnostic can later latch peak/worker statistics on the Drum page, but this source review requires no new firmware.
+
+## Confirmed manual-pad FLIP escalation — owner paired photographs (18 December 2026)
+
+The owner clarified that the two most recent photos arrived out of order. They are from the same FM856 DUAL CORE project, with the normal sequencer playing, **before and after manually tapping drum pads**:
+
+| Metric | Before manual pad hits | After manual pad hits | Delta |
+|---|---:|---:|---:|
+| CTL | 38 | 27 | -11 |
+| OPS | 2580 | 2881 | +301 |
+| MIX | 2667 | 2773 | +106 |
+| TOT | 5291 µs | 5683 µs | +392 µs |
+| LATE | 0 | 0 | unchanged |
+| **FLIP** | **0** | **86** | **+86** |
+| Footer | DUAL CORE | DUAL CORE | unchanged |
+| Synth UI | CHORD / MAJOR, ARP UP | CHORD / MAJOR, ARP UP | unchanged |
+
+The accompanying mixer photo shows DR=62%, A=54%, B=100%, C=100%, FM=56%, Bass=11%. So DR is *already* moderately attenuated; reducing the DRUM bus alone would not undo drum voice compute or manual hit/retrigger events. **FLIP is not a clipping meter**. In source, `bb212_flip` increments when `bb_audio_free_half()!=half` after the audio render, i.e. the CPU wrote a half-buffer whose ownership changed during service. This is a relevant buffer-ownership/deadline symptom even if `bb212_late` remains 0, because their update conditions are different; do not interpret LATE=0 as proof that buffers are timely. At 44.1kHz, the approximate 256-sample period is ~5805µs. Recorded TOT 5683µs leaves only ~122µs nominal margin; real-time phase/jitter can still cause the half owner to move.
+
+The same user reports that *both CPU1-enabled and SELECT-boot single-core modes crackle when live drum pads are tapped*. The paired 0→86 FLIP photos are explicitly DUAL CORE only, **not independent evidence of 86 SINGLE CORE FLIPs**. This strongly implicates a shared live-trigger/load or audio servicing failure path, with added CPU1 coordination a secondary possible factor. A direct recheck in SINGLE CORE (before→after pad taps) would discriminate modes.
+
+**Next low-risk physical test (no write):** Reset/record LATE/FLIP and TOT while project sequencer plays, tap the same pads 10–20s, return to Performance. If feasible repeat after reducing DRUM mixer level from 62% to ~25–30% without altering pad density; if FLIP still climbs while audio is quieter, prioritize audio timing/buffer ownership rather than pure gain clipping. Prefer one controlled short test per mode rather than repeated high-load hammering; retain backups. Only propose a separately audited diagnostic firmware after confirming original `bb_audio_service`, `bb_audio_free_half` and manual-pad trigger timing; it should timestamp buffer boundary transitions, CPU1 join cost, and first active-pad transition in SRAM with low overhead, avoid any USB or LCD calls inside audio IRQ, and never change 1ms/5ms guards, flash, storage, or feature counts by default.
+
+This completes B299's empirical evidence, **not a firmware fix or hardware timing proof**.
