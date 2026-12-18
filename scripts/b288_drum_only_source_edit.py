@@ -55,8 +55,8 @@ typedef struct { struct { int32_t bus1[64]; } scratch; } b250_batch;''',
     # These declarations still need to be visible in its translation unit
     # because b250_input/output are unconditionally defined below.
     render=once(render,
-        '#ifdef B275_REVIEW_DRUM\\nextern void b275_worker(void);\\nextern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);\\n#endif',
-        '#ifdef B275_REVIEW_DRUM\\nextern void b275_worker(void);\\n#endif\\nextern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);',
+        '#ifdef B275_REVIEW_DRUM\nextern void b275_worker(void);\nextern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);\n#endif',
+        '#ifdef B275_REVIEW_DRUM\nextern void b275_worker(void);\n#endif\nextern uint32_t b275_input_digest(uint32_t h),b275_output_digest(uint32_t h);',
         'digest declarations visible to auto overlay')
     render=region(render,
         'static inline uint32_t b250_input(const b250_batch *b)',
