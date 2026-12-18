@@ -1,0 +1,53 @@
+# B299 — FM856 real-hardware four-drum onset crackle: scheduling diagnosis
+
+**18 December 2026; source/evidence review only.** **NO new FWSC, device write, rollback, firmware approval, or project upload.** This is a scoped engineering hypothesis and controlled measurement plan, not a confirmed physical timer trace.
+
+## Physical observations
+
+Owner installed byte-pinned FM-1_856, candidate SHA-256 `178024628fdf28d327d434feff31654a76fd7c38181e103614e7b95f9980d4dc`. Web Companion 0.3.33 complete-project capture now works after B298 removed the final FM855-only exported archive allowlist.
+
+- With drum material engaged: CTL=29, OPS=3088, MIX=2682, TOT=5803, LATE=1, FLIP=6, VPEK=6; footer **DUAL CORE**; audible crackling/distortion.
+- With drum tracks cleared: CTL=30, OPS=2251, MIX=2678, TOT=4964, LATE=0, FLIP=0, VPEK=6; footer **DUAL CORE**; owner reports **clean audio**.
+- Adding lanes one by one, **three active drum lanes clean, fourth lane begins crackling**. Exact first failing pad/lane and its before/after per-lane timing have not yet been captured.
+- Screen was in POLY for high readout and CHORD for drums-cleared readout, while owner reports identical arp note pattern. Therefore treat deltas as indicative, not guaranteed matched live-buffer CPU timing.
+- At 44.1 kHz, 256 audio frames span ~5804.99 µs. Under the reported timing interpretation, 4964 leaves ~841 µs nominal margin and 5803 leaves ~2 µs. Separately, B251 uses a provisional 5ms half *worker gating* threshold, distinct from the actual ~5.805ms DMA-buffer period. Do not conflate.
+- The +839µs TOT change is almost exactly the +837µs OPS change; MIX remains within 4µs. OPS is an original firmware profiler bucket, not guaranteed pure FM arithmetic. CPU0-side drum dispatch, state snapshot, mailbox join/wait and fallback may be measured there, requiring instrumented confirmation.
+
+The owner also supplied a privately shared complete project archive, inspected read-only in the assistant sandbox but **NOT staged or committed**. It passed ZIP CRC, outer member hashes and nested BBP1 CRC, had 8 TLV sections and FM-1_856 sound-source identity. The seven sound member hashes matched the earlier verified FM855 backup, so the saved sample content was unchanged. The saved drum section had five nonmuted programmed pads (32+4+4+10+10 hits = 60 across two bars), including simultaneous tick events. It was a *different snapshot* from the exact 3→4-lane transition, so no pad-specific failure can be claimed. Pad6/7/8 choke-group behavior makes raw concurrent-trigger count different from active drum voice count.
+
+## Exact architecture discrepancy relative to 'balanced dual core'
+
+Reviewed B288 transform `scripts/b288_drum_only_source_edit.py` and B290/B295 integration paths show CPU1 does a 64-frame detached drum-mix job; CPU0 retains **all six FM voices plus Bass**, A/B/C, main mixer/FX and output servicing.
+
+The currently compiled `b250_render` sequence is:
+
+1. CPU0 snapshots `b275_shadow` (580B from `scripts/b275_source_edit.py`) and sends CPU1 a 64-frame drum job with a digest.
+2. CPU0 renders only `b250_voice(v[0],o[0])`.
+3. CPU0 **joins/waits for CPU1 job completion and checks digest**.
+4. CPU0 renders `v[1..6]` (six remaining FM/Bass voices), then original mixing/FX continues.
+5. Repeats this four times for one 256-frame DMA half.
+
+That is **not full FM/drum overlap**; only one FM voice is worked during CPU1's job. With a silent first FM voice, even less useful CPU0 work overlaps. The B288 source comment says this order was deliberate because joining after seven FM voices could exceed the provisional 1ms worker timer before observing ACK (even if worker had finished). This reveals a scheduling/timestamp-design constraint, not proof of a failed CPU1.
+
+Worker transport `hardware/ac791n/project/b251_transport.c` defines `JOB_TICKS=24000` (~1ms at 24MHz) and `HALF_TICKS=120000` (~5ms). On worker timeout, `join()` attempts `b251_quiet()` then returns QUIESCENT for CPU0 serial drum fallback, or FATAL if retirement fails. Digest discrepancy similarly retires worker. The B265 status footer in `scripts/b265_live.c` prints **DUAL CORE** when `enabled` is true; it is **not** per-job wall-clock duration or proof that every job met its deadline. On a durable B251 failure the footer would normally transition toward SINGLE/WORK, but a near-1ms successful worker can still force CPU0 to wait and miss the enclosing audio half period. Physical CPU1 ACK/retirement evidence from the owner's live run is not yet captured.
+
+Per worker task there are also additional CPU0 580-byte snapshot copies, repeated FNV hashes of the 580B drum shadow and 256B output bus, state commits and memory fences. At four jobs/half these non-DSP costs can be significant. Both cores may also contend for instruction/sample flash or SRAM bandwidth; physical bus stall contribution is **a hypothesis**, not established.
+
+**Previous B289/B291/B292 PASS** validated emulator render/state integrity, 4/16 drums and 128 silent CPU1 job acknowledgements. These are not calibrated physical 1ms/5.805ms deadlines. The first tests and current overload are therefore not contradictory.
+
+## Highest-value next physical comparison (no firmware write)
+
+With the original complete backup retained and unchanged song/FX/ARP settings:
+
+1. With normal FM856, keep CPU1 DUAL CORE, reset performance peaks and observe a short run with 3 drum lanes, then 4. Record CTL/OPS/MIX/TOT/LATE/FLIP, whether footer stays DUAL CORE or changes SINGLE/WORK, and exact pad/voice added fourth.
+2. Optional one-session control: reboot **holding physical SELECT through startup splash** (B265 prepare uses held SELECT to suppress automatic CPU1 activation for that boot). Confirm footer **SINGLE CORE** after start; do **not** perform SAVE or restore/write operations. Run the same short 3/4-lane pattern and compare peak values; a normal power cycle restores default activation. Stop if boot enters recovery or the device acts unexpectedly.
+3. If SINGLE CORE is unexpectedly cleaner or lower TOT, treat cross-core dispatch/wait/cache contention as priority. If SINGLE CORE is worse, CPU1 is providing some benefit but not enough parallel overlap/worker throughput. If footer transitions SINGLE/WORK with four lanes, investigate timeout/fallback/retirement first.
+4. Never use heavily overloaded Wob as the initial restart/reset experiment. Avoid repeating SAVE, transfer or flash actions on an unbacked working song.
+
+## Targeted next instrumentation, before changing scheduling
+
+A future **separately audited** firmware diagnostic should sample with minimal overhead in SRAM (no LCD redraw/audio-path USB): for each 64-frame job capture max CPU0 snapshot+digest cost, CPU0 join wait, CPU1 actual worker start/end elapsed, seq/ack age, successful joins, QUIESCENT fallback count, first failure, worker work/drum-voice count and 256-frame CPU0 end-to-end duration. Read/display results only after playback has stopped. Need compare 0/3/4 pads and single-core control. No relaxation of 1ms/5ms guards or audio/flash hold requirements to make a test pass.
+
+Potential later optimization depends on measurements: increase useful CPU0 FM overlap with CPU1 while keeping a correctly timestamped bounded ACK/deadline guard, reduce per-64-frame snapshot/hash repetition or test a longer detached render batch only with proven RAM/timing budget. Never discard FM/Bass voices, samples, pad polyphony, FX or project compatibility as a workaround.
+
+**No new firmware is warranted on this evidence alone.** We have established a real fourth-lane audible onset and a plausible structural lack of overlap. The next step is isolate CPU1 wait versus work versus fallback with controlled live evidence.
