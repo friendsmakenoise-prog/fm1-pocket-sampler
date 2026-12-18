@@ -41,6 +41,9 @@ OVERLAY=0x02040000
 REPORT=0x01c1f2a0
 SIZE=203964
 OUTNAME='B286_FM855_PAD_RETIREMENT_EMULATOR_EVIDENCE_REVIEW_ONLY.zip'
+# Allow B289 to reuse this exact emulator engine against a different pinned
+# native parent; default B286 archive provenance remains unchanged.
+REPORT_INPUTS={'b285_zip_sha256':B285_SHA,'b284_zip_sha256':B284_SHA}
 CASES=((0,'serial_4'),(1,'parallel_4'),(5,'serial_16'),(6,'parallel_16'),
        (8,'serial_4_retrigger'),(9,'parallel_4_retrigger'),
        (10,'serial_16_retrigger'),(11,'parallel_16_retrigger'),
@@ -213,7 +216,7 @@ def run():
     out=Path(tempfile.mkdtemp(prefix='B286_FM855_DIAG_EMU_',dir=BUILD))
     report={'status':'START','guards_pass':False,'flash_approved':False,
             'device_access':False,'firmware_generated':False,'hardware_timing_proven':False,
-            'b285_zip_sha256':B285_SHA,'b284_zip_sha256':B284_SHA,'cases':[]}
+            'cases':[], **REPORT_INPUTS}
     try:
         image,headers,aliases,pcs=input_fixture()
         source=retrigger_source()
