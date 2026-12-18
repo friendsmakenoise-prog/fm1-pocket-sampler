@@ -1,6 +1,7 @@
 import importlib.util
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -47,6 +48,19 @@ class IntegratedSilentFlashEmulatorTests(unittest.TestCase):
         self.assertGreater(pcs['b265_flash_quiet'],b292.b291.APP)
         self.assertLess(pcs['b265_flash_quiet'],
                         b292.b291.APP+b292.b291.B290_LEN)
+
+    def test_original_generator_survives_shared_harness_hook(self):
+        # Regression for the owner's B292 STOP archive: after the runner
+        # assigns harness.retrigger_source=source, source() must not call
+        # itself recursively (RecursionError before any emulator case).
+        self.assertIsNot(b292.ORIGINAL_RETRIGGER_SOURCE,b292.source)
+        original=b292.ORIGINAL_RETRIGGER_SOURCE
+        self.assertIs(b292.harness.retrigger_source,original)
+        with patch.object(b292.harness,'retrigger_source',b292.source):
+            generated=b292.source().decode()
+            self.assertIn('Q[29]=(uint32_t)b265_flash_quiet();',generated)
+            self.assertIn('for(unsigned n=1u;n<32u;n++)',generated)
+        self.assertIs(b292.harness.retrigger_source,original)
 
     def test_fail_closed_parser_on_missing_log(self):
         for mode,_ in b292.PASSES:
