@@ -59,3 +59,11 @@ The runner writes `B292_INTEGRATED_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_O
 If B292 PASS: independently review all 3 real logs and the flash-quiet before/after reason values; plan a separately isolated B265 PLAY/restart test and retained STOP/idle service test, with proper event trace and no artificial claim of hardware timing. Only then consider a separate, full native flash-package audit and new owner-approved experimental firmware build with exact FM854 rollback and complete project/bank backups. A passing emulator cannot bypass physical SAVE/reset and audio overload acceptance.
 
 If B292 STOP: keep FM855 unchanged, identify whether the cause is the helper's assumptions, actual B251 mailbox/quiet logic or the B265 reason transition; fix exact source/test integration before moving to firmware.
+
+## B292 R1 — initial Mac Python syntax STOP
+
+The owner's initial Mac checkout reached `python3 -m unittest discover -s tests -p 'test_beta292*.py' -q` but failed on import: `SyntaxError: invalid syntax`, `scripts/beta292_integrated_silent_flash_emulator_review.py` line 53. The fixture search had a multiline Python `if p.is_file() and not p.is_symlink() and` with no enclosing parentheses. `--prepare-only` and full runner also stopped at the parser; **zero emulator cases executed**. This is a source-authoring error in B292's review runner, not evidence of a firmware failure.
+
+R1 commit `804d6fbf5d65b9da2818bef8430931debe151e27` wraps the ZIP-search predicate in parentheses. Independent source inspection also checked exact B291 evidence hash, stage aliases, test-source injection anchors and the three-case configuration. The Mac must execute `python3 -m py_compile scripts/beta292_integrated_silent_flash_emulator_review.py` and the tests before trying the expensive emulator, so any further issue remains an explicit STOP. No device write/firmware change is involved.
+
+The initial `git status --short` showed `?? scripts/b276/` (untracked fixture directory). B292 R1 does not edit, stage, clean, delete or otherwise alter that directory. Keep it intact, as other native review workflows may depend on its pinned files.
