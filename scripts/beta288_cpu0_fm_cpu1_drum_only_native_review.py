@@ -136,10 +136,21 @@ def main():
             out/'host_compile.log')
         run([out/'drum-host'],out/'host_regression.log')
         (out/'drum-host').unlink()
+        # Compile against the generated B288 header, with mock CPU1 callbacks;
+        # this catches incorrect extern guards, early/late JOIN placement and
+        # ensures all seven CPU0 voice blocks survive DONE/fallback/fatal.
+        protocol=ROOT/'scripts/b288/b288_protocol_host.c'
+        need(protocol.is_file(),'B288 host handoff regression source missing')
+        (out/'b288_protocol_host.c').write_bytes(protocol.read_bytes())
+        run(['cc',*flags,'-I',out,out/'b288_protocol_host.c',
+             '-o',out/'handoff-host'],out/'handoff_host_compile.log')
+        run([out/'handoff-host'],out/'handoff_host_regression.log')
+        (out/'handoff-host').unlink()
         run(['cc','-std=c11','-Wall','-Wextra','-Werror',
              '-DB259_HOST_SYNTAX_ONLY','-fsyntax-only','-I',out,
              out/'b265_live_b283.c'],out/'diagnostic_footer_host_syntax.log')
         report['host_drum_equivalence_pass']=True
+        report['host_handoff_regression_pass']=True
         report['host_footer_syntax_pass']=True
         report['source_checks_pass']=True
         report['candidate_source_sha256']={
