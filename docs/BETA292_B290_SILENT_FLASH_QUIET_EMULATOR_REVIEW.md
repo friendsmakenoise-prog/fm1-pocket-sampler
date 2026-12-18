@@ -109,3 +109,23 @@ New synthetic acceptance tests exercise all three full report shapes under 40 pr
     python3 scripts/beta292_integrated_silent_flash_emulator_review.py
 
 Use a shell `&&` chain if pasting all checks together. Retain the untracked `scripts/b276/` fixture folder. Upload the new B292 review ZIP on PASS **or STOP**. There is still no hardware proof of automatic activation, flash journal recovery, idle stability, power transition or physical audio budget.
+
+## B292 R4 — owner R3 uploaded archive; infinite completion-loop breakpoint (18 December 2026)
+
+Uploaded `B292_INTEGRATED_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_ONLY.zip`, **SHA-256 `5c578b7f8410f795b911ead97cf7fab9e1c12fa715affed70c6bb9ad7a6d54dc`**, six unique members, ZIP CRC PASS. Receipt says `guards_pass:false`, `cases:[serial_silent_32]`, `returncode:0`, `breakpoint_events:64`, `trace_budget_exhausted:true`, `status=STOP B286: ValueError: ...serial_silent_32 emulator failed`. The raw log SHA is `e84c3e2be50f73a51a2b62f74fb13095b702af276dc24e9ce44a71fa250e812b`; receipt matches. No CPU1 cases ran.
+
+The completed serial SRAM report is internally consistent: `phase=5`, `silence_confirmed=1`, `additional_renders=31`, `nonzero=0`, `seq=ack=joins=0`, `first_failure=0`, `reason_before_audio_stop=0`, `reason_after_audio_stop=3`, audio hashes both `1299645893`, no fatal callback. Trace shows **40** boot-time `b265_flash_quiet` entries before the test entry, zero additional flash calls after it, and **23 repeats of `b253_done`** after normal completion, filling the 64-slot capture buffer. These `b253_done` hits are expected because the emulator-only test function deliberately loops forever while parked after setting `phase=5`; they are **not repeated app shutdown calls or crashes**. This is a *trace instrumentation failure* and cannot be credited as a 3/3 PASS.
+
+**R4 remedy:** Remove the `b253_done` breakpoint entirely from B292 trace registration. Continue to require authentic test-entry, startup flash history, exactly the expected post-entry flash call count, zero fatal-path hits, and the final SRAM `phase=5` plus all render/voice/silence/seq/ack/join/retire fields. This retains fail-closed completion checks, with no trace event generated from the infinite parking loop. Updated synthetic tests exercise each mode, an absent explicit flash call, incomplete `phase=4`, and the absence of the spin-loop breakpoint. No native firmware/worker/timeouts changed.
+
+Rerun B292 from the same branch after pulling latest:
+
+    cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+    git status --short
+    git pull --ff-only origin feature/b292-integrated-silent-flash-emulator-review
+    python3 -m py_compile scripts/beta292_integrated_silent_flash_emulator_review.py
+    python3 -m unittest discover -s tests -p 'test_beta292*.py' -q
+    python3 scripts/beta292_integrated_silent_flash_emulator_review.py --prepare-only
+    python3 scripts/beta292_integrated_silent_flash_emulator_review.py
+
+If running as one paste, chain using `&&` to stop on any failure. Keep the original `scripts/b276/` untracked fixture untouched. Upload the new B292 evidence ZIP, whether PASS or STOP; no flashing.
