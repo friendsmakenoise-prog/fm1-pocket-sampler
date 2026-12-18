@@ -80,6 +80,12 @@ def fixture():
         need(b291.APP<=pc<b291.APP+b291.B290_LEN,
              'flash-quiet code address outside B290 native load')
         pcs['b265_flash_quiet']=pc
+        # The emulator overlay links separately from B290's auto-core ELF.
+        # Bind its call to the already-linked B290 absolute address; a trace
+        # PC alone does NOT resolve the external native linker symbol.
+        need('b265_flash_quiet' not in aliases,
+             'unexpected duplicate flash-quiet symbol linker alias')
+        aliases['b265_flash_quiet']=pc
         need('b265_flash_quiet' in z.read('auto_overlay_disassembly.txt').decode(),
              'native B265 flash guard routine absent')
     return image,headers,aliases,pcs
