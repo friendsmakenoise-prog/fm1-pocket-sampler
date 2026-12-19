@@ -53,12 +53,22 @@ def instruction_lines(body:str):
                 r'^\s*([0-9a-f]+):\s+(?:[0-9a-f]{2}\s+)+(.+)$',
                 body,re.M)]
 
-def ack_store_pc(disassembly:str,entry:int)->int:
-    """Require the single store to mailbox ACK(+72) inside CPU1 SRAM idle."""
-    instructions=instruction_lines(block(disassembly,'b251_idle'))
-    need(len(instructions)>20,'CPU1 SRAM idle disassembly is incomplete')
+def ack_store_pc(disassembly:str,entry:int,size:int=256)->int:
+    """Find CPU1 ACK publication by exact linked PC, not an objdump label.
+
+    The JieLi objdump can omit a local symbol heading in .ram_text even when
+    b251_idle has a valid ELF symbol and its instructions are disassembled.
+    Pin the SRAM function's address and size from the actual linked ELF and
+    select instructions inside that range; never guess by nearby functions.
+    """
+    need(0<size<=512,'invalid native b251_idle function extent')
+    instructions=[(pc,asm) for pc,asm in instruction_lines(disassembly)
+                  if entry<=pc<entry+size]
+    need(len(instructions)>20 and instructions[0][0]==entry,
+         'missing native b251_idle instructions at linked SRAM PC '+
+         hex(entry)+'; inspect B310 saved RAM disassembly')
     # Source order: result (+76), inverse (+80), completed (+96),
-    # barrier, ACK (+72), barrier. No other mailbox writer owns ACK.
+    # barrier, ACK (+72), barrier. Only one ACK publisher is allowed.
     stores={}
     for offset in (76,80,96,72):
         found=[(i,pc) for i,(pc,asm) in enumerate(instructions)
@@ -71,8 +81,20 @@ def ack_store_pc(disassembly:str,entry:int)->int:
     index,pc=stores[72]
     need(any('csync' in a for _,a in instructions[index+1:index+4]),
          'ACK store not followed immediately by memory fence')
-    need(entry<=pc<entry+256,'ACK instruction outside pinned CPU1 SRAM idle')
     return pc
+
+
+def native_function_size(symbol_table:str,section:str,symbol:str)->int:
+    """Get a single exact ELF symbol extent; never infer function boundaries."""
+    escaped=re.escape(symbol)
+    found=re.findall(
+        r'^\s*[0-9a-fA-F]{8}\s+\S+\s+F\s+'+re.escape(section)+
+        r'\s+([0-9a-fA-F]{8})\s+'+escaped+r'\s*$',
+        symbol_table,re.M)
+    need(len(found)==1,'missing or ambiguous native symbol extent '+symbol)
+    size=int(found[0],16)
+    need(0<size<=512,'invalid native symbol size '+symbol)
+    return size
 
 def guard_audit(disassembly:str,entry:int,join_pc:int):
     """Confirm the native timer tests precede the first CPU0 ACK load."""
@@ -106,7 +128,9 @@ def read_native(candidate:bool,out:Path):
         need(archive.testzip() is None,'native ZIP integrity '+bname)
         elf=archive.read('B301_FAST32_FILTER_CALL_NATIVE_REVIEW_ONLY.elf')
         native_dis=archive.read('text_disassembly.txt').decode()
-        symbols=baseline.native.symbols(archive.read('symbols.txt').decode())
+        symbol_text=archive.read('symbols.txt').decode()
+        symbols=baseline.native.symbols(symbol_text)
+        idle_size=native_function_size(symbol_text,'.ram_text','b251_idle')
     # The ACK writer is SRAM-resident (.ram_text), not in the original
     # .text-only disassembly. Disassemble the exact ELF using the Mac toolchain.
     sys.path.insert(0,str(ROOT/'hardware/ac791n/tools'))
@@ -114,11 +138,11 @@ def read_native(candidate:bool,out:Path):
     with tempfile.TemporaryDirectory(prefix='b310-ram-',dir=BUILD) as td:
         elf_file=Path(td)/(bname+'.elf')
         elf_file.write_bytes(elf)
-        ram_dis=tc.tc('common/bin/objdump','-d','-j','.ram_text',elf_file)
+        ram_dis=tc.tc('common/bin/objdump','-D','-j','.ram_text',elf_file)
     (out/(bname+'_ram_disassembly.txt')).write_text(ram_dis)
     begin=baseline.native.sym(symbols,'b251_idle')
     join=baseline.native.sym(symbols,'join')
-    ack=ack_store_pc(ram_dis,begin)
+    ack=ack_store_pc(ram_dis,begin,idle_size)
     guard=guard_audit(native_dis,join,join)
     need(ack!=join,'ACK/CPU0 join alias')
     return {'b310_ack_store':ack,'b309_join':join},guard
