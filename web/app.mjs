@@ -79,7 +79,7 @@ $("connect").onclick=()=>task(async()=>{
   try{
     const id=await candidate.identify();connection=candidate;
     status(supportedIdentity(id)?id.replace("FM-1_","FM")+" connected":"Other firmware");
-    $("deviceInfo").textContent=supportedIdentity(id)?id+" identified. "+(packedWriteIdentity(id)?"Packed bank restore available.":"Read-only inventory available.")+((id==="FM-1_855"||id==="FM-1_856")?" FM855/856 trial: verify backups and restore project sounds while stopped.":""):id+" identified; sound inventory locked.";
+    $("deviceInfo").textContent=supportedIdentity(id)?id+" identified. "+(packedWriteIdentity(id)?"Packed bank restore available.":"Read-only inventory available.")+((id==="FM-1_855"||id==="FM-1_856"||id==="FM-1_857")?" FM855/856/857 trial: verify backups and restore project sounds while stopped.":""):id+" identified; sound inventory locked.";
   }catch(e){candidate.cancel();await Promise.allSettled([input.close(),output.close()]);throw e;}
 });
 $("disconnect").onclick=()=>task(async()=>{
