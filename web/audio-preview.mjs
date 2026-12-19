@@ -27,7 +27,7 @@ export function makePeaks(mono,block=PEAK_BLOCK){
     throw Error("Invalid waveform source.");
   const count=Math.ceil(mono.length/block),low=new Float32Array(count),high=new Float32Array(count);
   for(let k=0;k<count;k++){
-    let lo=1,hi=-1;
+    let lo=Infinity,hi=-Infinity;
     for(let i=k*block,e=Math.min(mono.length,(k+1)*block);i<e;i++){
       const v=mono[i];
       if(!Number.isFinite(v))throw Error("Audio contains invalid sample values.");
@@ -43,7 +43,7 @@ export function waveExtrema(mono,peaks,start,end){
   if(!(mono instanceof Float32Array)||!peaks||peaks.length!==mono.length||
      !Number.isInteger(start)||!Number.isInteger(end)||start<0||end>mono.length||end<=start)
     throw Error("Invalid waveform range.");
-  let lo=1,hi=-1,i=start;
+  let lo=Infinity,hi=-Infinity,i=start;
   while(i<end){
     if(i%peaks.block===0&&end-i>=peaks.block){
       const bin=i/peaks.block;
