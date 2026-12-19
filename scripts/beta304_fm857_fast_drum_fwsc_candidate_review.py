@@ -119,13 +119,19 @@ def evidence():
     return app
 
 def package(app:bytes,inputs:dict):
+    # Reject malformed inputs using the documented STOP gate before touching
+    # wrapper dictionary fields; negative fixtures must not leak KeyError.
+    need(isinstance(app,bytes) and len(app)==APP_BYTES and
+         app.count(PLACEHOLDER)==2 and
+         APP_BYTES<APP_SLOT and APP+APP_BYTES<FIRST_BANK<APP_END,
+         'candidate app geometry/protected bank')
+    need(isinstance(inputs,dict) and
+         all(k in inputs for k in ('rollback','plain','members','logical')),
+         'missing authenticated FM854 wrapper inputs')
     parent=inputs['rollback']
     old=inputs['plain']
     members=inputs['members']
     logical=inputs['logical']
-    need(len(app)==APP_BYTES and app.count(PLACEHOLDER)==2 and
-         APP_BYTES<APP_SLOT and APP+APP_BYTES<FIRST_BANK<APP_END,
-         'candidate app geometry/protected bank')
     code=app.replace(PLACEHOLDER,VERSION.encode())
     need(len(code)==APP_BYTES and code.count(VERSION.encode())==2 and
          PLACEHOLDER not in code,'FM857 marker rewrite')
