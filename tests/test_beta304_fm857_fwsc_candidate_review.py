@@ -37,8 +37,13 @@ class FM857NativePackagingTests(unittest.TestCase):
         self.assertNotEqual(b304.sha(app),b304.sha(code))
 
     def test_bad_source_or_wrong_backup_is_refused(self):
-        with self.assertRaisesRegex(ValueError,'STOP B304'):
+        # Invalid native app must STOP before any wrapper fields are read.
+        with self.assertRaisesRegex(ValueError,'STOP B304: candidate app geometry'):
             b304.package(b'garbage',{'rollback':b'', 'plain':b''})
+        # Valid app with a missing wrapper field must also STOP explicitly,
+        # never leak a KeyError during our fail-closed acceptance gate.
+        with self.assertRaisesRegex(ValueError,'STOP B304: missing authenticated FM854 wrapper inputs'):
+            b304.package(b304.evidence(),{'rollback':b'', 'plain':b''})
         self.assertFalse(b304.APP+b304.APP_BYTES>=b304.FIRST_BANK)
 
 if __name__=='__main__':
