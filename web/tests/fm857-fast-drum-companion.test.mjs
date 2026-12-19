@@ -25,11 +25,11 @@ test("B304 FM857 exact identity enables existing complete/packed project transfe
  }
 });
 
-test("B304 Companion 0.3.34 displays correct compatibility and has NO flash",()=>{
+test("B304 Companion 0.3.35 displays correct compatibility and has NO flash",()=>{
  const page=readFileSync(new URL("../index.html",import.meta.url),"utf8");
  const launcher=readFileSync(new URL("../../scripts/start-bboy-companion-fm857.sh",import.meta.url),"utf8");
  const legacy=readFileSync(new URL("../../scripts/start-bboy-companion-fm856.sh",import.meta.url),"utf8");
- assert.match(page,/B-BOY \/ WEB 0\.3\.34/);
+ assert.match(page,/B-BOY \/ WEB 0\.3\.35/);
  assert.match(page,/FM855\/856\/857, restore before pressing PLAY/);
  assert.match(page,/No firmware updater/);
  for(const s of [launcher,legacy]){
