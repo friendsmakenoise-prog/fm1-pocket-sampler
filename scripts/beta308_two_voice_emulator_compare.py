@@ -58,8 +58,9 @@ def locate()->Path:
            [BUILD/NAME,Path.home()/'Downloads'/NAME]+
            sorted(BUILD.glob('B307_TWO_VOICE_NATIVE_*/'+NAME)))
     for p in dict.fromkeys(paths):
-        if p and p.is_file() and not p.is_symlink() and
-           0<p.stat().st_size<20_000_000 and sha(p.read_bytes())==ZIP_SHA:
+        if (p and p.is_file() and not p.is_symlink()
+                and 0 < p.stat().st_size < 20_000_000
+                and sha(p.read_bytes()) == ZIP_SHA):
             return p
     raise ValueError('STOP B308: exact SHA-pinned B307 ZIP unavailable')
 
@@ -306,8 +307,8 @@ def main():
     target=out/OUTPUT
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as z:
         for p in sorted(out.iterdir()):
-            if p.is_file() and p!=target and
-               p.suffix in ('.json','.log','.txt','.zip'):
+            if (p.is_file() and p != target
+                    and p.suffix in ('.json','.log','.txt','.zip')):
                 z.write(p,p.name)
     print(receipt['status'])
     print('UPLOAD:',target)
