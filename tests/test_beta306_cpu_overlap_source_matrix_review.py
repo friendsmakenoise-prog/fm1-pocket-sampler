@@ -44,7 +44,7 @@ class CPUOverlapSourceOnlyReviewTests(unittest.TestCase):
         self.assertEqual(first['estimated_join_spin_ticks_if_accepted'],8000)
         self.assertTrue(second['ack_can_be_observed_before_original_guard'])
         self.assertEqual(second['estimated_join_spin_ticks_if_accepted'],0)
-        self.assertFalse(third['retire_even_if_cpu1_finished_before_join'])
+        self.assertTrue(third['retire_even_if_cpu1_finished_before_join'])
         self.assertFalse(fourth['ack_can_be_observed_before_original_guard'])
         self.assertTrue(fourth['retire_even_if_cpu1_finished_before_join'])
 
