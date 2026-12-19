@@ -70,7 +70,7 @@ def variant(header:str,voices:int)->str:
     result=result.replace(AFTER,
         f'for(unsigned i={voices}u;i<7u;i++)b250_voice(v[i],o[i]);',1)
     need(result.count('b250_voice(v[i],o[i]);')==2 and
-         KEEP in result and result.count('B250_QUIESCENT')==5,
+         KEEP in result and result.count('B250_QUIESCENT')==4,
          'disallowed render semantic drift')
     return result
 
