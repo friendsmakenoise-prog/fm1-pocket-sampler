@@ -204,8 +204,15 @@ def emulator_pass(fixture,app_sha,boot,name,designation):
         'emulator_timing_calibrated':False,
         'flash_approved':False, 'device_access':False}
     capture=io.StringIO()
-    with contextlib.redirect_stdout(capture):
-        rc=harness.run()
+    # B286 parses process arguments. Our --b307-zip/--prepare-only flags must
+    # never bleed into its nine-case runner.
+    saved_argv=sys.argv
+    try:
+        sys.argv=[saved_argv[0]]
+        with contextlib.redirect_stdout(capture):
+            rc=harness.run()
+    finally:
+        sys.argv=saved_argv
     output=capture.getvalue()
     m=re.search(r'^UPLOAD:\s*(.+)\s*$',output,re.M)
     need(m is not None,'emulator evidence output path missing')
