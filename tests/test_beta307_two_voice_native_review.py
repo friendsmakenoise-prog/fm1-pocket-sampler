@@ -50,6 +50,22 @@ class TwoVoiceNativeSourceTests(unittest.TestCase):
         self.assertIn(b'for(unsigned i=2u;i<7u;i++)',chosen)
         self.assertNotIn(b'FM-1_858',chosen)
 
+    def test_handoff_mock_matches_two_voice_renderer_not_old_one_voice(self):
+        receipt=json.loads(self.b306.read('receipt.json'))
+        name='CPU0_2_VOICES_BEFORE_JOIN_REVIEW_ONLY/b288_protocol_host.c'
+        actual=self.b306.read(name)
+        original=self.b288.read('b288_protocol_host.c').decode('utf-8')
+        expected=b306.test_fixture(original,2).encode('utf-8')
+        self.assertEqual(actual,expected)
+        self.assertEqual(b307.sha(actual),
+                         receipt['variants'][1]['host_fixture_sha256'])
+        self.assertEqual(actual.count(b'assert(rendered==2u);'),2)
+        self.assertNotIn(b'assert(rendered==1u);',actual)
+        script=inspect.getsource(b307.main)
+        self.assertIn("(out/'b288_protocol_host.c').write_bytes(handoff)",
+                      script)
+        self.assertNotIn("'bboy_msfa_core.h','b288_protocol_host.c'",script)
+
     def test_exact_parent_application_and_filter_header_provenance(self):
         self.assertEqual(b307.sha(self.b301.read('b237_filter.h')),
             b307.FILTER_SHA)
