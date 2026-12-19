@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """B301: rebase exact FM855 B265/B271 overlays on native B300 fast drums.
 
-The B300 compiler inlined the historical b237_run filter hook, so blindly
-patching B290's old address would corrupt code. This rebuild forces only the
-original b237_run out-of-line, rediscovers 9 call sites semantically and
-checks every 4-byte original before patching. REVIEW ONLY: NO FWSC/FLASH.
+The B300 runner omitted the pinned B288 b237_filter.h, causing compilation
+against the unrelated repository header with INLINE filter logic. Restore the
+exact B288 filter + coefficient headers before recompiling the B300 optimized
+main. This ensures the original b237_run CALL exists and all nine FM855 hooks
+can be rediscovered and verified semantically. REVIEW ONLY: NO FWSC/FLASH.
 """
 from __future__ import annotations
 import argparse
@@ -179,12 +180,14 @@ def main()->int:
                  'original B285 overlay/policy acceptance')
             hdr=prior288.read('b237_filter.h')
             need(sha(hdr)==FILTER_SHA and
-                 hdr.count(b'static inline int64_t b237_run(')==1,
-                 'exact original B237 filter source')
-            patched=hdr.replace(b'static inline int64_t b237_run(',
-                                b'static __attribute__((noinline)) int64_t b237_run(')
-            need(patched!=hdr,'B237 noinline adapter missing')
-            (out/'b237_filter.h').write_bytes(patched)
+                 hdr.count(b'int64_t b237_run(b237_filter *s,int64_t input);')==1
+                 and b'static inline int64_t b237_run(' not in hdr,
+                 'B288 original EXTERNAL filter declaration drift')
+            # This is the missing compiler prerequisite in B300: the
+            # old pinned header DECLARES an external filter function.
+            # The repository's other header implements it inline and
+            # silently changes the linked filter behaviour and 9th hook.
+            (out/'b237_filter.h').write_bytes(hdr)
             for name in ('main_b300.c','B252_review.ld','crt0.o',
                          'bboy_msfa_core.o','b237_state.o','entry.o','hold.o',
                          'transport.o','remote.o','guard.o','b250_render.h'):
@@ -213,8 +216,8 @@ def main()->int:
             includes=['-I'+str(p.relative_to(ROOT)) for p in dirs]
             flags=['-std=c11','-Os','-ffunction-sections','-fno-builtin',
                    '-Wall','-Wno-unused-function']
-            # With source in out, quoted b237_filter.h resolves to our
-            # exact original adapter: one attribute-only (not DSP) edit.
+            # With source in out, quoted b237_filter.h resolves to the
+            # byte-exact B288 header, not the differing repository version.
             build_tool(tc,out,'cc',*flags,*includes,
                        '-DB250_REVIEW_PARALLEL','-DB275_REVIEW_DRUM',
                        '-c',out/'main_b300.c','-o',out/'main.o')
@@ -243,7 +246,8 @@ def main()->int:
                            native_parent_sha256=sha(base),
                            native_parent_bytes=len(base),
                            original_nine_hooks=hooks,
-                           noinline_filter_restored=True,
+                           original_b288_filter_header_restored=True,
+                           pinned_filter_header_sha256=FILTER_SHA,
                            native_static_free_ram=5876,
                            original_b300_fast_drum_code_sha256=B300_MAIN_SHA,
                            b300_proof_zip_sha256=B300_SHA)
