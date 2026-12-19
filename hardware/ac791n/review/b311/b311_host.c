@@ -45,7 +45,7 @@ static int allow_extra(void *ctx,uint32_t wcet){
 static int join(void *ctx,uint32_t *digest){
     (void)ctx;
     ++joined;
-    unsigned expected_prejoin=(policy==1||policy==7)?2u:1u;
+    unsigned expected_prejoin=policy==1?2u:1u;
     assert(rendered==expected_prejoin);
     *digest=b275_output_digest(basis);
     if(mode==4||mode==6)*digest^=1u;
