@@ -203,12 +203,21 @@ def emulator_pass(fixture,app_sha,boot,name,designation):
         'physical_audio_deadlines_proven':False,
         'emulator_timing_calibrated':False,
         'flash_approved':False, 'device_access':False}
-    capture=io.StringIO()
+    class Mirror(io.StringIO):
+        def write(self,chunk):
+            self.live.write(chunk)
+            self.live.flush()
+            return super().write(chunk)
+    capture=Mirror()
     # B286 parses process arguments. Our --b307-zip/--prepare-only flags must
     # never bleed into its nine-case runner.
     saved_argv=sys.argv
+    original_stdout=sys.stdout
     try:
         sys.argv=[saved_argv[0]]
+        # Keep the nine emulator case progress visible on the owner's Mac
+        # while also retaining the exact tool output for review evidence.
+        capture.live=original_stdout
         with contextlib.redirect_stdout(capture):
             rc=harness.run()
     finally:
@@ -230,8 +239,9 @@ def emulator_pass(fixture,app_sha,boot,name,designation):
 def compare(ref,new):
     a={c['name']:c for c in ref['cases']}
     b={c['name']:c for c in new['cases']}
-    need(set(a)==set(b)=={n for _,n in harness.CASES},
-         'emulator comparison case mismatch')
+    need(len(ref['cases'])==len(new['cases'])==len(harness.CASES) and
+         set(a)==set(b)=={n for _,n in harness.CASES},
+         'emulator comparison case mismatch/duplicate')
     checks={}
     for name in sorted(a):
         need(a[name]['case_pass'] and b[name]['case_pass'],
@@ -260,7 +270,7 @@ def main():
              'firmware_generated':False,'device_access':False,
              'native_instruction_timing_comparison_proven':False}
     try:
-        _,_,_,baseline_pcs=reference.native_fixture()
+        reference.native_fixture()
         candidate_fixture()
         receipt.update(RESULTS)
         receipt.update(b301_reference_zip_sha256=reference.SOURCE_SHA,
