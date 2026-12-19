@@ -102,6 +102,10 @@ test("complete V2 archive includes independently matched captures, refuses alter
   const fm844=await inspectProject(await completeZip({...capture,identity:"FM-1_844"}));assert.equal(fm844.kind,"Complete project");assert.deepEqual(fm844.song.record,raw);
   const fm845=await inspectProject(await completeZip({...capture,identity:"FM-1_845"}));assert.equal(fm845.kind,"Complete project");assert.deepEqual(fm845.song.record,raw);
   const fm846=await inspectProject(await completeZip({...capture,identity:"FM-1_846"}));assert.equal(fm846.kind,"Complete project");assert.deepEqual(fm846.song.record,raw);
-  await assert.rejects(()=>completeZip({...capture,identity:"FM-1_847"}),/Song changed across capture/);
+  // FM847 is deliberately unsupported and must fail the firmware gate first.
+  await assert.rejects(()=>completeZip({...capture,identity:"FM-1_847"}),/Unsupported firmware for complete project capture/);
+  // Keep a separate genuine altered-record check on an accepted identity.
+  const altered=raw.slice();altered[20]^=1;
+  await assert.rejects(()=>completeZip({...capture,recordAfter:altered}),/Song changed across capture/);
   second.get("A.ulaw")[0]^=1;await assert.rejects(()=>completeZip(capture),/Double-read mismatch/);
 });
