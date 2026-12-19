@@ -1,11 +1,50 @@
-# B-Boy Companion Web — local Web 0.3.31 (FM855 controlled trial)
+# B-Boy Companion Web — local Web 0.3.35 (FM857 owner workflow)
+
+### Web 0.3.35 — FM857 occupied-bank backup and five-minute source preview
+
+The installed FM857 firmware identity was already accepted in the guarded
+packed-restore protocol in Web 0.3.34. However, a separate **local backup
+writer** in `web/library.mjs` still rejected anything after FM846. Therefore,
+a restore of an *occupied* Sample C would fail while saving the mandatory
+pre-write backup, often presenting like a firmware mismatch. Web 0.3.35
+changes the library writer to use the same **exact** supported-identity and
+drum-write predicates as `web/protocol.mjs`; it also repairs FM857 drum kit
+backup/edit paths. Unknown FM858 and excluded firmware identities remain
+locked, and all existing backup, nonce, CRC, physical confirmation, no-retry
+and write-result checks remain unchanged. No firmware changes are required.
+
+Both source-audio editors now accept **up to five minutes (300 seconds) of
+source audio**, subject to a 128 MiB source-file and 30-million decoded-frame
+guard. Cached waveform peak blocks keep zoom and pan workable on long files.
+This applies to desktop **preview and source selection only**, not device
+capacity: each A/B/C sample remains **76,800 bytes at 14.4 kHz, 5.333 seconds**;
+drum pads retain their individual limits. Source audio is processed locally
+and may be stored in the selected B-Boy Library alongside the prepared sample.
+
+To replace Sample C safely: select B-Boy Library, connect/identify **FM-1_857**,
+import a song in Samples, select an excerpt of no more than 5.333 seconds,
+choose Sample C, save the prepared sample, then use its selected Library entry
+to restore Sample C while the unit is STOPPED. Verify the original bank was
+backed up, approve the explicit device-side physical confirmation and check
+the final CRC. If a prior attempt stopped **after BEGIN**, do not retry until
+the device/bank's recovery status is inspected. No automatic transfer occurs.
+
+Test: `sh scripts/run-bboy-web-tests.sh` plus
+`python3 scripts/serve-bboy-companion.py --check`. No user-device write
+or hardware audition has been claimed from source test results.
 
 Historical baseline: FM823 and Companion 1.3.22 B194, owner reports a successful sample restore in less than a minute on 29 Nov 2026. Baseline commit 8b93c0acbb1ba189ecc968175fe50e6fb4771c1e remains unchanged on the existing branch.
 
-Local browser preview (no deployment): from repo root run
+Local browser preview (no firmware deployment): from repo root, stop any
+older Companion server on port 8765, then run:
+
 ```sh
-python3 -m http.server 8765 --bind 127.0.0.1 --directory web
+sh scripts/start-bboy-companion-fm857.sh
 ```
+
+This uses a loopback-only no-cache server, prevents stale Companion code when
+switching Git branches, and refuses to steal an occupied port. The footer must
+read **B-BOY / WEB 0.3.35**. Open `http://localhost:8765/` in Chrome or Edge.
 Open http://localhost:8765 in Chrome or Edge desktop. Close the Python Companion. Connect with explicit MIDI permission and matching input/output, then check sound-bank checksums. Explicitly gated packed-bank, song, and drum write requests are now implemented for the exact supported firmware identities, with automatic backups, confirmation and CRC/readback verification. Event-driven, one outstanding request, no automatic retry. Actual Web MIDI delivery and compatibility on Windows/Linux still require verification.
 
 Library migration: `python3 scripts/bboy_library_migrate.py` scans the known backup roots if present. Repeat `--source PATH` for other roots. Add `--copy` to create a new ~/Documents/B-Boy Library. All regular files and original directory structure are preserved under Legacy Imports; convenience copies of unique complete/song project archives, kits and firmware are listed in their respective folders. Content hashes checked on copy, not a semantic verification of every legacy archive. No old folder deletion, no symlink following, no overwrites. Index records duplicates and original source paths. User should inspect skipped entries and verify key archives before deleting anything. Never commit the private library or index.
