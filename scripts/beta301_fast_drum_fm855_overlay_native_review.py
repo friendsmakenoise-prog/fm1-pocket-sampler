@@ -115,8 +115,8 @@ def hook_sites(image:bytes,sy:dict,dis:str):
             m=re.match(r'^\s*([0-9a-f]+):[^\n]*\bcall\b[^\n]*<bb903_text\s*:',line)
             if not m:continue
             preceding='\n'.join(lines[max(i-8,0):i])
-            if re.search(r'\br2 = '+str(x)+r'\b',preceding) and
-               re.search(r'\br3 = 220\b',preceding):
+            if (re.search(r'\br2 = '+str(x)+r'\b',preceding) and
+                re.search(r'\br3 = 220\b',preceding)):
                 hits.append(int(m.group(1),16))
         footer.append(just_one(hits,'FM footer x='+str(x)))
     need(footer==sorted(footer) and footer[-1]-footer[0]<120,
@@ -362,8 +362,8 @@ def main()->int:
     dest=out/OUTPUT
     with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as z:
         for p in sorted(out.iterdir()):
-            if p.is_file() and p!=dest and p.suffix in
-               ('.c','.h','.ld','.txt','.log','.o','.elf','.bin','.json'):
+            if (p.is_file() and p!=dest and
+                p.suffix in ('.c','.h','.ld','.txt','.log','.o','.elf','.bin','.json')):
                 z.write(p,p.name)
     with zipfile.ZipFile(dest) as z:
         need(z.testzip() is None,'B301 output ZIP CRC')
