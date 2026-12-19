@@ -53,35 +53,90 @@ def instruction_lines(body:str):
                 r'^\s*([0-9a-f]+):\s+(?:[0-9a-f]{2}\s+)+(.+)$',
                 body,re.M)]
 
-def ack_store_pc(disassembly:str,entry:int,size:int=256)->int:
-    """Find CPU1 ACK publication by exact linked PC, not an objdump label.
+def ack_store_pc(disassembly:str,entry:int,size:int=256,
+                 mailbox_address:int=0x01c1db40)->int:
+    """Resolve the source-verified CPU1 ACK store in the exact native SRAM code.
 
-    The JieLi objdump can omit a local symbol heading in .ram_text even when
-    b251_idle has a valid ELF symbol and its instructions are disassembled.
-    Pin the SRAM function's address and size from the actual linked ELF and
-    select instructions inside that range; never guess by nearby functions.
+    B307's JieLi compiler keeps a rebased register pointing to b228_mb+72,
+    then stores result/inverse/completed/ack at +4/+8/+24/+0. Matching the
+    original field offsets +76/+80/+96/+72 therefore rejects real code.
+    Verify both the rebased pointer AND all four stores, with barriers.
     """
-    need(0<size<=512,'invalid native b251_idle function extent')
+    need(0<size<=512 and mailbox_address>0,
+         'invalid native idle extent or mailbox address')
     instructions=[(pc,asm) for pc,asm in instruction_lines(disassembly)
                   if entry<=pc<entry+size]
     need(len(instructions)>20 and instructions[0][0]==entry,
          'missing native b251_idle instructions at linked SRAM PC '+
-         hex(entry)+'; inspect B310 saved RAM disassembly')
-    # Source order: result (+76), inverse (+80), completed (+96),
-    # barrier, ACK (+72), barrier. Only one ACK publisher is allowed.
-    stores={}
-    for offset in (76,80,96,72):
-        found=[(i,pc) for i,(pc,asm) in enumerate(instructions)
-               if re.search(r'\[r\d+\+'+str(offset)+r'\]\s*=\s*r\d+\b',
-                            asm)]
-        need(len(found)==1,'missing or duplicate CPU1 mailbox store +'+str(offset))
-        stores[offset]=found[0]
-    need(stores[76][0]<stores[80][0]<stores[96][0]<stores[72][0],
-         'CPU1 result/completed/ACK publication order changed')
-    index,pc=stores[72]
-    need(any('csync' in a for _,a in instructions[index+1:index+4]),
-         'ACK store not followed immediately by memory fence')
-    return pc
+         hex(entry)+'; inspect saved B310 RAM disassembly')
+
+    # Source pin: b247_mb_t fields measured from the original base are
+    # result=76, inverse=80, completed=96, ack=72. A compiler may shift
+    # its base register to M+72, yielding offsets 4,8,24,0 instead.
+    candidates=[]
+    for (delta,offsets) in ((0,(76,80,96,72)),
+                            (72,(4,8,24,0))):
+        for base in range(16):
+            reg='r'+str(base)
+            locations=[]
+            for offset in offsets:
+                hits=[(i,pc) for i,(pc,asm) in enumerate(instructions)
+                      if re.match(r'^\['+reg+r'\+'+str(offset)+
+                                  r'\]\s*=\s*r\d+\b',asm)]
+                if len(hits)!=1:
+                    break
+                locations.append(hits[0])
+            if len(locations)!=4:
+                continue
+            indices=[i for i,_ in locations]
+            if indices!=sorted(indices) or len(set(indices))!=4:
+                continue
+            first=indices[0]
+            # Independently prove the pointer derives from the fixed
+            # b228_mb address, not a coincidental store elsewhere.
+            if delta==0:
+                pointer=[
+                    (i,int(m.group(1)))
+                    for i,(_,asm) in enumerate(instructions[:first])
+                    if (m:=re.match(r'^'+reg+r'\s*=\s*(\d+)\b',asm))
+                ]
+                valid=bool(pointer and pointer[-1][1]==mailbox_address)
+                begin=pointer[-1][0] if valid else -1
+            else:
+                rebases=[
+                    (i,m.group(1),int(m.group(2)))
+                    for i,(_,asm) in enumerate(instructions[:first])
+                    if (m:=re.match(r'^'+reg+
+                        r'\s*=\s*(r\d+)\s*\+\s*(\d+)\b',asm))
+                ]
+                valid=False
+                begin=-1
+                if rebases and rebases[-1][2]==delta:
+                    begin,origin,_=rebases[-1]
+                    origins=[
+                        (i,int(m.group(1)))
+                        for i,(_,asm) in enumerate(instructions[:begin])
+                        if (m:=re.match(r'^'+re.escape(origin)+
+                            r'\s*=\s*(\d+)\b',asm))
+                    ]
+                    valid=bool(origins and origins[-1][1]==mailbox_address)
+            if not valid:
+                continue
+            # Rebased pointer must not be overwritten between the
+            # verified M+72 calculation and the final ACK-store PC.
+            if any(re.match(r'^'+reg+r'\s*=',asm)
+                   for _,asm in instructions[begin+1:indices[-1]]):
+                continue
+            comp=indices[2]
+            ack=indices[3]
+            need(any('csync' in asm for _,asm in instructions[comp+1:ack]),
+                 'CPU1 completion missing pre-ACK memory fence')
+            need(any('csync' in asm for _,asm in instructions[ack+1:ack+4]),
+                 'CPU1 ACK missing post-store memory fence')
+            candidates.append(locations[3][1])
+    need(len(candidates)==1,
+         'missing or ambiguous CPU1 ACK publication store; inspect saved RAM disassembly')
+    return candidates[0]
 
 
 def native_function_size(symbol_table:str,section:str,symbol:str)->int:
@@ -142,7 +197,8 @@ def read_native(candidate:bool,out:Path):
     (out/(bname+'_ram_disassembly.txt')).write_text(ram_dis)
     begin=baseline.native.sym(symbols,'b251_idle')
     join=baseline.native.sym(symbols,'join')
-    ack=ack_store_pc(ram_dis,begin,idle_size)
+    ack=ack_store_pc(ram_dis,begin,idle_size,
+                     baseline.native.sym(symbols,'b228_mb'))
     guard=guard_audit(native_dis,join,join)
     need(ack!=join,'ACK/CPU0 join alias')
     return {'b310_ack_store':ack,'b309_join':join},guard
