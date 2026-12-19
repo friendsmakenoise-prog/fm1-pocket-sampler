@@ -26,6 +26,7 @@ B303_OUTPUT='B303_FAST_DRUM_SILENT_FLASH_QUIET_EMULATOR_EVIDENCE_REVIEW_ONLY.zip
 PASSES=b292.PASSES
 TRACE=b292.TRACE
 ORIGINAL_GENERATOR=b292.ORIGINAL_RETRIGGER_SOURCE
+EXPECTED_B302_CASES=tuple(harness.CASES)
 
 def sha(data:bytes)->str:return hashlib.sha256(data).hexdigest()
 def need(ok:bool,msg:str):
@@ -57,7 +58,7 @@ def validate_b302()->dict:
              'B302 owner nine-case accepted result changed')
         cases=receipt.get('cases',[])
         need(len(cases)==9 and
-             {c['name'] for c in cases}=={name for _,name in harness.CASES},
+             {c['name'] for c in cases}=={name for _,name in EXPECTED_B302_CASES},
              'B302 cases incomplete/duplicate')
         need(all(c.get('case_pass') is True and c.get('returncode')==0 and
                  c.get('trace_budget_exhausted') is False and
