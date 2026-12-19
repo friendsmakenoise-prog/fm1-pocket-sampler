@@ -52,6 +52,7 @@ class B310AckDeadlineGate(unittest.TestCase):
     def test_ack_store_disassembly_guard_and_reordering_stop(self):
         base=0x01c0293c
         ins=['nop']*27
+        ins[1]='r5 = 29481792'
         ins[8]='[r5+76] = r2'
         ins[10]='[r5+80] = r3'
         ins[12]='[r5+96] = r4'
@@ -62,6 +63,29 @@ class B310AckDeadlineGate(unittest.TestCase):
                 ' %x:    20 00              %s'%(base+i*2,op)
                 for i,op in enumerate(items))+'\nother:\n'
         self.assertEqual(b310.ack_store_pc(make(ins),base),base+30)
+        # Real B307 JieLi .ram_text code uses r1 = r4 + 72,
+        # then publishes fields at offsets +4,+8,+24,+0.
+        rebased=list(ins)
+        rebased[1]='r4 = 29481792'
+        rebased[7]='r1 = r4 + 72'
+        rebased[8]='[r1+4] = r0'
+        rebased[10]='[r1+8] = r0'
+        rebased[12]='[r1+24] = r5'
+        rebased[15]='[r1+0] = r5'
+        self.assertEqual(b310.ack_store_pc(make(rebased),base),base+30)
+        changed=list(rebased)
+        changed[1]='r4 = 29481796'
+        with self.assertRaisesRegex(ValueError,'STOP B310'):
+            b310.ack_store_pc(make(changed),base)
+        changed=list(rebased)
+        changed[14]='r1 = r2 + 72'
+        with self.assertRaisesRegex(ValueError,'STOP B310'):
+            b310.ack_store_pc(make(changed),base)
+        changed=list(rebased)
+        changed[15]='[r1+0] = r4'
+        changed[16]='nop'
+        with self.assertRaisesRegex(ValueError,'STOP B310'):
+            b310.ack_store_pc(make(changed),base)
         # Reproduce real B310 failure: JieLi objdump omits the
         # b251_idle: label but still emits native instructions and PCs.
         anonymous=make(ins).replace('b251_idle:\n','Disassembly of section .ram_text:\n')
@@ -103,6 +127,7 @@ class B310AckDeadlineGate(unittest.TestCase):
                 self.assertEqual(guard['half_limit_original_ticks'],120000)
             self.assertEqual(a['b309_join'],0x0201e994)
             self.assertEqual(b['b309_join'],0x0201e980)
+            self.assertEqual(b['b310_ack_store'],0x01c029ca)
 
     def test_review_only_no_physical_timing_claim(self):
         self.assertEqual(len(b310.TRACE),8)
