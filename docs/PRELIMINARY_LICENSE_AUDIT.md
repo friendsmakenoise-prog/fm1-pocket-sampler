@@ -41,3 +41,14 @@ If an external owner must be contacted, identify exact file/version, use case, p
 - GitHub licence guidance: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository
 
 **Public project documentation and repository source are not a promise that all files may be copied or redistributed.**
+
+
+## Specific clarification: M-VAVE V15 DX7 factory voices (19 December 2026)
+
+The official M-VAVE [`THIRD_PARTY.md`](https://github.com/m-vave/fm1_open/blob/main/THIRD_PARTY.md) explicitly lists the **original 128-voice DX7 bank** as `app/fm_factory.inc`, extracted losslessly from the V15 recovery image licensed Apache-2.0. Its [actual source header](https://github.com/m-vave/fm1_open/blob/main/app/fm_factory.inc) identifies `SPDX-License-Identifier: Apache-2.0`, with **decoded VMEM SHA-256 `ecad0b8620f9d784d46c8da1e3c5de02c40214649ed8dec218026431046aad25`**. The repository also includes `tools/Generate-Factory-DX7.mjs` to reproduce and verify the encoded bank.
+
+**Implication:** a B-Boy optional starter pack that reproduces *exactly this covered bank* may rely on its existing Apache-2.0 redistribution permission, including commercial and noncommercial use, **subject to** distributing the licence text, required copyright/NOTICE attribution, marking changes and avoiding any implication of M-VAVE endorsement. Verify the bytes or decoded voice parameters/ordering against the official published source before distributing. A different bank/edition/third-party preset collection or recorded factory sample set is **not** cleared by that finding.
+
+Do **not** describe this Apache-2.0 material as legally restricted to "demo use only": that label does not create permission, and it would misstate the permissions already granted. Prefer "optional starter voices; provided under Apache-2.0" and preserve recipient rights. For any bank not covered by a confirmed grant, obtain permission or substitute original licensed data.
+
+**Bankless firmware:** user-imported audio/patches can remain the uploader's responsibility, but not if B-Boy itself ships bundled factory assets, mirrors uploads or incorporates unauthorised source data. Check built-in fallback patches/sample bytes, default firmware banks, user-space overlays, bundled Companion resources and packaged archives separately from externally uploaded files. This does not resolve GPLv3 software linkage or proprietary SDK/image redistribution terms.
