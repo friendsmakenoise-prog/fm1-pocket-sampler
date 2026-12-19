@@ -42,3 +42,16 @@ Upload **`B310_CPU1_ACK_CPU0_GUARDED_JOIN_EMULATOR_REVIEW_ONLY.zip`**, including
 ## After reviewing B310
 
 Compare the sign and distribution of `join_minus_ack_store_global_steps` for light and heavy drums, and the synthetic deadline risks. Continue to a genuinely calibrated or physical TIMER-tick comparison for both prejoin schedules before approving any new firmware for hardware testing. Do not automatically infer that a later join, or fewer emulator global steps, is better in every scenario.
+
+
+## B310 native ACK marker correction — evidence from actual linked B307 ELF
+
+The owner's first B310 run stopped because the JieLi RAM disassembly did not contain an exact `b251_idle:` label. Parsing by its linked ELF symbol address and 0xc8-byte extent solved that issue. The second run stopped at `missing or duplicate CPU1 mailbox store +76`, before any emulator testing.
+
+The actual uploaded B307 linked ELF conclusively explains the second STOP: `b251_idle` at `0x01c0293c` uses a compiler-rebased base register. Source offsets relative to `b228_mb=0x01c1db40` are `result=+76`, `result_inv=+80`, `completed=+96`, `ack=+72`. Native code instead loads the original address into `r4`, computes `r1 = r4 + 72`, and performs the same stores at **`[r1+4]`, `[r1+8]`, `[r1+24]`, `[r1+0]`**.
+
+Verified exact native opcode sequence at `0x01c029c2`: `90 61 90 62 95 66 20 00 95 60 20 00`; the **CPU1 ACK-store instruction starts at `0x01c029ca`** and the next instruction is `csync`. The bytes were read directly from the already uploaded native ELF, not inferred from test output.
+
+The revised script now accepts the original-base or exactly verified rebased-base layout, but still fails closed unless all four stores are unique, properly ordered, derived from the exact mailbox address, and surrounded by the existing pre-ACK and post-ACK memory barriers. It does not change firmware bytes, ACK handling, timeouts or runtime behaviour. A negative regression intentionally corrupts the base address and the native opcode pattern is pinned independently in the host tests.
+
+This is a **tooling correction**; no new ACK timing measurements have been obtained. All B310 emulator tests and native preflight remain pending a rerun on the Mac.
