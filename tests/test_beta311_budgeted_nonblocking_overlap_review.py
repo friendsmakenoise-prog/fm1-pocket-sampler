@@ -29,7 +29,8 @@ class B311SourceBudgetTests(unittest.TestCase):
         with zipfile.ZipFile(b308.locate()) as z:
             original=z.read('b250_render.h')
         with self.assertRaisesRegex(ValueError,'STOP B311'):
-            b311.candidate(original.replace(b'24',b'25',1))
+            b311.candidate(original.replace(b'for(unsigned i=0u;i<2u;i++)',
+                                          b'for(unsigned i=0u;i<3u;i++)'))
         with self.assertRaisesRegex(ValueError,'STOP B311'):
             b311.candidate(original+b'\n')
 
