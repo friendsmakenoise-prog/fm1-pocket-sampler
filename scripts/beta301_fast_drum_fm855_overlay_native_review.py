@@ -102,7 +102,12 @@ def hook_sites(image:bytes,sy:dict,dis:str):
     poll=[]
     for i,line in enumerate(lines):
         m=re.match(r'^\s*([0-9a-f]+):[^\n]*\bcall\b[^\n]*<bb_audio_service\s*:',line)
-        if m and i>=2 and 'sti' in lines[i-1] and 'csync' in lines[i-2]:
+        # Two source loops contain csync/sti/audio_service. B290 patched
+        # ONLY the second one: the call immediately followed by reading
+        # the live TIMER register (literal 67588 / 0x10804).
+        if (m and i>=2 and i+1<len(lines) and
+            'sti' in lines[i-1] and 'csync' in lines[i-2] and
+            re.search(r'\br0 = 67588\b',lines[i+1])):
             poll.append(int(m.group(1),16))
     audio=just_one(poll,'audio-service after irq restore')
 
