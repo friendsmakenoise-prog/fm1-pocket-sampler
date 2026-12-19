@@ -16,7 +16,7 @@ class B311SourceBudgetTests(unittest.TestCase):
         with zipfile.ZipFile(b308.locate()) as z:
             original=z.read('b250_render.h')
         result=b311.candidate(original).decode()
-        self.assertEqual(result.count('b311_allow_extra'),4)
+        self.assertEqual(result.count('b311_allow_extra'),3)
         self.assertIn('if(b311_allowed==1)',result)
         self.assertIn('unsigned b311_prejoin=1u',result)
         self.assertIn('for(unsigned i=b311_prejoin;i<7u;i++)',result)
