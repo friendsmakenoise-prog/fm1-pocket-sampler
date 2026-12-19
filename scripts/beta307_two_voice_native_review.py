@@ -226,11 +226,27 @@ def main()->int:
                      variant==b306.variant(original_render.decode('utf-8'),
                                            OVERLAP_VOICES).encode('utf-8'),
                      'two-voice source changes extend beyond two loop bounds')
+                # B301's original B288 host mock deliberately asserts
+                # rendered==1 before join. This exact two-voice variant MUST
+                # be paired with its SHA-pinned B306 adapted handoff mock.
+                # Preserve all five DONE/QUIESCENT/NO_JOB/DIGEST/FATAL cases.
+                handoff=overlap.read(
+                   'CPU0_2_VOICES_BEFORE_JOIN_REVIEW_ONLY/b288_protocol_host.c')
+                original_handoff=prior288.read('b288_protocol_host.c')
+                need(sha(handoff)==
+                     evidence['variants'][1]['host_fixture_sha256'] and
+                     handoff==b306.test_fixture(
+                         original_handoff.decode('utf-8'),OVERLAP_VOICES
+                         ).encode('utf-8') and
+                     handoff.count(b'assert(rendered==2u);')==2 and
+                     b'assert(rendered==1u);' not in handoff,
+                     'B306 two-voice mock fixture/hash/expected join drift')
             (out/'b250_render.h').write_bytes(variant)
+            (out/'b288_protocol_host.c').write_bytes(handoff)
             need(sha((out/'b250_render.h').read_bytes())==OVERLAP_HEADER_SHA,
                  'staged two-voice renderer drift')
             for name in ('b237_coeff.h','b237_state.c','b247_protocol.h',
-                         'bboy_msfa_core.h','b288_protocol_host.c'):
+                         'bboy_msfa_core.h'):
                 (out/name).write_bytes(prior288.read(name))
             for name in ('b265_live.c','b265_policy.h','b265_policy_host.c',
                          'b259_power.h','runtime.c','b271_fast.c',
@@ -284,6 +300,7 @@ def main()->int:
                            cpu1_drums_unchanged=16,
                            exact_b306_zip_sha256=B306_SHA,
                            two_voice_render_header_sha256=OVERLAP_HEADER_SHA,
+                           two_voice_host_fixture_sha256=sha(handoff),
                            original_fm857_render_header_sha256=b306.HEADER_SHA,
                            original_24k_worker_guard_unchanged=True,
                            original_120k_half_guard_unchanged=True,
