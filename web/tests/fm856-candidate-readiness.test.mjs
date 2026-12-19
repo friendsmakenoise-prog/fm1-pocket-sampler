@@ -27,8 +27,8 @@ test("B295 FM856 keeps sampler slice modes, forbids FM831-only gate extension",(
 test("B295 version and independent launcher do not advertise flashing",()=>{
   const page=readFileSync(new URL("../index.html",import.meta.url),"utf8");
   const launcher=readFileSync(new URL("../../scripts/start-bboy-companion-fm856.sh",import.meta.url),"utf8");
-  assert.match(page,/B-BOY \/ WEB 0\.3\.33/);
-  assert.match(page,/On FM855\/856, restore before pressing PLAY/);
+  assert.match(page,/B-BOY \/ WEB 0\.3\.34/);
+  assert.match(page,/On FM855\/856\/857, restore before pressing PLAY/);
   assert.match(launcher,/id==="FM-1_856"/);
   assert.match(launcher,/No firmware flash is offered/);
 });
