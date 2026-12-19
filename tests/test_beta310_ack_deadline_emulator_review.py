@@ -56,6 +56,7 @@ class B310AckDeadlineGate(unittest.TestCase):
         ins[8]='[r5+76] = r2'
         ins[10]='[r5+80] = r3'
         ins[12]='[r5+96] = r4'
+        ins[13]='csync'
         ins[15]='[r5+72] = r4'
         ins[16]='csync'
         def make(items):
