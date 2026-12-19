@@ -2,6 +2,7 @@
 from __future__ import annotations
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 import sys
 
@@ -115,6 +116,17 @@ class B310AckDeadlineGate(unittest.TestCase):
         self.assertFalse(corner['one_voice']['retire_even_if_cpu1_finished_before_join'])
         self.assertTrue(corner['two_voice']['retire_even_if_cpu1_finished_before_join'])
         self.assertFalse(corner['two_voice']['ack_can_be_observed_before_original_guard'])
+
+    def test_exact_b307_ram_ack_store_bytes_from_linked_elf(self):
+        # Independent opcode proof, not a fixture derived from Python regex.
+        with zipfile.ZipFile(b310.baseline.locate()) as z:
+            elf=z.read('B301_FAST32_FILTER_CALL_NATIVE_REVIEW_ONLY.elf')
+        address,ram=b310.baseline.native.elf_sections(elf)['.ram_text']
+        expected=bytes.fromhex(
+            '90 61 90 62 95 66 20 00 95 60 20 00')
+        site=0x01c029c2-address
+        self.assertEqual(ram[site:site+len(expected)],expected)
+        self.assertEqual(address+site+8,0x01c029ca)
 
     def test_production_native_marker_preflight(self):
         with tempfile.TemporaryDirectory() as root:
