@@ -74,6 +74,29 @@ def variant(header:str,voices:int)->str:
          'disallowed render semantic drift')
     return result
 
+def deadline_model(voices:int,voice_ticks:tuple[int,...],drum_ticks:int)->dict:
+    """Synthetic timing ONLY: illustrates the ORIGINAL join's 1ms guard.
+    
+    The B251 join tests the deadline BEFORE observing a ready ACK.
+    Thus scheduling a join too late can retire an already-finished job.
+    No CPU0/CPU1 timings are inferred from hardware peak screenshots.
+    """
+    need(voices in COUNTS and len(voice_ticks)==7 and
+         all(isinstance(x,int) and x>=0 for x in voice_ticks) and
+         isinstance(drum_ticks,int) and drum_ticks>=0,
+         'synthetic deadline model geometry')
+    prejoin=sum(voice_ticks[:voices])
+    checked=max(prejoin,drum_ticks)
+    accepted=(prejoin<24000 and checked<24000 and checked<120000)
+    return {
+      'synthetic_only':True,'voices_before_join':voices,
+      'cpu0_prejoin_ticks':prejoin,
+      'cpu1_completion_ticks':drum_ticks,
+      'ack_can_be_observed_before_original_guard':accepted,
+      'estimated_join_spin_ticks_if_accepted':max(0,drum_ticks-prejoin) if accepted else None,
+      'retire_even_if_cpu1_finished_before_join':prejoin>=24000 and drum_ticks<prejoin,
+    }
+
 def test_fixture(original:str,voices:int)->str:
     need(original.count('assert(rendered==1u);')==2 and
          original.count('setting==5u?1u:7u')==1 and
@@ -140,6 +163,15 @@ def source_review(out:Path)->dict:
           'flash_approved':False,
           'variants':[]
         }
+        # Deliberately synthetic: 7*8k FM ticks, one 16k-tick drum
+        # job. A 4-voice prejoin reaches 32k ticks and thus violates
+        # the original 24k guard even though CPU1 finished at 16k.
+        report['synthetic_deadline_scenarios']=[
+            deadline_model(n,(8000,)*7,16000) for n in COUNTS]
+        need(report['synthetic_deadline_scenarios'][0]['estimated_join_spin_ticks_if_accepted']==8000
+             and report['synthetic_deadline_scenarios'][1]['estimated_join_spin_ticks_if_accepted']==0
+             and report['synthetic_deadline_scenarios'][3]['retire_even_if_cpu1_finished_before_join'],
+             'original 1ms deadline model/control inconsistent')
         for voices in COUNTS:
             dirname=f'CPU0_{voices}_VOICES_BEFORE_JOIN_REVIEW_ONLY'
             vout=out/dirname
