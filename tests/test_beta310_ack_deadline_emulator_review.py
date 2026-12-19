@@ -49,6 +49,28 @@ class B310AckDeadlineGate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'STOP B310'):
             b310.parse_timeline(log,pc,'parallel_16')
 
+    def test_ack_store_disassembly_guard_and_reordering_stop(self):
+        base=0x01c0293c
+        ins=['nop']*27
+        ins[8]='[r5+76] = r2'
+        ins[10]='[r5+80] = r3'
+        ins[12]='[r5+96] = r4'
+        ins[15]='[r5+72] = r4'
+        ins[16]='csync'
+        def make(items):
+            return 'b251_idle:\n'+'\n'.join(
+                ' %x:    20 00              %s'%(base+i*2,op)
+                for i,op in enumerate(items))+'\nother:\n'
+        self.assertEqual(b310.ack_store_pc(make(ins),base),base+30)
+        broken=list(ins)
+        broken[16]='nop'
+        with self.assertRaisesRegex(ValueError,'STOP B310'):
+            b310.ack_store_pc(make(broken),base)
+        reordered=list(ins)
+        reordered[12],reordered[15]=reordered[15],reordered[12]
+        with self.assertRaisesRegex(ValueError,'STOP B310'):
+            b310.ack_store_pc(make(reordered),base)
+
     def test_guard_model_distinguishes_late_join(self):
         rows=b310.synthetic_guard_sweep()
         self.assertEqual(len(rows),16)
