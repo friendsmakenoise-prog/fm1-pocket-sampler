@@ -40,7 +40,7 @@ Existing FM855 and FM856 source identity, restoration and double-read complete p
     git pull --ff-only origin feature/b304-fm857-fast-drum-firmware-companion-review
     python3 -m py_compile scripts/beta304_fm857_fast_drum_fwsc_candidate_review.py
     python3 -m unittest discover -s tests -p 'test_beta304*.py' -q
-    node --test web/tests/fm857-fast-drum-companion.test.mjs web/tests/fm856-candidate-readiness.test.mjs web/tests/fm856-complete-capture.test.mjs web/tests/fm855-owner-trial.test.mjs web/tests/protocol.test.mjs
+    sh scripts/run-bboy-web-tests.sh
     python3 scripts/beta304_fm857_fast_drum_fwsc_candidate_review.py --preflight-only
     python3 scripts/beta304_fm857_fast_drum_fwsc_candidate_review.py
 
@@ -49,3 +49,11 @@ Upload the B304 review ZIP whether PASS or STOP. A preflight-only PASS does NOT 
 ## Next acceptance
 
 Independent **B305** review must independently parse the B304 outer firmware and verify exact candidate/rollback SHA, all UFW/JLFS CRC, protected 0x5a000+ flash identity and source B301 app hash; negative mutation controls and Node tests. Only then consider explicit approval of a specific FM857 FWSC. Hardware acceptance tests the same project and reproducible manual pads on SINGLE/DUAL, including filter Legacy vs selected mode, TOT, LATE, FLIP, clicks and CPU1 footer. Until then NO claim of crackle-free hardware. This build does not remove a voice, a drum pad, sample, filter character, FX or complete project facility.
+
+## B304 full Node fixture-path correction
+
+The owner rerun passed 4/4 B304 Python tests but the full Node suite reported 42 failures out of 116, all rooted in missing mandatory synthetic fixture paths. Errors included 'fixture path missing' and ENOENT undefined/drum-old.raw. The original instructions invoked all 116 tests without first creating and exporting BBOY_WEB_FIXTURE, BBOY_WEB_SYNTH_FIXTURE and BBOY_WEB_DRUM_DIR, as established in .github/workflows/bboy-web.yml. This is a harness invocation issue, not evidence that the B304 Companion logic failed.
+
+The new command is: sh scripts/run-bboy-web-tests.sh
+
+The new shell runner creates a unique temporary fixture directory, runs the original scripts/bboy_web_test_fixture.py generator, exports all three fixture variables exactly as the original CI, checks each fixture file exists, runs all unmodified Node tests, and removes only its own temporary directory. Do not remove tests or skip failures. The original && command correctly stopped before FM857 packaging.
