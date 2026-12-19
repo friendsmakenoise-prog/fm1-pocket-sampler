@@ -64,9 +64,9 @@ class B310AckDeadlineGate(unittest.TestCase):
         self.assertEqual(b310.ack_store_pc(make(ins),base),base+30)
         # Reproduce real B310 failure: JieLi objdump omits the
         # b251_idle: label but still emits native instructions and PCs.
-        anonymous=make(ins).replace('b251_idle:\\n','Disassembly of section .ram_text:\\n')
+        anonymous=make(ins).replace('b251_idle:\n','Disassembly of section .ram_text:\n')
         self.assertEqual(b310.ack_store_pc(anonymous,base),base+30)
-        symbol_line=f'{base:08x} l     F .ram_text        000000c8 b251_idle\\n'
+        symbol_line=f'{base:08x} l     F .ram_text        000000c8 b251_idle\n'
         self.assertEqual(
             b310.native_function_size(symbol_line,'.ram_text','b251_idle'),
             0xc8)
