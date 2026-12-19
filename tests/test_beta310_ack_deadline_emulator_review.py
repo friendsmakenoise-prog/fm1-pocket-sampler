@@ -1,0 +1,86 @@
+"""B310 review-only ACK instruction, timeline and deadline negative tests."""
+from __future__ import annotations
+import tempfile
+import unittest
+from pathlib import Path
+import sys
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'scripts'))
+import beta310_ack_deadline_emulator_review as b310
+
+
+def fabricated_log(missing=None,late_join=False,duplicates=False):
+    pcs={key:0x2001000+8*i for i,key in enumerate(b310.TRACE)}
+    events=[]
+    for i in range(4):
+        base=1000+200*i
+        for name,core,offset in (
+            ('b275_snapshot',0,0),
+            ('b251_compute',1,10),
+            ('b275_worker',1,20),
+            ('b309_join',0,90 if late_join else 30),
+            ('b310_ack_store',1,75)):
+            if missing==(i,name):continue
+            events.append((base+offset,core,pcs[name]))
+    events.sort()
+    if duplicates:events.append((2000,1,pcs['b310_ack_store']))
+    log='\n'.join('break c%d pc=0x%x [%d]'%(core,pc,step)
+                  for step,core,pc in events)
+    return log,pcs
+
+
+class B310AckDeadlineGate(unittest.TestCase):
+    def test_synthetic_ack_before_and_after_cpu0_join(self):
+        log,pc=fabricated_log()
+        d=b310.parse_timeline(log,pc,'parallel_16')
+        self.assertEqual(len(d['jobs']),4)
+        self.assertEqual(d['jobs'][0]['join_minus_ack_store_global_steps'],-45)
+        self.assertTrue(d['jobs'][0]['join_before_ack_store_instruction'])
+        log,pc=fabricated_log(late_join=True)
+        d=b310.parse_timeline(log,pc,'parallel_4')
+        self.assertEqual(d['jobs'][0]['join_minus_ack_store_global_steps'],15)
+
+    def test_missing_ack_and_wrong_order_stop(self):
+        log,pc=fabricated_log(missing=(3,'b310_ack_store'))
+        with self.assertRaisesRegex(ValueError,'STOP B310'):
+            b310.parse_timeline(log,pc,'parallel_16')
+        log,pc=fabricated_log(duplicates=True)
+        with self.assertRaisesRegex(ValueError,'STOP B310'):
+            b310.parse_timeline(log,pc,'parallel_16')
+
+    def test_guard_model_distinguishes_late_join(self):
+        rows=b310.synthetic_guard_sweep()
+        self.assertEqual(len(rows),16)
+        corner=next(x for x in rows
+                    if x['synthetic_voice_ticks']==12000
+                    and x['synthetic_drum_ticks']==2000)
+        self.assertFalse(corner['one_voice']['retire_even_if_cpu1_finished_before_join'])
+        self.assertTrue(corner['two_voice']['retire_even_if_cpu1_finished_before_join'])
+        self.assertFalse(corner['two_voice']['ack_can_be_observed_before_original_guard'])
+
+    def test_production_native_marker_preflight(self):
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)
+            a,ag=b310.read_native(False,path)
+            b,bg=b310.read_native(True,path)
+            for pcs,guard in ((a,ag),(b,bg)):
+                self.assertEqual(set(pcs),{'b309_join','b310_ack_store'})
+                self.assertTrue(0x1c00000<pcs['b310_ack_store']<0x1c20000)
+                self.assertEqual(guard['worker_limit_original_ticks'],24000)
+                self.assertEqual(guard['half_limit_original_ticks'],120000)
+            self.assertEqual(a['b309_join'],0x0201e994)
+            self.assertEqual(b['b309_join'],0x0201e980)
+
+    def test_review_only_no_physical_timing_claim(self):
+        self.assertEqual(len(b310.TRACE),8)
+        self.assertTrue(b310.OUTPUT.endswith('REVIEW_ONLY.zip'))
+        for key in ('bb_fm_render','b251_compute','b275_worker',
+                    'b275_snapshot','b283_note_digest','b250_audio_fault'):
+            self.assertIn(key,b310.TRACE)
+        self.assertIn('BEFORE executing the store',b310.__doc__)
+        self.assertIn('parallel_digest_fault',b310.CASES)
+
+
+if __name__=='__main__':
+    unittest.main()
