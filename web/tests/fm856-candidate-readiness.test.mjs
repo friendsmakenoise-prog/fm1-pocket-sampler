@@ -10,7 +10,7 @@ test("B295 exact FM856 identity unlocks existing protocol with FM855 preserved",
     assert.equal(packedWriteIdentity(valid),true);
     assert.equal(drumWriteIdentity(valid),true);
   }
-  for(const invalid of ["FM-1_857","FM-1_856x","FM-1_85","FM-1_994",null,""]){
+  for(const invalid of ["FM-1_858","FM-1_856x","FM-1_85","FM-1_994",null,""]){
     assert.equal(supportedIdentity(invalid),false);
     assert.equal(packedWriteIdentity(invalid),false);
     assert.equal(drumWriteIdentity(invalid),false);
