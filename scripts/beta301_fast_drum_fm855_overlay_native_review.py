@@ -190,7 +190,7 @@ def main()->int:
             (out/'b237_filter.h').write_bytes(hdr)
             for name in ('main_b300.c','B252_review.ld','crt0.o',
                          'bboy_msfa_core.o','b237_state.o','entry.o','hold.o',
-                         'transport.o','remote.o','guard.o','b250_render.h'):
+                         'transport.o','remote.o','guard.o','b250_render.h','b251_entry.S'):
                 (out/name).write_bytes(source.read(name))
             for name in ('b237_coeff.h','b237_state.c','b247_protocol.h',
                          'bboy_msfa_core.h','b288_protocol_host.c'):
@@ -363,7 +363,7 @@ def main()->int:
                     host_regressions_passed=True,
                     hardware_timing_proven=False,
                     physical_crackle_fixed=False)
-    except Exception as e:
+    except (Exception,SystemExit) as e:
         receipt['guards_pass']=False
         receipt['status']='STOP B301: '+type(e).__name__+': '+str(e)
         (out/'error_traceback.txt').write_text(traceback.format_exc())
@@ -372,7 +372,7 @@ def main()->int:
     with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as z:
         for p in sorted(out.iterdir()):
             if (p.is_file() and p!=dest and
-                p.suffix in ('.c','.h','.ld','.txt','.log','.o','.elf','.bin','.json')):
+                p.suffix in ('.c','.h','.S','.ld','.txt','.log','.o','.elf','.bin','.json')):
                 z.write(p,p.name)
     with zipfile.ZipFile(dest) as z:
         need(z.testzip() is None,'B301 output ZIP CRC')
