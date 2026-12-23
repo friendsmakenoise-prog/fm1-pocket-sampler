@@ -137,6 +137,16 @@ int main(void){
         self.assertIn("#define B314_REFRESH_PHASES 24u",h)
         self.assertIn("B314_PHASE_BITS 20u",h)
 
+    def test_native_filter_include_closure_is_explicitly_pinned(self):
+        # B314's first owner archive demonstrated an omitted transitive
+        # dependency: b271_fast.h -> b237_filter.h -> b237_coeff.h.
+        # Keep both exact-B307/B313 header pins in the target staging logic.
+        src=(ROOT/"scripts/beta314_owner_visible_timer_pretrial_review.py").read_text()
+        self.assertIn('"b237_filter.h":"d3dadb7cd54b8d30dcfbd176c40f12c2db691abd397f0e5d3727d23014b8ea2c"',src)
+        self.assertIn('"b237_coeff.h":"fad826ded3f29607ee8ce16ab99b11fb9297f3a6e084871d205ffd0fd9a721a0"',src)
+        self.assertIn('raw=z.read(name)',src)
+        self.assertIn('exact B307/B313 filter header checksum mismatch',src)
+
     def test_pinned_original_b313_archive_if_present(self):
         # CI may not have local owner input archives. Mac acceptance always
         # checks exact ZIP SHA and the reversible source transformation.
@@ -151,5 +161,27 @@ int main(void){
             src=b314.patch_footer(z.read("b265_live.c"))
             self.assertIn(b"if(x==144||x==185)",src)
             self.assertNotIn(b"if(x!=75)return;",src)
+            # Catch an incomplete B271 filter include staging before trying
+            # expensive Mac JieLi native linking.
+            import hashlib
+            pins={
+                "b237_filter.h":"d3dadb7cd54b8d30dcfbd176c40f12c2db691abd397f0e5d3727d23014b8ea2c",
+                "b237_coeff.h":"fad826ded3f29607ee8ce16ab99b11fb9297f3a6e084871d205ffd0fd9a721a0"
+            }
+            for n,h in pins.items():
+                self.assertEqual(hashlib.sha256(z.read(n)).hexdigest(),h)
+            self.assertIn(b'#include "b237_filter.h"',z.read("b271_fast.h"))
+            self.assertIn(b'#include "b237_coeff.h"',z.read("b237_filter.h"))
+            cc=shutil.which("cc")
+            if cc:
+                with tempfile.TemporaryDirectory(prefix="b314-filter-") as td:
+                    p=Path(td)
+                    for n in ("b271_fast.c","b271_fast.h",*pins):
+                        (p/n).write_bytes(z.read(n))
+                    run=subprocess.run([cc,"-std=c11","-Os","-Wall",
+                        "-Wextra","-Werror","-I",str(p),"-c",
+                        str(p/"b271_fast.c"),"-o",str(p/"filter.o")],
+                        capture_output=True,text=True,timeout=60)
+                    self.assertEqual(run.returncode,0,run.stderr)
 
 if __name__=="__main__":unittest.main()
