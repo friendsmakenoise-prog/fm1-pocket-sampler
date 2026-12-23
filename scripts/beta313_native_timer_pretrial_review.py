@@ -105,6 +105,8 @@ def one(s,a,b):
 def locate(name,digest,explicit=None):
     roots=([explicit] if explicit is not None else
            [BUILD/name,Path.home()/"Downloads"/name]+
+           sorted(BUILD.glob("B2*/"+name))+
+           sorted(BUILD.glob("B2*/*/"+name))+
            sorted(BUILD.glob("B3*/"+name))+
            sorted(BUILD.glob("B3*/*/"+name)))
     for p in roots:
