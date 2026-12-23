@@ -55,7 +55,6 @@ class FM858PackagingReview(unittest.TestCase):
         self.assertIn('current_physical_nor_banks_readback_verified=False',src)
         self.assertIn('companion_fm858_supported_verified=False',src)
         self.assertIn('manufacturer_vm_overlaps_journal=True',src)
-        self.assertIn('actual physical',src.lower() if 'actual physical' in src.lower() else 'actual physical') if False else None
         self.assertIn('independent.decode_sfc(enc)',src)
         self.assertIn('independent.decode_jlfs(sfc)',src)
         self.assertIn('all(b==0xff for b in extra)',src)
