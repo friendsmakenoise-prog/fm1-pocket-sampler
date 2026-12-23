@@ -39,7 +39,10 @@ class B312Gates(unittest.TestCase):
         self.assertIn('int b312_probe_pending(void)',new)
         self.assertIn('b312_probe_can_add_voice',new)
         self.assertNotIn('link.b311_allow_extra',new)
-        self.assertIn('PASS B312 57',new)
+        # Source contains the C printf format, not its runtime-expanded count.
+        self.assertIn('PASS B312 %u ABI-safe host handoff cases',new)
+        self.assertIn('for(int p=0;p<=6;p++)for(int m=1;m<=8;m++)one(p,m);',new)
+        self.assertIn('no_link();',new)
 
     def test_timing_budget_boundary_deny_and_always_fail_closed_without_bound(self):
         self.assertTrue(b312.decision_sim(1000,1000,False,4000,1000))
