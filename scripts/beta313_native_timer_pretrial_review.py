@@ -50,11 +50,11 @@ TARGET_APPEND=r'''
  * No UART, SysEx, USB, mailbox write or timeout change.
  */
 #include "b312_probe.h"
-volatile uint32_t b313_peak_voice_ticks;
-volatile uint32_t b313_last_voice_ticks;
-volatile uint32_t b313_voice_count;
-volatile uint32_t b313_probe_count;
-static uint32_t b313_start_tick;
+volatile uint32_t b313_peak_voice_ticks __attribute__((section(".b313_diag"),aligned(4),used));
+volatile uint32_t b313_last_voice_ticks __attribute__((section(".b313_diag"),aligned(4),used));
+volatile uint32_t b313_voice_count __attribute__((section(".b313_diag"),aligned(4),used));
+volatile uint32_t b313_probe_count __attribute__((section(".b313_diag"),aligned(4),used));
+static uint32_t b313_start_tick __attribute__((section(".b313_diag"),aligned(4),used));
 void __attribute__((noinline,used)) b313_voice_begin(void){
     b313_start_tick=TIMER;
 }
@@ -235,7 +235,35 @@ def host(cmd,root,name):
     (root/(name+".log")).write_text(log)
     need(p.returncode==0,name+" "+log[-1800:])
     return log
+def stage_timer_diag_linker(out:Path)->str:
+    """Place all B313-only variables AFTER the original mailbox/stack/link.
+
+    B247's CPU0 and CPU1 writers occupy distinct 64-byte mailbox lines.
+    Allocating new globals as COMMON shifts b228_mb from 0x01c1db40 to
+    0x01c1db50 and BREAKS this 64-byte alignment. Keep every original
+    B307 .bss* and COMMON placement intact; add an explicit NOLOAD
+    output slice only AFTER all legacy .bss sections and before _bss_end.
+    """
+    path=out/"B252_review.ld"
+    original=path.read_text()
+    anchor="        *(.sbss*)\n        . = ALIGN(4);\n        _bss_end = .;"
+    change=("        *(.sbss*)\n"
+            "        . = ALIGN(4);\n"
+            "        /* B313 only: diagnostic RAM after all B307 shared structs. */\n"
+            "        *(.b313_diag)\n"
+            "        . = ALIGN(4);\n"
+            "        _bss_end = .;")
+    need(original.count(anchor)==1 and ".b313_diag" not in original,
+         "B307 linker BSS slice anchor drift")
+    updated=original.replace(anchor,change,1)
+    need(updated.replace(change,anchor,1)==original,
+         "B313 linker modified unrelated source")
+    path.write_text(updated)
+    return sha(updated.encode())
+
+
 def native_review(out,original,prereq):
+    diag_linker_sha=stage_timer_diag_linker(out)
     sys.path.insert(0,str(ROOT/"hardware/ac791n/tools"))
     import build_beta01 as tc
     from beta253_lifecycle_emulator import build_tool
@@ -285,8 +313,24 @@ def native_review(out,original,prereq):
     need(b307.prior.sym(sy,"b228_stack_top")-b307.prior.sym(sy,"b228_stack")==3072
          and b307.prior.sym(sy,"b251_batch")==b307.prior.sym(sy,"b228_stack_top"),
          "CPU1 original stack/batch geometry")
-    need(b307.prior.sym(sy,"b228_mb")==0x01c1db40,
-         "CPU1 mailbox moved unexpectedly")
+    mailbox=b307.prior.sym(sy,"b228_mb")
+    stack=b307.prior.sym(sy,"b228_stack")
+    batch=b307.prior.sym(sy,"b251_batch")
+    link_addr=b307.prior.sym(sy,"link")
+    need(mailbox==0x01c1db40 and mailbox%64==0 and
+         stack==mailbox+128 and stack==0x01c1dbc0 and
+         batch==stack+3072 and batch==0x01c1e7c0 and
+         link_addr==0x01c1e8f8,
+         "original B307 64-byte mailbox / 128-byte lines / stack / link layout drift")
+    need(b307.prior.sym(sy,"_bss_end")==0x01c1e920
+         and free==5856,
+         "B313 diagnostics must add exactly 20 post-link BSS bytes")
+    for name in ("b313_peak_voice_ticks","b313_last_voice_ticks",
+                 "b313_voice_count","b313_probe_count","b313_start_tick"):
+        addr=b307.prior.sym(sy,name)
+        need(addr>=link_addr+20 and addr+4<=b307.prior.sym(sy,"_bss_end")
+             and addr%4==0,
+             "B313 observer variable allocated before CPU1 mailbox/link: "+name)
     for name in ("b312_probe_pending","b313_voice_begin","b313_voice_end",
                  "b313_peak_voice_ticks","b313_last_voice_ticks",
                  "b313_voice_count","b313_probe_count"):
@@ -370,6 +414,12 @@ def native_review(out,original,prereq):
                             b307.prior.sym(sy,"normal_loop")),
          "emulator boot hook not unique/unaltered")
     return {"native_compiled":True,
+            "diag_only_post_B307_bss_linker_sha256":diag_linker_sha,
+            "cpu1_mailbox_exact_address":hex(mailbox),
+            "cpu1_mailbox_64byte_aligned":True,
+            "cpu1_stack_exact_address":hex(stack),
+            "transport_link_exact_address":hex(link_addr),
+            "diags_only_20_extra_BSS_bytes":True,
             "pinned_fm812_generated_validator_sha256":validator_sha,
             "pinned_b242_sampler_mode_codec_sha256":sampler_codec_sha,
             "native_elf_sha256":sha(elf.read_bytes()),
