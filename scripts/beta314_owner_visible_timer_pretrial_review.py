@@ -172,10 +172,24 @@ def native_overlay(out,z,sy,header:bytes)->dict:
     source=patch_footer(z.read("b265_live.c"))
     out.joinpath("b265_live.c").write_bytes(source)
     out.joinpath("b314_telemetry.h").write_bytes(header)
+    # The B271 native filter includes b237_filter.h, which in turn includes
+    # b237_coeff.h. Stage BOTH from accepted B313, not an unpinned project
+    # include directory; their SHAs match exact B307 predecessors.
+    pinned_filter_headers={
+        "b237_filter.h":"d3dadb7cd54b8d30dcfbd176c40f12c2db691abd397f0e5d3727d23014b8ea2c",
+        "b237_coeff.h":"fad826ded3f29607ee8ce16ab99b11fb9297f3a6e084871d205ffd0fd9a721a0",
+    }
     for name in ("runtime.c","b271_fast.c","b271_fast.h","b265_policy.h",
                  "b250_render.h","b247_protocol.h","bboy_msfa_core.h",
-                 "b259_power.h"):
-        out.joinpath(name).write_bytes(z.read(name))
+                 "b259_power.h",*pinned_filter_headers):
+        raw=z.read(name)
+        if name in pinned_filter_headers:
+            need(sha(raw)==pinned_filter_headers[name],
+                 "exact B307/B313 filter header checksum mismatch "+name)
+        out.joinpath(name).write_bytes(raw)
+    need(all((out/name).read_bytes()==z.read(name)
+             for name in pinned_filter_headers),
+         "B314 staged native filter dependency drift")
     original_map=z.read("auto_overlay.ld").decode()
     a={key:int(val,16) for key,val in re.findall(
        r"^([A-Za-z_]\w*) = (0x[0-9a-fA-F]+);$",original_map,re.M)}
