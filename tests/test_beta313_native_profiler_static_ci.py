@@ -11,6 +11,24 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
 import beta313_native_timer_pretrial_review as b313
 
+def host_probe_source_for_platform(native_source: str, platform: str) -> str:
+    """Adapt only the HOST test fixture; never alter the JieLi target source.
+
+    The five B313 variables need GNU ELF .b313_diag on the target, but Apple
+    clang compiles Mach-O and requires a __SEGMENT,__section pair. In this
+    host-only C behavioural harness, the link layout is irrelevant: remove
+    ONLY the five ELF section selectors on macOS, retaining aligned(4), used
+    and the exact native C code. A dedicated native-link gate still checks
+    the .b313_diag section, 20-byte payload, mailbox and 20-byte ABI.
+    """
+    marker = 'section(".b313_diag"),'
+    if native_source.count(marker) != 5:
+        raise ValueError("STOP B313 HOST: expected exactly five native ELF diagnostic section attributes")
+    if platform == "darwin":
+        return native_source.replace(marker, "")
+    return native_source
+
+
 class NativeProbePretrial(unittest.TestCase):
     def test_zero_calibration_always_denies_extra_voice(self):
         c=b313.TARGET_APPEND
@@ -39,7 +57,7 @@ static fake_mailbox mailbox={1u,~1u,0u,0u};
 #define M mailbox
 static uint32_t job_start=0u,half_start=0u;
 static uint32_t enabled=1u,failed=0u,inflight=1u,sequence=1u;
-''' + b313.TARGET_APPEND + r'''
+''' + host_probe_source_for_platform(b313.TARGET_APPEND,sys.platform) + r'''
 int main(void){
     b313_voice_begin();
     sample_timer=1055u;
@@ -73,6 +91,25 @@ int main(void){
             self.assertEqual(c.returncode,0,c.stderr)
             run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=60)
             self.assertEqual(run.returncode,0,run.stderr)
+
+    def test_host_macho_fixture_is_portable_and_target_elf_unchanged(self):
+        target = b313.TARGET_APPEND
+        marker = 'section(".b313_diag"),'
+        self.assertEqual(target.count(marker), 5)
+        self.assertEqual(host_probe_source_for_platform(target,"linux"),target)
+        self.assertEqual(host_probe_source_for_platform(target,"win32"),target)
+        host = host_probe_source_for_platform(target,"darwin")
+        self.assertNotIn(marker,host)
+        self.assertEqual(host.count('aligned(4),used'),5)
+        self.assertEqual(host.replace('aligned(4),used','section(".b313_diag"),aligned(4),used'),target)
+        for name in ("b313_peak_voice_ticks","b313_last_voice_ticks",
+                     "b313_voice_count","b313_probe_count","b313_start_tick"):
+            self.assertIn(name+" __attribute__(",host)
+        self.assertIn("v.next_voice_wcet_ticks=0u",host)
+        self.assertIn("v.join_reserve_ticks=0u",host)
+        self.assertIn("b312_probe_can_add_voice(&v)",host)
+        with self.assertRaisesRegex(ValueError,"exactly five"):
+            host_probe_source_for_platform(target.replace(marker,"",1),"darwin")
 
     def test_regenerate_exact_fm812_bass_validator_without_b242_tree(self):
         """The original FM812 generator restores only the required include."""
