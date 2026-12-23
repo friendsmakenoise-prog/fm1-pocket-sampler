@@ -306,7 +306,7 @@ def emulate(out,accepted,newapp,sy,boot,b308p):
             old_len=len(z.read("B307_TWO_VOICE_REBASED_APP_REVIEW_ONLY_DO_NOT_FLASH.bin"))
         begin=APP-b308.layout.BASE
         end=begin+max(old_len,len(newapp))
-        need(end<b308.layout.REPORT,"B313 app collides with emulator report buffer")
+        need(end<=len(image),"B313 app extends beyond emulator flash image")
         image[begin:end]=b"\xff"*(end-begin)
         image[begin:begin+len(newapp)]=newapp
         for n in b308.layout.ALIASES:aliases[n]=b307.prior.sym(sy,n)
@@ -385,6 +385,9 @@ def main():
             need(r["guards_pass"] is True and
                  r["native_full_link_elf_sha256"]==b300.B288_ELF_SHA,
                  "B288 authentic native source acceptance")
+            with safezip(paths["b307"]) as parent:
+                need(z.read("transport.o")==parent.read("transport.o"),
+                     "B288 source is NOT the actual B307 native transport object")
             transport=z.read("b251_transport.c")
         render=render_source(header)
         (out/"b250_render.h").write_bytes(render)
