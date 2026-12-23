@@ -91,6 +91,21 @@ int main(void){
             with self.assertRaisesRegex(ValueError,"pre-existing B313 validator"):
                 b313.stage_exact_bass_validator(out)
 
+    def test_regenerate_exact_b242_sampler_mode_codec(self):
+        """Use B207's SHA-pinned codec and B242's original preview change."""
+        import hashlib
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)
+            (out/"main_b300.c").write_text(
+                '#include "beta207_bb71_stage_d_modes.c"\\n')
+            proof=b313.stage_exact_sampler_mode_codec(out)
+            generated=out/"beta207_bb71_stage_d_modes.c"
+            self.assertTrue(generated.is_file())
+            self.assertEqual(proof,hashlib.sha256(generated.read_bytes()).hexdigest())
+            self.assertIn("bb237_reset();",generated.read_text())
+            with self.assertRaisesRegex(ValueError,"pre-existing B313 sampler-mode codec"):
+                b313.stage_exact_sampler_mode_codec(out)
+
     def test_b313_does_not_modify_device_firmware_or_companion(self):
         c=(ROOT/"scripts/beta313_native_timer_pretrial_review.py").read_text()
         self.assertNotIn("fwsc",b313.OUTPUT.lower())
