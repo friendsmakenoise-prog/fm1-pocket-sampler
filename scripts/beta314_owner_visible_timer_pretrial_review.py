@@ -374,8 +374,9 @@ def main():
     package=out/OUTPUT
     with zipfile.ZipFile(package,"w",zipfile.ZIP_DEFLATED) as z:
         for f in sorted(out.iterdir()):
-            if f!=package and f.is_file() and f.suffix in
-               (".h",".c",".json",".txt",".log",".elf",".bin",".ld",".zip"):
+            if (f!=package and f.is_file() and
+                    f.suffix in (".h",".c",".json",".txt",".log",
+                                 ".elf",".bin",".ld",".zip")):
                 z.write(f,f.name)
     with zipfile.ZipFile(package) as z:
         need(z.testzip() is None,"result archive CRC")
