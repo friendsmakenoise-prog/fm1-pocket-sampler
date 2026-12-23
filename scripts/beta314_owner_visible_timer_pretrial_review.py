@@ -151,6 +151,12 @@ def ensure_b313(z):
     }
     for name,expected in pins.items():
         need(sha(z.read(name))==expected,name+" exact B313 original SHA drift")
+    # Pin real 5x7 glyph advance: five value glyphs at x114 end
+    # *exactly* at original FMUS x144, with zero pixel overlap.
+    main=z.read("main_b300.c")
+    need(b"x+=(int32_t)(6u*scale); txt++" in main and
+         114+5*6==144 and 75+5*6<114,
+         "B314 diagnostic footer would overlap existing FMUS strip")
     sy=b307.prior.symbols(z.read("symbols.txt").decode())
     need(b307.prior.sym(sy,"b228_mb")==0x01c1db40 and
          b307.prior.sym(sy,"b228_stack")==0x01c1dbc0 and
