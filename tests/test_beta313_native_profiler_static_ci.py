@@ -145,7 +145,7 @@ static uint32_t enabled=1u,failed=0u,inflight=1u,sequence=1u;
             section=subprocess.run([objdump,"-h",str(obj)],
                 capture_output=True,text=True,timeout=60)
             self.assertEqual(section.returncode,0,section.stderr)
-            matches=re.findall(r"^\\s*\\d+\\s+\\.b313_diag\\s+([0-9a-fA-F]+)\\s",
+            matches=re.findall(r"^\s*\d+\s+\.b313_diag\s+([0-9a-fA-F]+)\s",
                                section.stdout,re.M)
             self.assertEqual(len(matches),1,section.stdout)
             self.assertEqual(int(matches[0],16),20,section.stdout)
@@ -154,7 +154,7 @@ static uint32_t enabled=1u,failed=0u,inflight=1u,sequence=1u;
             self.assertEqual(symbols.returncode,0,symbols.stderr)
             for name in ("b313_peak_voice_ticks","b313_last_voice_ticks",
                          "b313_voice_count","b313_probe_count","b313_start_tick"):
-                self.assertRegex(symbols.stdout,r"\\b"+name+r"\\b")
+                self.assertRegex(symbols.stdout,r"\b"+name+r"\b")
 
     def test_regenerate_exact_fm812_bass_validator_without_b242_tree(self):
         """The original FM812 generator restores only the required include."""
