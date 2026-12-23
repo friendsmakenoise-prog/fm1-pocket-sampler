@@ -91,13 +91,13 @@ class FM858PackagingReview(unittest.TestCase):
         import stageaz_fwsc as codec
         names=["app_area_head","app.bin","cfg_tool.bin",
                "VM","PRCT","BTIF","USR"]
-        old=bytearray(b"\\xff"*b315.FLASH_LEN)
+        old=bytearray([255])*b315.FLASH_LEN
         old[b315.APP+300:b315.APP+308]=b"FM-1_857"
         old[b315.APP+17000:b315.APP+17008]=b"FM-1_857"
         def jlfs(name,index,offset,size,dc=0):
             row=bytearray(32)
             struct.pack_into("<HHIIBBH16s",row,0,0,dc,offset,size,0,0,index,
-                             name.encode().ljust(16,b"\\0"))
+                             name.encode().ljust(16,bytes([0])))
             struct.pack_into("<H",row,0,codec.crc(row[2:]))
             return row
         specs=[
@@ -117,7 +117,7 @@ class FM858PackagingReview(unittest.TestCase):
             enumerate(["ota.bin","tail.bin","cfg.bin","vm.bin",
                        "prct.bin","btif.bin","usr.bin"],1)]
         logical_size=699936   # 699,956 FWSC bytes minus 20 skew markers
-        logical=bytearray(b"\\xff"*logical_size)
+        logical=bytearray([255])*logical_size
         at=64+8*80
         rows=[]
         for i,(name,payload) in enumerate(parts):
