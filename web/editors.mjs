@@ -1,9 +1,10 @@
 import {installAudioDrop} from "./audio-drop.mjs";
+import {checkSourceFile,checkDecodedSource,makePeaks,waveExtrema} from "./audio-preview.mjs";
 import {prepareSample,decodeMuLaw,RATE,CAP,tempoRatio} from "./sample-edit.mjs";
 import {inspectSynthBank,listPresets,editPreset,parseSyx,voiceName} from "./synth-bank.mjs";
 export function installEditors({getSource,saveEdited,run}){
   const $=id=>document.getElementById(id);
-  let ac,player,mono,rate,original,filename,prepared,synth,voices=[],viewStart=0;
+  let ac,player,mono,peaks,rate,original,filename,prepared,synth,voices=[],viewStart=0;
   const audio=()=>ac??=new AudioContext();
   function stop(){if(player){try{player.stop();}catch{}player=null;}}
   async function play(data,sr){
@@ -28,7 +29,7 @@ export function installEditors({getSource,saveEdited,run}){
     const [off,span]=visible();ctx.strokeStyle="#a7c3a9";ctx.beginPath();
     for(let x=0;x<w;x++){
       const a=Math.min(mono.length-1,off+Math.floor(x*span/w)),b=Math.min(mono.length,Math.max(a+1,off+Math.ceil((x+1)*span/w)));
-      let lo=1,hi=-1;for(let i=a;i<b;i++){lo=Math.min(lo,mono[i]);hi=Math.max(hi,mono[i]);}
+      const [lo,hi]=waveExtrema(mono,peaks,a,b);
       ctx.moveTo(x,(1-hi)*hh/2);ctx.lineTo(x,(1-lo)*hh/2);
     }ctx.stroke();
     try{const [a,b]=range();ctx.fillStyle="rgba(236,171,95,.24)";ctx.fillRect((a-off)*w/span,0,(b-a)*w/span,hh);ctx.strokeStyle="#ecab5f";for(const q of [a,b]){const x=(q-off)*w/span;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,hh);ctx.stroke();}}catch{}
@@ -45,22 +46,23 @@ export function installEditors({getSource,saveEdited,run}){
   };
   const importAudio=f=>run(async()=>{
     try{
-      stop();prepared=null;mono=null;original=null;draw();
+      stop();prepared=null;mono=null;peaks=null;original=null;draw();
       if(!f)return;
-      if(f.size>32*1024*1024)throw Error("Audio file exceeds 32 MiB editor limit");
+      checkSourceFile(f);
       original=new Uint8Array(await f.arrayBuffer());filename=f.name;
       const decoded=await audio().decodeAudioData(original.slice().buffer);
-      if(decoded.duration>120||decoded.length>6_000_000)throw Error("Audio exceeds 120-second editor limit");
+      checkDecodedSource(decoded);
       rate=decoded.sampleRate;mono=new Float32Array(decoded.length);
       for(let c=0;c<decoded.numberOfChannels;c++){const a=decoded.getChannelData(c);for(let i=0;i<a.length;i++)mono[i]+=a[i]/decoded.numberOfChannels;}
+      peaks=makePeaks(mono);
       $("sampleStart").value="0";$("sampleEnd").value=String(Math.min(mono.length/rate,CAP/RATE));$("sampleZoom").value="1";$("samplePan").value="0";draw();
-      $("sampleEditStatus").textContent=filename+" · "+decoded.duration.toFixed(3)+" s · "+rate+" Hz decoded. Initial selection limited to "+(CAP/RATE).toFixed(3)+" s; adjust as needed.";
-    }catch(e){mono=null;original=null;draw();$("sampleEditStatus").textContent=e.message;}
+      $("sampleEditStatus").textContent=filename+" · "+decoded.duration.toFixed(3)+" s of up to 300 s source preview · "+rate+" Hz. Select any region; prepared sample still limited to "+(CAP/RATE).toFixed(3)+" s per hardware bank.";
+    }catch(e){mono=null;peaks=null;original=null;draw();$("sampleEditStatus").textContent=e.message;}
   });
   installAudioDrop({zone:$("sampleDrop"),input:$("sampleFile"),load:importAudio,report:t=>$("sampleEditStatus").textContent=t});
   function stretch(){return $("sampleStretch").checked?tempoRatio(Number($("sampleSourceBpm").value),Number($("sampleTargetBpm").value)):1;}
   function build(){const [a,b]=range();prepared=prepareSample(mono,rate,a,b,{gain:Number($("sampleGain").value),normalize:$("sampleNormalize").checked,fade:Number($("sampleFade").value)/1000,stretch:stretch()});return prepared;}
-  $("sampleAudition").onclick=()=>run(async()=>{try{const [a,b]=range();await play(mono.slice(a,b),rate);}catch(e){$("sampleEditStatus").textContent=e.message;}});
+  $("sampleAudition").onclick=()=>run(async()=>{try{const [a,b]=range();await play(mono.subarray(a,b),rate);}catch(e){$("sampleEditStatus").textContent=e.message;}});
   $("sampleEncoded").onclick=()=>run(async()=>{try{const p=build();await play(Float32Array.from(p.bytes.subarray(0,p.used),decodeMuLaw),RATE);$("sampleEditStatus").textContent=(p.used/RATE).toFixed(3)+" s prepared · "+(CAP-p.used)+" silence padding bytes.";}catch(e){$("sampleEditStatus").textContent=e.message;}});
   $("sampleStop").onclick=stop;
   $("sampleSave").onclick=()=>run(async()=>{try{stop();const p=build(),[a,b]=range();await saveEdited(Number($("sampleTarget").value),p.bytes,filename,original,{original_filename:filename,source_rate:rate,start_seconds:a/rate,end_seconds:b/rate,encoded_frames:p.used,rate:RATE,gain:Number($("sampleGain").value),normalize:$("sampleNormalize").checked,fade_ms:Number($("sampleFade").value),stretch_ratio:stretch(),stretch_algorithm:$("sampleStretch").checked?"WSOLA":"none",source_bpm:$("sampleStretch").checked?Number($("sampleSourceBpm").value):null,target_bpm:$("sampleStretch").checked?Number($("sampleTargetBpm").value):null});$("sampleEditStatus").textContent="Prepared sample saved and selected in library. Restore through the existing sound panel.";}catch(e){$("sampleEditStatus").textContent=e.message;}});

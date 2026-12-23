@@ -1,0 +1,27 @@
+name: B312 ABI-safe readiness source preflight
+on:
+  pull_request:
+    paths:
+      - 'hardware/ac791n/review/b312/**'
+      - 'scripts/beta312_*'
+      - 'tests/test_beta312_*'
+      - '.github/workflows/b312-abi-safe.yml'
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python syntax and standalone model
+        run: |
+          python3 -m py_compile scripts/beta312_abi_safe_readiness_review.py
+          python3 -m unittest discover -s tests -p 'test_beta312_static_ci.py' -q
+      - name: Explain limits of public CI
+        run: |
+          echo 'PASS: Portable B312 source safety tests only.'
+          echo 'Full B307/B310/B311 exact archive, 57-case host and native timing tests require owner Mac.'
+          echo 'No firmware, USB, hardware timer measurement, or flash approval.'
