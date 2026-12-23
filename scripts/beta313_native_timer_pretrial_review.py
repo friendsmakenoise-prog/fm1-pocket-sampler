@@ -152,6 +152,37 @@ def transport_source(b288_transport:bytes)->bytes:
     need("b312_probe_pending" not in s and "b313_voice_" not in s,
          "pre-existing B313 symbols")
     return (s+"\n"+TARGET_APPEND).encode()
+def stage_exact_bass_validator(out:Path)->str:
+    """Regenerate the exact B242-used FM812 DX7/Bass generated include.
+
+    The old B242 source-* build tree is unnecessary: the pinned FM812
+    generator and its BK11B core source remain tracked in Git.
+    """
+    import beta123_fm812_with_bass as b123
+    name="Beta123_BK11B_DX7_BASS_VALIDATOR.c"
+    need(b123.INCLUDE==name,"FM812 validator name drift")
+    main=(out/"main_b300.c").read_bytes()
+    need(main.count(('#include "'+name+'"').encode())==1,
+         "exact B307 main FM812 validator include drift")
+    core=ROOT/"hardware/ac791n/project/bk11b_bank.c"
+    need(core.is_file() and not core.is_symlink(),
+         "original BK11B validator input missing")
+    raw=core.read_bytes()
+    need(sha(raw)==b123.BK11_SRC_SHA,"BK11B source SHA drift")
+    generated=b123.validator(raw.decode("utf-8")).encode("utf-8")
+    historical=BUILD/"beta123_dx7_bass_nor"/name
+    if historical.exists() or historical.is_symlink():
+        need(historical.is_file() and not historical.is_symlink()
+             and historical.read_bytes()==generated,
+             "historical FM812 validator differs from pinned generator")
+    dest=out/name
+    need(not dest.exists() and not dest.is_symlink(),
+         "unexpected pre-existing B313 validator")
+    dest.write_bytes(generated)
+    need(dest.read_bytes()==generated,"generated validator roundtrip mismatch")
+    return sha(generated)
+
+
 def mock_source(b312_host:bytes)->bytes:
     s=b312_host.decode()
     s=one(s,"int b312_probe_pending(void){",MOCK_INSERT+"\nint b312_probe_pending(void){")
@@ -172,21 +203,22 @@ def native_review(out,original,prereq):
     sys.path.insert(0,str(ROOT/"hardware/ac791n/tools"))
     import build_beta01 as tc
     from beta253_lifecycle_emulator import build_tool
-    src_root=(BUILD/"beta242_fm846_filter_characters_review"/
-           "source-d3d2bc975f7cae8e127094019ee71abbe6695579aa670e7d15321d295c")
+    validator_sha=stage_exact_bass_validator(out)
+    # Regenerate the missing B242 source include in out, preserving its
+    # SHA-verified FM812 origin rather than requiring stale build directories.
     dirs=[ROOT/"hardware/ac791n/.deps/sloop-fm1/firmware/hal",
           ROOT/"hardware/ac791n/.deps/sloop-fm1/firmware/src",
-          BUILD/"beta43_src",ROOT/"hardware/ac791n/project",src_root,out]
+          BUILD/"beta43_src",ROOT/"hardware/ac791n/project",out]
     absent=[p for p in dirs if not p.is_dir()]
     if absent:
         details="; ".join(str(p.relative_to(ROOT)) for p in absent)
         note=("; restore pinned SLOOP with "
               "'bash scripts/setup-hardware-beta01-macos.sh' "
               "(requires Docker) if .deps/sloop-fm1 is absent. "
-              "The historical beta43_src and beta242 source-* build "
-              "directories are generated/ignored by Git, so pulling "
-              "this branch does NOT recreate them. Find the original "
-              "B242/Beta43 source workspace before native recompilation; "
+              "The beta43_src folder is generated/ignored by Git; "
+              "restore its original inputs if missing. The B242 source-* "
+              "folder is NOT needed: B313 now regenerates its SHA-pinned "
+              "FM812 validator in its temporary directory. "
               "DO NOT substitute unpinned SDK headers.")
         raise ValueError("STOP B313 MISSING NATIVE INCLUDE DIRS: "+details+note)
     includes=["-I"+str(p.relative_to(ROOT)) for p in dirs]
@@ -235,9 +267,11 @@ def native_review(out,original,prereq):
     aliases={name:int(addr,16) for name,addr in re.findall(
         r"^([A-Za-z_]\w*) = (0x[0-9a-fA-F]+);$",alias_text,re.M)}
     need(len(aliases)>=30,"B307 accepted overlay alias map missing")
-    for k in aliases:
-        try:aliases[k]=b307.prior.sym(sy,k)
-        except (KeyError,ValueError):pass
+    missing_aliases=[k for k in aliases if len(sy.get(k,[]))!=1]
+    need(not missing_aliases,
+         "native rebuild lost/duplicated overlay aliases: "+
+         ",".join(missing_aliases))
+    for k in aliases:aliases[k]=b307.prior.sym(sy,k)
     # Auto/filter overlays are recompiled and rebased to the new parent.
     start=APP+len(base)
     b307.prior.write_ld(out/"auto_overlay.ld",aliases,start,"b265_prepare")
@@ -298,7 +332,9 @@ def native_review(out,original,prereq):
          b307.prior.op_call(int(boot[0],16),
                             b307.prior.sym(sy,"normal_loop")),
          "emulator boot hook not unique/unaltered")
-    return {"native_compiled":True,"native_elf_sha256":sha(elf.read_bytes()),
+    return {"native_compiled":True,
+            "pinned_fm812_generated_validator_sha256":validator_sha,
+            "native_elf_sha256":sha(elf.read_bytes()),
             "candidate_native_app_sha256":sha(app.read_bytes()),
             "native_static_free_ram_bytes":free,
             "original_20_byte_transport_link":True,
