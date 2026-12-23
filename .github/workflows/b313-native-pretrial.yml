@@ -25,3 +25,21 @@ jobs:
           echo "B313 host C probe tests PASS only."
           echo "Owner Mac must rebuild JieLi native ELF and run nine-case emulator."
           echo "No physical TIMER calibration, FWSC, device contact, or flash approval."
+  macos-host-compiler:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check Apple clang and Python syntax
+        run: |
+          xcrun clang --version
+          python3 -m py_compile scripts/beta313_native_timer_pretrial_review.py
+      - name: Execute the actual macOS Mach-O native-like host C tests
+        run: |
+          python3 -m unittest discover -s tests -p 'test_beta313*.py' -q
+      - name: Explicit target caveat
+        run: |
+          echo "PASS: Apple Mach-O host fixture and B313 source-only checks."
+          echo "Does not prove JieLi firmware ELF or two-core emulation."
