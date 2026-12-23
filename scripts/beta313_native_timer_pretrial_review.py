@@ -411,8 +411,9 @@ def main():
             native=native_review(out,z,paths)
         result.update(native)
         if args.native_only:
-            result.update(status="PASS B313 NATIVE TIMER/ABI REVIEW - EMULATOR NOT RUN",
-                          guards_pass=True,emulator_cases_passed=0)
+            result.update(status="INCOMPLETE B313: native TIMER/ABI review passed; 9-case emulator still required",
+                          native_stage_pass=True,guards_pass=False,
+                          emulator_cases_passed=0)
         else:
             sy=b307.prior.symbols((out/"symbols.txt").read_text())
             app=(out/"B313_TIMER_PROBE_REBASED_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").read_bytes()
