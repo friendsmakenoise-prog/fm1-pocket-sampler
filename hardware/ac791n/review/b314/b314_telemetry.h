@@ -27,11 +27,15 @@ static inline unsigned b314_footer_due(uint32_t displayed,uint32_t state_plus_on
 static inline void b314_footer_decimal5(char out[6],uint32_t peak,unsigned valid){
     if(!valid){out[0]='-';out[1]='-';out[2]='-';out[3]='-';out[4]='-';out[5]=0;return;}
     if(peak>99999u){out[0]='O';out[1]='V';out[2]='E';out[3]='R';out[4]='!';out[5]=0;return;}
-    out[0]=(char)('0'+(peak/10000u)%10u);
-    out[1]=(char)('0'+(peak/1000u)%10u);
-    out[2]=(char)('0'+(peak/100u)%10u);
-    out[3]=(char)('0'+(peak/10u)%10u);
-    out[4]=(char)('0'+peak%10u);
+    /* Division-free: avoid pulling a target software-divide helper into
+     * the tiny SRAM-free AUTO overlay. At most 36 subtractions, display only. */
+    static const uint32_t unit[4]={10000u,1000u,100u,10u};
+    for(unsigned i=0u;i<4u;i++){
+        unsigned digit=0u;
+        while(peak>=unit[i]){peak-=unit[i];digit++;}
+        out[i]=(char)('0'+digit);
+    }
+    out[4]=(char)('0'+peak);
     out[5]=0;
 }
 #endif
