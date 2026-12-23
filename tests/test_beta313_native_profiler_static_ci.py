@@ -74,6 +74,23 @@ int main(void){
             run=subprocess.run([str(exe)],capture_output=True,text=True,timeout=60)
             self.assertEqual(run.returncode,0,run.stderr)
 
+    def test_regenerate_exact_fm812_bass_validator_without_b242_tree(self):
+        """The original FM812 generator restores only the required include."""
+        import hashlib
+        import beta123_fm812_with_bass as b123
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)
+            (out/"main_b300.c").write_text(
+                '#include "Beta123_BK11B_DX7_BASS_VALIDATOR.c"\\n')
+            proof=b313.stage_exact_bass_validator(out)
+            v=out/b123.INCLUDE
+            self.assertEqual(proof,hashlib.sha256(v.read_bytes()).hexdigest())
+            self.assertIn("b123_tail_check",v.read_text())
+            self.assertIn("bk11b_bank_validate",v.read_text())
+            self.assertTrue(v.is_file())
+            with self.assertRaisesRegex(ValueError,"pre-existing B313 validator"):
+                b313.stage_exact_bass_validator(out)
+
     def test_b313_does_not_modify_device_firmware_or_companion(self):
         c=(ROOT/"scripts/beta313_native_timer_pretrial_review.py").read_text()
         self.assertNotIn("fwsc",b313.OUTPUT.lower())
