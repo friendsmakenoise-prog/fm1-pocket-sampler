@@ -246,6 +246,8 @@ def stage_timer_diag_linker(out:Path)->str:
     """
     path=out/"B252_review.ld"
     original=path.read_text()
+    need(sha(original.encode())=="1d91e46a99fcc6a9ac82f68b625064efdc310a7851530d3237c075832ac093fb",
+         "exact B307 original linker SHA drift")
     anchor="        *(.sbss*)\n        . = ALIGN(4);\n        _bss_end = .;"
     change=("        *(.sbss*)\n"
             "        . = ALIGN(4);\n"
