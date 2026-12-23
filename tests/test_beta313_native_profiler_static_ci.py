@@ -106,6 +106,40 @@ int main(void){
             with self.assertRaisesRegex(ValueError,"pre-existing B313 sampler-mode codec"):
                 b313.stage_exact_sampler_mode_codec(out)
 
+    def test_mailbox_lines_remain_exactly_aligned_with_postlink_instrumentation(self):
+        import hashlib
+        decl=b313.TARGET_APPEND
+        for name in ("b313_peak_voice_ticks","b313_last_voice_ticks",
+                     "b313_voice_count","b313_probe_count","b313_start_tick"):
+            self.assertIn(name+' __attribute__((section(".b313_diag"),aligned(4),used))',decl)
+        # B313's diagnostics must not appear in the legacy COMMON prefix.
+        self.assertEqual(decl.count('section(".b313_diag")'),5)
+        self.assertNotIn('section(".bss.b313_diag")',decl)
+        # Probe the exact rewrite on a fixture with an authentic B307 BSS tail.
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)
+            ld=p/"B252_review.ld"
+            original=(
+                "MEMORY {RAM (rwx): ORIGIN = 0x01c08000, LENGTH = 96K}\\n"
+                "SECTIONS {\\n"
+                "  .bss (NOLOAD): {\\n"
+                "        *(.sbss*)\\n"
+                "        . = ALIGN(4);\\n"
+                "        _bss_end = .;\\n"
+                "  } > RAM\\n"
+                "}\\n")
+            # The real function must reject ad-hoc/newer linker scripts.
+            ld.write_text(original)
+            with self.assertRaisesRegex(ValueError,"original linker SHA drift"):
+                b313.stage_timer_diag_linker(p)
+        src=(ROOT/"scripts/beta313_native_timer_pretrial_review.py").read_text()
+        self.assertIn("mailbox%64==0",src)
+        self.assertIn("mailbox==0x01c1db40",src)
+        self.assertIn("stack==mailbox+128",src)
+        self.assertIn("link_addr==0x01c1e8f8",src)
+        self.assertIn("free==5856",src)
+        self.assertIn("linker BSS slice anchor drift",src)
+
     def test_b313_does_not_modify_device_firmware_or_companion(self):
         c=(ROOT/"scripts/beta313_native_timer_pretrial_review.py").read_text()
         self.assertNotIn("fwsc",b313.OUTPUT.lower())
