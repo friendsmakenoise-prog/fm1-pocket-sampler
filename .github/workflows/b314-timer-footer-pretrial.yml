@@ -1,0 +1,31 @@
+name: B314 read-only CPU0 TIMER footer source/host preflight
+on:
+  pull_request:
+    paths:
+      - 'hardware/ac791n/review/b314/**'
+      - 'scripts/beta314_*'
+      - 'tests/test_beta314_*'
+      - '.github/workflows/b314-timer-footer-pretrial.yml'
+permissions:
+  contents: read
+jobs:
+  portable-c-compiler:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python syntax
+        run: python3 -m py_compile scripts/beta314_owner_visible_timer_pretrial_review.py
+      - name: Compile and execute real C timer/footer host tests
+        run: python3 -m unittest discover -s tests -p 'test_beta314*.py' -q
+      - name: Explicit evidence boundary
+        run: |
+          echo 'PASS means Mac/Linux host telemetry C logic only.'
+          echo 'Native PI32v2 overlay+9-case emulator require exact B313 owner ZIP and Mac toolchain.'
+          echo 'No hardware TIMER samples, FWSC, sound-bank writes or flash approval.'
