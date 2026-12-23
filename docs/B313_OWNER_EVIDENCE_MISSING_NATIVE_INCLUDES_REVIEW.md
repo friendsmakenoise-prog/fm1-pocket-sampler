@@ -34,3 +34,17 @@ B313's generic missing-include check has been upgraded to report **each absent d
 Once the original dependencies are verified and restored, re-run the consolidated B313 source/native/emulator command. The expected archive is a **new** B313 review ZIP; repeat independent audit only when `guards_pass=true`, `native_compiled=true`, and `emulator_cases_passed=9`.
 
 **FM857 stays installed; Companion Web 0.3.35 stays on the existing server.**
+
+## Follow-up: removed the historical directory prerequisite
+
+The owner's five-path directory probe isolated **only** the B242 `source-*` directory as missing; both pinned SLOOP directories, `beta43_src`, and `project` are present.
+
+An independent include inventory of exact B307 `main_b300.c` against the tracked project tree and pinned SLOOP firmware tree identified the two historical B242-generated C includes:
+
+- `Beta123_BK11B_DX7_BASS_VALIDATOR.c`: recreated using tracked `beta123_fm812_with_bass.validator()`, which requires the original `bk11b_bank.c` SHA-256.
+- `beta207_bb71_stage_d_modes.c`: recreated using tracked `beta207_fm830_sampler_modes_review.codec()`, requiring exact pinned B207 codec SHA, then the same B242 filter preview codec transformation.
+
+B313 now writes both into its **temporary native source directory**; the missing historical B242 directory is not used in the compiler's include list. If historical generated examples are still present, byte mismatches fail closed. Recompiled main/transport, 20-byte link, nine-hook and native/emulator checks are otherwise unchanged.
+
+The earlier B313 owner archive remains a valid **STOP**. CI regression tests prove the two generators can stage their pinned includes, but they do **not** substitute for the full Mac native compiler and two-core emulator. Run the revised B313 runner after pulling the branch; upload the new review ZIP even if it STOPs at a different independent gate.
+
