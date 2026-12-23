@@ -183,6 +183,42 @@ def stage_exact_bass_validator(out:Path)->str:
     return sha(generated)
 
 
+def stage_exact_sampler_mode_codec(out:Path)->str:
+    """Reproduce B242's modified FM830 sampler-mode codec byte-for-byte.
+
+    B207's original codec source has an independent hard SHA pin; B237's
+    preview transform enforces that SHA and restores the exact preview reset.
+    Both generators are tracked; no missing old B242 directory is required.
+    """
+    import beta191_fm822_project_fx_repair as fx
+    import beta207_fm830_sampler_modes_review as b207
+    import beta242_filter_controls as b242
+    name=b207.CODEC
+    need(name=="beta207_bb71_stage_d_modes.c",
+         "historical generated codec file name drift")
+    main=(out/"main_b300.c").read_bytes()
+    need(main.count(('#include "'+name+'"').encode())==1,
+         "exact B307 main generated sampler-mode include drift")
+    original=b207.codec(fx.module()).encode("utf-8")
+    need(sha(original)==b207.B207_CODEC_SHA,
+         "original B207 sample-mode codec SHA drift")
+    generated=b242.preview_codec(original)
+    need(isinstance(generated,bytes) and generated!=original
+         and b'bb237_reset();' in generated,
+         "B242 sampler/filter preview codec transform missing")
+    historical=BUILD/"beta242_fm846_filter_characters_review"
+    for old in sorted(historical.glob("source-*/"+name)):
+        need(old.is_file() and not old.is_symlink()
+             and old.read_bytes()==generated,
+             "historical B242 generated sample codec differs")
+    dest=out/name
+    need(not dest.exists() and not dest.is_symlink(),
+         "unexpected pre-existing B313 sampler-mode codec")
+    dest.write_bytes(generated)
+    need(dest.read_bytes()==generated,"sample codec roundtrip mismatch")
+    return sha(generated)
+
+
 def mock_source(b312_host:bytes)->bytes:
     s=b312_host.decode()
     s=one(s,"int b312_probe_pending(void){",MOCK_INSERT+"\nint b312_probe_pending(void){")
@@ -204,7 +240,8 @@ def native_review(out,original,prereq):
     import build_beta01 as tc
     from beta253_lifecycle_emulator import build_tool
     validator_sha=stage_exact_bass_validator(out)
-    # Regenerate the missing B242 source include in out, preserving its
+    sampler_codec_sha=stage_exact_sampler_mode_codec(out)
+    # Regenerate both missing B242 source includes in out, preserving their
     # SHA-verified FM812 origin rather than requiring stale build directories.
     dirs=[ROOT/"hardware/ac791n/.deps/sloop-fm1/firmware/hal",
           ROOT/"hardware/ac791n/.deps/sloop-fm1/firmware/src",
@@ -334,6 +371,7 @@ def native_review(out,original,prereq):
          "emulator boot hook not unique/unaltered")
     return {"native_compiled":True,
             "pinned_fm812_generated_validator_sha256":validator_sha,
+            "pinned_b242_sampler_mode_codec_sha256":sampler_codec_sha,
             "native_elf_sha256":sha(elf.read_bytes()),
             "candidate_native_app_sha256":sha(app.read_bytes()),
             "native_static_free_ram_bytes":free,
