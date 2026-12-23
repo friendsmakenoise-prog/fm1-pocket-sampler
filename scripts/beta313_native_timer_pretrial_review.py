@@ -177,7 +177,18 @@ def native_review(out,original,prereq):
     dirs=[ROOT/"hardware/ac791n/.deps/sloop-fm1/firmware/hal",
           ROOT/"hardware/ac791n/.deps/sloop-fm1/firmware/src",
           BUILD/"beta43_src",ROOT/"hardware/ac791n/project",src_root,out]
-    need(all(p.is_dir() for p in dirs),"native SDK/includes unavailable")
+    absent=[p for p in dirs if not p.is_dir()]
+    if absent:
+        details="; ".join(str(p.relative_to(ROOT)) for p in absent)
+        note=("; restore pinned SLOOP with "
+              "'bash scripts/setup-hardware-beta01-macos.sh' "
+              "(requires Docker) if .deps/sloop-fm1 is absent. "
+              "The historical beta43_src and beta242 source-* build "
+              "directories are generated/ignored by Git, so pulling "
+              "this branch does NOT recreate them. Find the original "
+              "B242/Beta43 source workspace before native recompilation; "
+              "DO NOT substitute unpinned SDK headers.")
+        raise ValueError("STOP B313 MISSING NATIVE INCLUDE DIRS: "+details+note)
     includes=["-I"+str(p.relative_to(ROOT)) for p in dirs]
     flags=["-std=c11","-Os","-ffunction-sections","-fno-builtin",
            "-Wall","-Wno-unused-function"]
