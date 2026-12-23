@@ -1,0 +1,30 @@
+name: B315 FM858 diagnostic FWSC review-only source gates
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta315_*'
+      - 'tests/test_beta315_*'
+      - '.github/workflows/b315-fm858-fwsc-review.yml'
+permissions:
+  contents: read
+jobs:
+  no-flash-packaging-source:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate B315 compiler syntax
+        run: python3 -m py_compile scripts/beta315_fm858_timer_fwsc_candidate_review.py
+      - name: Run safety and identity guard tests
+        run: python3 -m unittest discover -s tests -p 'test_beta315*.py' -q
+      - name: State limits of this host gate
+        run: |
+          echo 'B315 review-only source checks, not a complete FWSC result.'
+          echo 'Only the owner Mac has the exact B304 FM857 firmware wrapper input.'
+          echo 'No device access, firmware flashing, sample-sector verification or hardware trial approval.'
