@@ -166,7 +166,7 @@ def ensure_b313(z):
          b307.prior.sym(sy,"b313_peak_voice_ticks")>=0x01c1e90c,
          "original B313 CPU1/mailbox/diagnostic native geometry changed")
     return r,sy
-def native_overlay(out,z,sy,header:bytes)->dict:
+def native_overlay(out,z,sy,header:bytes,optimize:str="-Os")->dict:
     sys.path.insert(0,str(ROOT/"hardware/ac791n/tools"))
     import build_beta01 as tc
     source=patch_footer(z.read("b265_live.c"))
@@ -205,7 +205,8 @@ def native_overlay(out,z,sy,header:bytes)->dict:
     base=z.read("B313_NATIVE_PARENT_REVIEW_ONLY.bin")
     start=APP+len(base)
     b307.prior.write_ld(out/"auto_overlay.ld",a,start,"b265_prepare")
-    flags=["-std=c11","-Os","-ffunction-sections","-fdata-sections",
+    need(optimize in ("-Os","-Oz"),"B316 unapproved compiler flag")
+    flags=["-std=c11",optimize,"-ffunction-sections","-fdata-sections",
            "-fno-builtin","-Wall","-Werror"]
     b307.prior.native_tool(tc,out,"cc",*flags,"-I",out,
                            "-c",out/"b265_live.c","-o",out/"auto_overlay.o")
