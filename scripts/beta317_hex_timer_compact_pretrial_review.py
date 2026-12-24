@@ -83,7 +83,8 @@ DIRECT_FMUS_LINE='    if(x==144||x==185){bb903_text(px,sy,x,y,s,color,scale);ret
 need_direct=B317_HEX_FOOTER.count(DIRECT_FMUS_LINE)
 if need_direct!=1:
     raise ValueError("STOP B317 original FMUS source line no longer unique")
-B317_DIRECT_FMUS_FOOTER=B317_HEX_FOOTER.replace(DIRECT_FMUS_LINE,"",1)
+B317_DIRECT_FMUS_FOOTER=B317_HEX_FOOTER.replace(DIRECT_FMUS_LINE,
+    "    (void)y;(void)s;(void)color;(void)scale;\n",1)
 
 QUALIFIERS={
   "launch":"static void launch(void){",
