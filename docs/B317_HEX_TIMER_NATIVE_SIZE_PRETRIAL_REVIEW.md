@@ -25,7 +25,13 @@ The alternative formatter operates on 20 bits with **5 right shifts/masks**, no 
 
 B317 reuses the exact accepted B314 source SHA-256 `dc4137cac443bc6f55d30cff7d2227873cd0cfea517d7f0c7693a5f005e9bbbe` and original B314 header SHA-256 `5c252056698a51de2bb40c38edc55777a44d53b9b5d02230869a21ddbbd4d755`. The only allowed source changes are replacing the *footer UI function* and, for specific variants, adding a C `noinline` attribute to the unchanged `launch()`, `quiet_music()`, `writer_active()` or `perf_page()` helper. All musical DSP, CPU0/CPU1 transport, resonant filter math, original mailbox, RAM and flash layout remain unchanged. A text-inverse assertion proves the original C source is recoverable byte-for-byte.
 
-One Mac run tries up to twelve native `-Oz/-Os` display-only variants and prints each actual linked byte count. **Any candidate longer than 185,180 bytes STOPS at the size gate**. Only if it fits does the runner invoke the real 9-case emulator against accepted B313 and compare all 45 audio/voice/drum/gain/nonzero hashes, including digest fault. Only if those match does it invoke B315's exact source-authenticated FM857 wrapper with UFW/JLFS/SFC CRCs and protected banks. At no point is an unverified candidate sent to the device.
+One Mac run tries up to twenty-one native `-Oz/-Os` display-only variants and prints each actual linked byte count. **Any candidate longer than 185,180 bytes STOPS at the size gate**. Only if it fits does the runner invoke the real 9-case emulator against accepted B313 and compare all 45 audio/voice/drum/gain/nonzero hashes, including digest fault. Only if those match does it invoke B315's exact source-authenticated FM857 wrapper with UFW/JLFS/SFC CRCs and protected banks. At no point is an unverified candidate sent to the device.
+
+## Additional size-saving variant: original FMUS call sites stay original
+
+The native B313 parent has four calls into the old performance footer hook; the positions at **x144 and x185** are the original `bb903_text` FMUS label and value. In an additional, fail-closed subset of the B317 native variants, those two **original machine CALL instructions** are intentionally preserved, rather than redirected to a new overlay whose only action is to call the same original `bb903_text` routine. This removes the redundant pass-through code and keeps FMUS rendering byte-for-byte identical to the native parent.
+
+For these variants the candidate program has **seven redirected original hook sites and two verified original FMUS calls**. All **nine** original locations are still checked against the exact B313 parent, and an independent manifest records the two preserved calls and all remaining modifications. It rejects any target bytes outside the original nine four-byte hook windows. The other existing B317 variants keep all nine redirected calls as before. No musical or diagnostic feature is omitted in either case.
 
 ## Source/portable C acceptance
 
