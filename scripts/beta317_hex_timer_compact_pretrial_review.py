@@ -14,6 +14,7 @@ offline FM858 FWSC packaging. Every output is review-only.
 """
 from __future__ import annotations
 import hashlib
+import json
 from pathlib import Path
 import sys
 
@@ -53,6 +54,15 @@ void __attribute__((noinline,used)) b265_footer(uint16_t *px,uint32_t sy,int32_t
 # Original 185180-byte FM857 program limit is never relaxed.
 VARIANTS=(
   ("oz_hex","-Oz",False,False,True),
+  ("oz_hex_directfmus","-Oz",False,False,True),
+  ("oz_hex_directfmus_launch","-Oz",True,False,True),
+  ("oz_hex_directfmus_quiet","-Oz",False,True,True),
+  ("oz_hex_directfmus_launch_quiet","-Oz",True,True,True),
+  ("oz_hex_directfmus_writer","-Oz",False,False,True),
+  ("oz_hex_directfmus_perf","-Oz",False,False,True),
+  ("oz_hex_directfmus_launch_writer","-Oz",True,False,True),
+  ("os_hex_directfmus","-Os",False,False,True),
+  ("os_hex_directfmus_launch_quiet","-Os",True,True,True),
   ("oz_hex_launch","-Oz",True,False,True),
   ("oz_hex_quiet","-Oz",False,True,True),
   ("oz_hex_launch_quiet","-Oz",True,True,True),
@@ -65,6 +75,16 @@ VARIANTS=(
   ("os_hex_quiet","-Os",False,True,True),
   ("os_hex_launch_quiet","-Os",True,True,True),
 )
+# When FMUS x144/x185 call instructions stay native, don't include
+# a useless bb903_text pass-through branch in the overlay footer at all.
+# This does not remove FMUS: it routes those two original CALLs directly to
+# the original CPU0 main-program bb903_text implementation.
+DIRECT_FMUS_LINE='    if(x==144||x==185){bb903_text(px,sy,x,y,s,color,scale);return;}\n'
+need_direct=B317_HEX_FOOTER.count(DIRECT_FMUS_LINE)
+if need_direct!=1:
+    raise ValueError("STOP B317 original FMUS source line no longer unique")
+B317_DIRECT_FMUS_FOOTER=B317_HEX_FOOTER.replace(DIRECT_FMUS_LINE,"",1)
+
 QUALIFIERS={
   "launch":"static void launch(void){",
   "quiet":"static int quiet_music(void){",
@@ -81,7 +101,8 @@ def display_transform(original:bytes,launch:bool,quiet:bool,label:str="")->bytes
     need(source.count(b314.NEW_FOOTER)==1 and
          source.count("void __attribute__((noinline,used)) b265_poll(")==1,
          "B314 native display source anchor changed")
-    amended=source.replace(b314.NEW_FOOTER,B317_HEX_FOOTER,1)
+    footer=B317_DIRECT_FMUS_FOOTER if "directfmus" in label else B317_HEX_FOOTER
+    amended=source.replace(b314.NEW_FOOTER,footer,1)
     selected={
         "launch":launch,
         "quiet":quiet,
@@ -102,7 +123,7 @@ def display_transform(original:bytes,launch:bool,quiet:bool,label:str="")->bytes
         inverse=inverse.replace(
              anchor.replace("static ","static __attribute__((noinline)) ",1),
              anchor,1)
-    inverse=inverse.replace(B317_HEX_FOOTER,b314.NEW_FOOTER,1)
+    inverse=inverse.replace(footer,b314.NEW_FOOTER,1)
     need(inverse==source,
          "C0HX formatter changed unrelated music/control/safety program bytes")
     for marker in (
@@ -121,7 +142,8 @@ def display_transform(original:bytes,launch:bool,quiet:bool,label:str="")->bytes
              "source semantic marker drift "+marker)
     need(amended.count("b317_footer_hex5(")==1 and
          amended.count('"C0HX"')==1 and
-         "bb903_text(px,sy,x,y,s,color,scale);" in amended,
+         (("bb903_text(px,sy,x,y,s,color,scale);" in amended)
+             ==("directfmus" not in label)),
          "hex value or original FMUS pass-through missing")
     return amended.encode("utf-8")
 def telemetry_header(_hex_flag:bool)->bytes:
@@ -139,6 +161,66 @@ def telemetry_header(_hex_flag:bool)->bytes:
          b"#define B314_REFRESH_PHASES 24u" in new,
          "B317 header not exact original refresh policy + hex-only codec")
     return new
+# Original x144 and x185 FMUS callers remain direct bb903_text CALLs for
+# directfmus variants. These are TWO of B314's nine audited hook sites:
+# no new patch locations. The remaining seven calls keep B314 overlays.
+# At the machine code level, original FMUS rendering is strictly closer
+# to the pre-B313 music/UI parent than passing through b265_footer.
+AUTO_PARENT=b314.native_overlay
+NATIVE_FMUS_CALL_SITES=(0x0200b796,0x0200b7aa)
+def native_overlay_preserving_original_fmus(out,z313,sy,header,*args,**kwargs):
+    proof=AUTO_PARENT(out,z313,sy,header,*args,**kwargs)
+    if "directfmus" not in Path(out).name:return proof
+    app=bytearray(proof["_candidate_app"])
+    original=z313.read("B313_NATIVE_PARENT_REVIEW_ONLY.bin")
+    need(hashlib.sha256(original).hexdigest()==
+         "e615a4f60435548b6190b8148f862c2cace57a1dd7e71317c983540ad9c8079e",
+         "original nine-hook CPU0/CPU1 parent changed")
+    hooks=json.loads((Path(out)/"b314_nine_hooks.json").read_text())
+    need(len(hooks)==9 and len({h["address"] for h in hooks})==9,
+         "B314 complete nine-call provenance missing")
+    patched=[]
+    restored=[]
+    for h in hooks:
+        pc=int(h["address"],16)
+        off=pc-b314.APP
+        need(0<=off<len(original)-4 and
+             original[off:off+4].hex()==h["before"] and
+             app[off:off+4].hex()==h["after"],
+             "B317 original/native overlay CALL opcode mismatch")
+        if pc in NATIVE_FMUS_CALL_SITES:
+            need(h["original"]=="bb903_text" and
+                 h["replacement"]=="b265_footer",
+                 "B317 FMUS x144/x185 original CALL semantic drift")
+            app[off:off+4]=original[off:off+4]
+            restored.append(h["address"])
+        else:
+            patched.append(h["address"])
+    need(len(restored)==2 and len(patched)==7 and
+         {int(x,16) for x in restored}==set(NATIVE_FMUS_CALL_SITES),
+         "B317 failed to restore exactly two native FMUS calls")
+    allowed={int(h["address"],16)-b314.APP+j for h in hooks for j in range(4)}
+    changes={i for i,(a,b) in enumerate(zip(app[:len(original)],original)) if a!=b}
+    need(not (changes-allowed) and
+         not any(i in changes for pc in NATIVE_FMUS_CALL_SITES
+                 for i in range(pc-b314.APP,pc-b314.APP+4)),
+         "B317 main changed outside original hooks or FMUS calls not original")
+    proof["_candidate_app"]=app
+    proof["rebased_app_sha256"]=hashlib.sha256(app).hexdigest()
+    proof["original_nine_sites_verified"]=True
+    proof["original_fmus_native_calls_preserved"]=2
+    proof["new_auto_filter_calls_applied"]=7
+    (Path(out)/"B314_REBASED_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").write_bytes(app)
+    (Path(out)/"b317_direct_fmus_call_review.json").write_text(
+        json.dumps(dict(original_parent_sha256=hashlib.sha256(original).hexdigest(),
+                        restored_original_fmus_call_sites=restored,
+                        linked_auto_filter_call_sites=patched,
+                        altered_main_bytes=len(changes),
+                        all_changes_within_original_nine_sites=True,
+                        source_main_unchanged=True),
+                   indent=2,sort_keys=True)+"\n")
+    return proof
+
 def main()->int:
     need(all(row[1] in ("-Oz","-Os") and row[4] is True for row in VARIANTS),
          "native compiler and hexadecimal flags not pinned")
@@ -147,5 +229,6 @@ def main()->int:
     b316.REVIEW_FWSC=FWSC
     b316.display_transform=display_transform
     b316.telemetry_header=telemetry_header
+    b314.native_overlay=native_overlay_preserving_original_fmus
     return b316.main()
 if __name__=="__main__":raise SystemExit(main())
