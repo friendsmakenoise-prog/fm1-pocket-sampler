@@ -170,7 +170,7 @@ def main():
             first=parent["old"][b315.APP+TARGET_BYTES:
                                   b315.APP+b315.B314_APP_BYTES]
             result.update(
-                b315_stop_reason="188 bytes following FM857 original app are nonblank",
+                b315_stop_reason="188-byte extension is not entirely erased FF",
                 b315_occupied_following_bytes=len(first),
                 b315_occupied_nonff_bytes=sum(x!=255 for x in first),
                 b315_occupied_sha256=sha(first),
