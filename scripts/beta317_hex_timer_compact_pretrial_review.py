@@ -193,6 +193,9 @@ def native_overlay_preserving_original_fmus(out,z313,sy,header,*args,**kwargs):
                  h["replacement"]=="b265_footer",
                  "B317 FMUS x144/x185 original CALL semantic drift")
             app[off:off+4]=original[off:off+4]
+            h["replacement"]="bb903_text"
+            h["after"]=h["before"]
+            h["destination"]=hex(b314.b307.prior.sym(sy,"bb903_text"))
             restored.append(h["address"])
         else:
             patched.append(h["address"])
@@ -211,6 +214,11 @@ def native_overlay_preserving_original_fmus(out,z313,sy,header,*args,**kwargs):
     proof["original_fmus_native_calls_preserved"]=2
     proof["new_auto_filter_calls_applied"]=7
     (Path(out)/"B314_REBASED_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").write_bytes(app)
+    # Keep the existing nine-site manifest faithful to the *actual* candidate:
+    # seven new overlay calls, two original direct FMUS calls. A stale
+    # nine-patched manifest would be misleading to an independent reviewer.
+    (Path(out)/"b314_nine_hooks.json").write_text(
+         json.dumps(hooks,indent=2,sort_keys=True)+"\n")
     (Path(out)/"b317_direct_fmus_call_review.json").write_text(
         json.dumps(dict(original_parent_sha256=hashlib.sha256(original).hexdigest(),
                         restored_original_fmus_call_sites=restored,
