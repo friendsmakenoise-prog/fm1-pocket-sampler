@@ -110,7 +110,7 @@ def native_input(z:zipfile.ZipFile)->bytes:
              all(c.get("case_pass") is True for c in receipt["cases"]),
              "B314 native emulator acceptance incomplete")
     return app
-def parent_inputs(z:zipfile.ZipFile):
+def parent_inputs(z:zipfile.ZipFile,candidate_app_bytes:int=B314_APP_BYTES):
     r=json.loads(z.read("receipt.json"))
     need(r.get("guards_pass") is True and
          r.get("candidate_version")==PARENT_VERSION and
@@ -146,27 +146,35 @@ def parent_inputs(z:zipfile.ZipFile):
     need(old[APP:APP+B304_NATIVE_CODE_BYTES].count(PARENT_VERSION.encode())==2
          and sha(old[APP:APP+B304_NATIVE_CODE_BYTES])==B304_NATIVE_CODE_SHA,
          "B305 independently verified original FM857 executable drift")
-    # Replacement extends B304 code by 188B. The *newly occupied* area
-    # must be unused (FF) in FM857. Never overwrite old suffix assets.
-    extra=old[APP+B304_NATIVE_CODE_BYTES:APP+B314_APP_BYTES]
-    need(len(extra)==B314_APP_BYTES-B304_NATIVE_CODE_BYTES and
-         all(b==0xff for b in extra),
-         "B315 would overwrite nonblank existing FM857 app suffix bytes")
+    # Critical: any byte beyond FM857's original 185180-byte executable
+    # must be *genuinely blank FF*. A shorter compact B316 app does not
+    # consume any additional suffix bytes and must not assume they are FF.
+    need(182360<=candidate_app_bytes<=APP_SLOT and
+         APP+candidate_app_bytes+4096<FIRST_BANK,
+         "candidate executable length/protected bank geometry")
+    extra=old[APP+B304_NATIVE_CODE_BYTES:APP+candidate_app_bytes]
+    if candidate_app_bytes>B304_NATIVE_CODE_BYTES:
+        need(len(extra)==candidate_app_bytes-B304_NATIVE_CODE_BYTES and
+             all(b==0xff for b in extra),
+             "B315 would overwrite nonblank existing FM857 app suffix bytes")
     return dict(parent=parent,rollback=rollback,logical=logical,
                 members=members,old=old,rows=rows)
-def relabel(native:bytes)->bytes:
-    need(isinstance(native,bytes) and len(native)==B314_APP_BYTES and
+def relabel(native:bytes,app_bytes:int=B314_APP_BYTES)->bytes:
+    need(isinstance(native,bytes) and len(native)==app_bytes and
          native.count(PLACEHOLDER)==2 and
          native.count(PARENT_VERSION.encode())==0 and
          native.count(VERSION.encode())==0,
          "native input is not exactly FM-1_994 marked B314 review app")
     code=native.replace(PLACEHOLDER,VERSION.encode())
-    need(len(code)==B314_APP_BYTES and
+    need(len(code)==app_bytes and
          code.count(VERSION.encode())==2 and
          code.count(PLACEHOLDER)==0,"distinct FM858 identity relabel failed")
     return code
-def package(native:bytes,inputs:dict):
-    code=relabel(native)
+def package(native:bytes,inputs:dict,app_bytes:int=B314_APP_BYTES):
+    code=relabel(native,app_bytes)
+    need(182360<=app_bytes<=B314_APP_BYTES and
+         APP+app_bytes+4096<FIRST_BANK,
+         "compacted candidate executable geometry")
     need(all(key in inputs for key in ("parent","old","rollback","logical","members","rows")),
          "original FM857 decoded wrapper absent")
     old=inputs["old"]
@@ -178,16 +186,16 @@ def package(native:bytes,inputs:dict):
          isinstance(logical,bytes) and len(members)==8,
          "unauthenticated FM857 parent wrapper arguments")
     new=bytearray(old)
-    new[APP:APP+B314_APP_BYTES]=code
+    new[APP:APP+app_bytes]=code
     codec.set_jlfs_crc(new,0x4020,new[APP:APP_END])
     codec.set_jlfs_crc(new,0x4000,new[0x4020:AREA_END])
     newplain=bytes(new)
     permitted=set(range(0x4000,0x4004))|set(range(0x4020,0x4024))
-    permitted.update(range(APP,APP+B314_APP_BYTES))
+    permitted.update(range(APP,APP+app_bytes))
     changes=[i for i,(x,y) in enumerate(zip(old,newplain)) if x!=y]
     need(len(changes)>100000 and all(i in permitted for i in changes) and
          newplain[:0x4000]==old[:0x4000] and
-         newplain[APP+B314_APP_BYTES:]==old[APP+B314_APP_BYTES:] and
+         newplain[APP+app_bytes:]==old[APP+app_bytes:] and
          newplain[FIRST_BANK:]==old[FIRST_BANK:] and
          all(newplain[0x4000+i*32:0x4020+i*32]==
              old[0x4000+i*32:0x4020+i*32] for i in range(2,7)),
@@ -206,8 +214,8 @@ def package(native:bytes,inputs:dict):
     need(sfc==newplain[0x4000:FLASH_LEN],
          "independent SFC decoder differs after FM858 wrap")
     jlfs,decoded_app=independent.decode_jlfs(sfc)
-    need(decoded_app[:B314_APP_BYTES]==code and
-         decoded_app[B314_APP_BYTES:]==old[APP+B314_APP_BYTES:APP_END] and
+    need(decoded_app[:app_bytes]==code and
+         decoded_app[app_bytes:]==old[APP+app_bytes:APP_END] and
          decoded_app.count(VERSION.encode())==2 and
          codec.crc(decoded_app)==jlfs[1]["crc16"] and
          sfc[FIRST_BANK-0x4000:]==old[FIRST_BANK:],
@@ -217,16 +225,17 @@ def package(native:bytes,inputs:dict):
        candidate_fwsc_sha256=sha(fwsc),candidate_fwsc_bytes=len(fwsc),
        decoded_candidate_program_sha256=sha(code),
        source_native_b314_sha256=B314_APP_SHA,
+       actual_repacked_native_sha256=sha(native),
        source_owner_b314_zip_sha256=B314_SHA,
        source_fm857_b304_zip_sha256=B304_SHA,
        exact_fm857_parent_sha256=B304_FWSC_SHA,
        exact_fm854_historical_rollback_sha256=FM854_SHA,
-       candidate_app_bytes=B314_APP_BYTES,
+       candidate_app_bytes=app_bytes,
        candidate_firmware_wrapper_bytes=len(fwsc),
        existing_fm857_program_bytes=B304_NATIVE_CODE_BYTES,
-       expanded_into_exact_FF_suffix_bytes=B314_APP_BYTES-B304_NATIVE_CODE_BYTES,
-       original_app_suffix_preserved_bytes=APP_SLOT-B314_APP_BYTES,
-       protected_first_bank_gap_bytes=FIRST_BANK-APP-B314_APP_BYTES,
+       expanded_into_exact_FF_suffix_bytes=max(0,app_bytes-B304_NATIVE_CODE_BYTES),
+       original_app_suffix_preserved_bytes=APP_SLOT-app_bytes,
+       protected_first_bank_gap_bytes=FIRST_BANK-APP-app_bytes,
        seven_nonflash_ufw_members_byte_identical=True,
        protected_jlfs_descriptors_byte_identical=True,
        decoded_flash_changes_only_app_and_two_jlfs_crcs=True,
