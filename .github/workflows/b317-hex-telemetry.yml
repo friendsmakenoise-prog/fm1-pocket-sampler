@@ -1,0 +1,39 @@
+name: B317 exact 20-bit HEX TIMER host and FM857 code-size source gates
+on:
+  pull_request:
+    paths:
+      - 'hardware/ac791n/review/b317/**'
+      - 'scripts/beta317_*'
+      - 'scripts/beta316_compact_fm858_pretrial_review.py'
+      - 'tests/test_beta317_*'
+      - '.github/workflows/b317-hex-telemetry.yml'
+permissions:
+  contents: read
+jobs:
+  full-range-hex-formatter:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate review scripts
+        run: |
+          python3 -m py_compile scripts/beta314_owner_visible_timer_pretrial_review.py
+          python3 -m py_compile scripts/beta315_fm858_timer_fwsc_candidate_review.py
+          python3 -m py_compile scripts/beta316_compact_fm858_pretrial_review.py
+          python3 -m py_compile scripts/beta317_hex_timer_compact_pretrial_review.py
+      - name: Real host C code, all 1048576 hex values and 4096 phase wraps
+        run: |
+          python3 -m unittest discover -s tests -p 'test_beta317*.py' -q
+          python3 -m unittest discover -s tests -p 'test_beta316*.py' -q
+          python3 -m unittest discover -s tests -p 'test_beta315*.py' -q
+      - name: Limit CI conclusions to source and portable C
+        run: |
+          echo 'PI32V2 native ELF sizes and nine-case dual-core emulator must be checked from owner Mac ZIP.'
+          echo 'FM857 occupies nonblank app suffix. Original 185180-byte ceiling remains mandatory.'
+          echo 'HEX readout does not measure microseconds; no FWSC/device writes or flash approval.'

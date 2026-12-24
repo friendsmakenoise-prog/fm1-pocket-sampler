@@ -75,7 +75,7 @@ VARIANTS=(
 def sha(raw:bytes)->str:return hashlib.sha256(raw).hexdigest()
 def need(ok,msg):
     if not ok:raise ValueError("STOP B316: "+msg)
-def display_transform(raw:bytes,retire:bool,compact:bool)->bytes:
+def display_transform(raw:bytes,retire:bool,compact:bool,variant:str="")->bytes:
     need(sha(raw)==B314_B265_SHA,"B314 accepted display source SHA drift")
     s=raw.decode("utf-8")
     original=s
@@ -138,7 +138,9 @@ def main():
     args=ap.parse_args()
     BUILD.mkdir(parents=True,exist_ok=True)
     out=Path(tempfile.mkdtemp(prefix="B316_COMPACT_REVIEW_",dir=BUILD))
-    result=dict(guards_pass=False,firmware_generated=False,flash_approved=False,
+    review_name=OUTPUT.split("_",1)[0]
+    result=dict(review_name=review_name,
+        guards_pass=False,firmware_generated=False,flash_approved=False,
         hardware_trial_approved=False,device_access=False,
         current_device_sample_banks_verified=False,
         companion_fm858_supported_verified=False,
@@ -185,13 +187,14 @@ def main():
                 v=dict(name=label,compile_flag=opt,
                        retirement_qualifier_only=retire,
                        same_status_compact_footer=compact,
-                       alternative_exact_bcd_formatter=bcd,
+                       alternative_exact_bcd_formatter=bcd and "bcd" in label,
+                       alternative_exact_hex_formatter=bcd and "hex" in label,
                        hardware_flash_approved=False,
                        status="STOP / not yet attempted")
                 result["variants"].append(v)
                 try:
                     header=telemetry_header(bcd)
-                    transform=lambda raw,r=retire,c=compact: display_transform(raw,r,c)
+                    transform=lambda raw,r=retire,c=compact,label=label: display_transform(raw,r,c,label)
                     review=b314.native_overlay(stage,z313,sy,header,
                          optimize=opt,source_transform=transform)
                     candidate=bytes(review.pop("_candidate_app"))
@@ -266,7 +269,7 @@ def main():
                 current_device_sample_banks_verified=False,
                 companion_fm858_supported_verified=False,
                 guards_pass=True,
-                status="PASS B316 COMPACT FM858 FWSC REVIEW ONLY / "+
+                status="PASS "+review_name+" COMPACT FM858 FWSC REVIEW ONLY / "+
                        "STRICT ORIGINAL FM857 CODE SIZE / 9-CASE EMULATOR / NOT FLASH APPROVED")
     except (Exception,SystemExit) as exc:
         result.update(
