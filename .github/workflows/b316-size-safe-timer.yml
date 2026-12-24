@@ -1,0 +1,38 @@
+name: B316 preserve original FM857 executable boundary
+on:
+  pull_request:
+    paths:
+      - 'hardware/ac791n/review/b316/**'
+      - 'scripts/beta316_*'
+      - 'scripts/beta315_fm858_timer_fwsc_candidate_review.py'
+      - 'scripts/beta314_owner_visible_timer_pretrial_review.py'
+      - 'tests/test_beta316_*'
+      - '.github/workflows/b316-size-safe-timer.yml'
+permissions:
+  contents: read
+jobs:
+  c-formatter-and-budget:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate B314/B315/B316 code syntax
+        run: |
+          python3 -m py_compile scripts/beta314_owner_visible_timer_pretrial_review.py
+          python3 -m py_compile scripts/beta315_fm858_timer_fwsc_candidate_review.py
+          python3 -m py_compile scripts/beta316_compact_fm858_pretrial_review.py
+      - name: Run native-like source and actual C display regressions
+        run: |
+          python3 -m unittest discover -s tests -p 'test_beta316*.py' -q
+          python3 -m unittest discover -s tests -p 'test_beta315*.py' -q
+      - name: Delimit results
+        run: |
+          echo 'B316 host tests validate 5-digit BCD, 4096 wraps, status UI and binary hard ceiling.'
+          echo 'Only owner Mac can compile PI32v2 compact overlays and run 9-case emulator.'
+          echo 'Never flash review ZIP/FWSC. Exact user NOR banks and Companion FM858 remain unverified.'

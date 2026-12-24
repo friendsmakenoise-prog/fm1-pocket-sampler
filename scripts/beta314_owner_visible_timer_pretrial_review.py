@@ -166,10 +166,18 @@ def ensure_b313(z):
          b307.prior.sym(sy,"b313_peak_voice_ticks")>=0x01c1e90c,
          "original B313 CPU1/mailbox/diagnostic native geometry changed")
     return r,sy
-def native_overlay(out,z,sy,header:bytes)->dict:
+def native_overlay(out,z,sy,header:bytes,optimize:str="-Os",source_transform=None)->dict:
     sys.path.insert(0,str(ROOT/"hardware/ac791n/tools"))
     import build_beta01 as tc
     source=patch_footer(z.read("b265_live.c"))
+    # Optional B316 optimization applies strictly AFTER authentic B314
+    # source validation and is independently inverted/reviewed by caller.
+    if source_transform is not None:
+        need(callable(source_transform),"B316 source transformer must be callable")
+        source=source_transform(source)
+        need(isinstance(source,bytes) and source.count(b'b265_footer(')==1
+             and source.count(b'b265_poll(')==1,
+             "B316 optimizer changed entry points or source shape")
     out.joinpath("b265_live.c").write_bytes(source)
     out.joinpath("b314_telemetry.h").write_bytes(header)
     # The B271 native filter includes b237_filter.h, which in turn includes
@@ -205,7 +213,8 @@ def native_overlay(out,z,sy,header:bytes)->dict:
     base=z.read("B313_NATIVE_PARENT_REVIEW_ONLY.bin")
     start=APP+len(base)
     b307.prior.write_ld(out/"auto_overlay.ld",a,start,"b265_prepare")
-    flags=["-std=c11","-Os","-ffunction-sections","-fdata-sections",
+    need(optimize in ("-Os","-Oz"),"B316 unapproved compiler flag")
+    flags=["-std=c11",optimize,"-ffunction-sections","-fdata-sections",
            "-fno-builtin","-Wall","-Werror"]
     b307.prior.native_tool(tc,out,"cc",*flags,"-I",out,
                            "-c",out/"b265_live.c","-o",out/"auto_overlay.o")
