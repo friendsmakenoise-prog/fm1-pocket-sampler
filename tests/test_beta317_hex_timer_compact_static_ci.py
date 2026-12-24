@@ -119,6 +119,58 @@ int main(void){
 """
         self.compile_run(prelude+b317.B317_HEX_FOOTER+main)
 
+    def test_two_original_fmus_calls_are_reused_without_new_memory(self):
+        # The alternate source only renders x75/x114; the original two
+        # source CALL instructions at x144/x185 remain bb903_text.
+        self.assertEqual(set(b317.NATIVE_FMUS_CALL_SITES),
+                         {0x0200b796,0x0200b7aa})
+        self.assertNotIn("if(x==144||x==185)",b317.B317_DIRECT_FMUS_FOOTER)
+        self.assertIn("if(x!=75&&x!=114)return;",b317.B317_DIRECT_FMUS_FOOTER)
+        self.assertIn('b317_footer_hex5(',b317.B317_DIRECT_FMUS_FOOTER)
+        source=(ROOT/"scripts/beta317_hex_timer_compact_pretrial_review.py").read_text()
+        self.assertIn('len(restored)==2 and len(patched)==7',source)
+        self.assertIn('h["replacement"]="bb903_text"',source)
+        self.assertIn('h["after"]=h["before"]',source)
+        self.assertIn('all_changes_within_original_nine_sites',source)
+        self.assertIn('b314_nine_hooks.json',source)
+        cc=shutil.which("cc")
+        if not cc:self.skipTest("Host C compiler unavailable")
+        harness=r"""
+#include <stdint.h>
+#include <assert.h>
+#include <string.h>
+#include "b314_telemetry.h"
+enum { B265_OFF=0,B265_ON=1,B265_FLASH=2,
+       B265_AUDIO=3,B265_WORK=4,B265_POWER=5 };
+static unsigned st=B265_ON;
+static uint32_t regs[8]={0};
+static volatile uint32_t b313_peak_voice_ticks=0xcafeu,b313_voice_count=1u;
+static int count;
+static unsigned state(void){return st;}
+static uint32_t *gate(void){return regs;}
+static void bb903_text(uint16_t *px,uint32_t sy,int32_t x,int32_t y,
+ const char *t,uint16_t color,uint32_t scale){
+    (void)px;(void)sy;(void)color;(void)scale;
+    assert(y==220 && (x==75||x==114));
+    if(x==75)assert(strcmp(t,"C0HX")==0);
+    else assert(strcmp(t,"0CAFE")==0);
+    count++;
+}
+"""
+        main=r"""
+int main(void){
+    b265_footer(0,0,75,220,"HPEK",0,1);
+    b265_footer(0,0,114,220,"00000",0,1);
+    /* These two never call the display overlay because their native
+       application CALL instruction remains the *original* bb903_text. */
+    b265_footer(0,0,144,220,"FMUS",0,1);
+    b265_footer(0,0,185,220,"6000",0,1);
+    assert(count==2);
+    return 0;
+}
+"""
+        self.compile_run(harness+b317.B317_DIRECT_FMUS_FOOTER+main)
+
     def test_source_rewrites_preserve_cpu0_cpu1_audio_and_hard_185180b_ceiling(self):
         self.assertEqual(b316.TARGET_BYTES,185180)
         self.assertEqual(b315.B314_APP_BYTES-b316.TARGET_BYTES,188)
