@@ -174,7 +174,9 @@ int main(void){
     def test_source_rewrites_preserve_cpu0_cpu1_audio_and_hard_185180b_ceiling(self):
         self.assertEqual(b316.TARGET_BYTES,185180)
         self.assertEqual(b315.B314_APP_BYTES-b316.TARGET_BYTES,188)
-        self.assertEqual(len(b317.VARIANTS),12)
+        self.assertGreaterEqual(len(b317.VARIANTS),12)
+        self.assertEqual(len({v[0] for v in b317.VARIANTS}),len(b317.VARIANTS))
+        self.assertTrue(any("directfmus" in v[0] for v in b317.VARIANTS))
         self.assertTrue(all(row[1] in ("-Oz","-Os") and row[4] is True
                         for row in b317.VARIANTS))
         self.assertIn("HEX",b317.__doc__.upper())
