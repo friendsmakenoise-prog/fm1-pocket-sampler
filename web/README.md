@@ -1,3 +1,13 @@
+# B-Boy Companion Web — local Web 0.3.36 (FM858 review compatibility)
+
+### Web 0.3.36 — exact FM858 identity and verified backup/restore paths (B318)
+
+Adds only the **exact FM-1_858** identity to the existing Companion 0.3.35 protocol and archive allowlists: full double-read complete-project capture; all three A/B/C sample banks; DX7/Bass; drum physical backup and restore; and slice modes. All original FM855/FM856/FM857 transfers stay available. FM859, malformed suffixes and FM831-only sampler gate extensions **remain blocked**. Web MIDI packet grammar, transaction timing, sample format, CRC requirements, consent-before-restore, explicit before/after identity checks and protected NOR handling are unchanged. No firmware updater exists in Companion.
+
+The **FM858 diagnostic firmware is not yet installed or approved**. This is *source and fixture acceptance only*, not evidence from live FM858 hardware. Current FM857 saved project and sound backups, distinct FM857 recovery firmware, physical NOR readback where possible, and an explicit immutable FM858 firmware SHA approval are still prerequisites. The existing port **8765** is retained; installing/updating the currently running Companion is not automatic. The review launcher is `scripts/start-bboy-companion-fm858.sh` and checks the version and exact allowlist before serving local files.
+
+---
+
 # B-Boy Companion Web — local Web 0.3.35 (FM857 owner workflow)
 
 ### Web 0.3.35 — FM857 occupied-bank backup and five-minute source preview

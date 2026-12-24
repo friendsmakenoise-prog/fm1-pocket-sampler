@@ -13,7 +13,7 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 WEB=ROOT/"web"
-VERSION="B-BOY / WEB 0.3.35"
+VERSION="B-BOY / WEB 0.3.36"
 
 class NoCacheHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -28,10 +28,10 @@ def main():
     p.add_argument("--port",type=int,default=8765)
     a=p.parse_args()
     if not (WEB/"index.html").is_file() or VERSION not in (WEB/"index.html").read_text():
-        print("STOP: Web Companion 0.3.35 files unavailable",file=sys.stderr)
+        print("STOP: Web Companion 0.3.36 files unavailable",file=sys.stderr)
         return 1
     if a.check:
-        print("PASS: Web Companion 0.3.35 local no-cache launcher preflight")
+        print("PASS: Web Companion 0.3.36 local no-cache launcher preflight")
         return 0
     if not 1<=a.port<=65535:
         print("STOP: invalid local server port",file=sys.stderr)
@@ -39,7 +39,7 @@ def main():
     try:
         with ThreadingHTTPServer(("127.0.0.1",a.port),
               partial(NoCacheHandler,directory=str(WEB))) as server:
-            print(f"B-BOY WEB 0.3.35 — http://localhost:{a.port}/",flush=True)
+            print(f"B-BOY WEB 0.3.36 — http://localhost:{a.port}/",flush=True)
             print("No-cache local files only; no firmware flashing.",flush=True)
             server.serve_forever()
     except OSError as e:

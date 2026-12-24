@@ -9,7 +9,7 @@ const base=(identity,record=tiny,recordAfter=tiny)=>({
 });
 
 test("B298 FM855 and FM856 both pass exact firmware gate in complete-project exporter",async()=>{
-  for(const identity of ["FM-1_855","FM-1_856","FM-1_857"]){
+  for(const identity of ["FM-1_855","FM-1_856","FM-1_857","FM-1_858"]){
     assert.equal(packedWriteIdentity(identity),true);
     // Intentionally malformed record reaches the BBP1 parser, proving the
     // exporter no longer mistakes FM856 identity for a changed song.
@@ -18,7 +18,7 @@ test("B298 FM855 and FM856 both pass exact firmware gate in complete-project exp
 });
 
 test("B298 independently preserves real before/after capture consistency guard",async()=>{
-  for(const identity of ["FM-1_855","FM-1_856","FM-1_857"]){
+  for(const identity of ["FM-1_855","FM-1_856","FM-1_857","FM-1_858"]){
     await assert.rejects(
       completeZip(base(identity,tiny,new Uint8Array([1,2,4]))),
       /Song changed across capture/
@@ -27,7 +27,7 @@ test("B298 independently preserves real before/after capture consistency guard",
 });
 
 test("B298 bad firmware and missing records return distinct explanatory errors",async()=>{
-  for(const identity of ["FM-1_858","FM-1_994","FM-1_856x",null]){
+  for(const identity of ["FM-1_859","FM-1_994","FM-1_856x",null]){
     await assert.rejects(
       completeZip(base(identity)),
       /Unsupported firmware for complete project capture/

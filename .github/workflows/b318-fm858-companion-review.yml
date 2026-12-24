@@ -1,0 +1,38 @@
+name: B318 FM858 Companion full offline protocol and backup tests
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'scripts/start-bboy-companion-fm85*.sh'
+      - 'scripts/serve-bboy-companion.py'
+      - 'scripts/run-bboy-web-tests.sh'
+      - '.github/workflows/b318-fm858-companion-review.yml'
+permissions:
+  contents: read
+jobs:
+  offline-web-protocol:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check source syntax and exact B318 no-cache launcher
+        run: |
+          node --check web/app.mjs
+          node --check web/protocol.mjs
+          node --check web/archive.mjs
+          python3 scripts/serve-bboy-companion.py --check
+      - name: Generate real cross-language fixtures and run entire B-Boy Web test suite
+        run: sh scripts/run-bboy-web-tests.sh
+      - name: Prohibit treating source CI as physical firmware approval
+        run: |
+          echo 'PASS means source and synthetic USB/CRC/backup protocol compatibility only.'
+          echo 'No FM858 live device has been tested. No firmware flashing, port changes or MIDI writes.'

@@ -33,7 +33,7 @@ class FakeDir{
     };
   }
 }
-test("Web 0.3.35 occupied Sample C local backup accepts exact FM857 before any restore",async()=>{
+test("Web 0.3.36 occupied Sample C local backup accepts exact FM857 before any restore",async()=>{
   const backup=new FakeDir("Backups"),bytes=new Uint8Array(76800).fill(0xab);
   const saved=await saveBankBackup({backups:backup},2,{identity:"FM-1_857",bytes,crc:crc32(bytes)});
   const folder=backup.dirs.get(saved);
@@ -45,14 +45,14 @@ test("Web 0.3.35 occupied Sample C local backup accepts exact FM857 before any r
   assert.equal(m.bytes,76800);
   assert.equal(m.device_modified,false);
   assert.equal(m.packed_read_end_verified,true);
-  for(const bad of ["FM-1_858","FM-1_857x","FM-1_839","FM-1_994",null]){
+  for(const bad of ["FM-1_859","FM-1_857x","FM-1_839","FM-1_994",null]){
     await assert.rejects(
       saveBankBackup({backups:backup},2,{identity:bad,bytes,crc:crc32(bytes)}),
       /Unsupported backup firmware identity/);
   }
   assert.equal(backup.dirs.size,1,"unsupported firmware made no folder");
 });
-test("Web 0.3.35 drum backup accepts FM857, keeping sector CRC and physical-read proof",async()=>{
+test("Web 0.3.36 drum backup accepts FM857, keeping sector CRC and physical-read proof",async()=>{
   const file=process.env.BBOY_WEB_DRUM_DIR+"/drum-old.raw";
   const raw=new Uint8Array(await readFile(file));
   const sectorCRCs=Array.from({length:56},(_,i)=>crc32(raw.subarray(i*4096,(i+1)*4096)));
@@ -62,7 +62,7 @@ test("Web 0.3.35 drum backup accepts FM857, keeping sector CRC and physical-read
   assert.ok(backups.dirs.get(saved).files.get("manifest.json").bytes);
   assert.equal(backups.dirs.get(saved).files.get("drums_raw_encrypted.bin").bytes.length,229376);
   await assert.rejects(saveDrumBackup({backups},
-      {identity:"FM-1_858",raw,sectorCRCs,physicalReads:1}),/Invalid drum backup/);
+      {identity:"FM-1_859",raw,sectorCRCs,physicalReads:1}),/Invalid drum backup/);
 });
 test("FM857 transfer and backups share exact gates, not an FM number range",()=>{
   for(const id of ["FM-1_855","FM-1_856","FM-1_857"]){
@@ -70,7 +70,7 @@ test("FM857 transfer and backups share exact gates, not an FM number range",()=>
     assert.equal(packedWriteIdentity(id),true);
     assert.equal(drumWriteIdentity(id),true);
   }
-  for(const id of ["FM-1_858","FM-1_839","FM-1_847","FM-1_848","FM-1_857extra"]){
+  for(const id of ["FM-1_859","FM-1_839","FM-1_847","FM-1_848","FM-1_857extra"]){
     assert.equal(supportedIdentity(id),false);
     assert.equal(packedWriteIdentity(id),false);
     assert.equal(drumWriteIdentity(id),false);
@@ -110,10 +110,10 @@ test("No-cache loopback launcher, visible version and explicit five-minute sourc
   const page=readFileSync(new URL("../index.html",import.meta.url),"utf8");
   const start=readFileSync(new URL("../../scripts/start-bboy-companion-fm857.sh",import.meta.url),"utf8");
   const srv=readFileSync(new URL("../../scripts/serve-bboy-companion.py",import.meta.url),"utf8");
-  assert.match(page,/B-BOY \/ WEB 0\.3\.35/);
+  assert.match(page,/B-BOY \/ WEB 0\.3\.36/);
   assert.match(page,/Preview source songs up to 5:00/);
   assert.match(page,/5\.333 seconds for an FM-1 sample slot/);
-  assert.match(page,/src="app.mjs\?v=0\.3\.35"/);
+  assert.match(page,/src="app.mjs\?v=0\.3\.36"/);
   assert.match(start,/No firmware flashing/);
   assert.match(start,/serve-bboy-companion.py/);
   assert.match(srv,/127\.0\.0\.1/);
