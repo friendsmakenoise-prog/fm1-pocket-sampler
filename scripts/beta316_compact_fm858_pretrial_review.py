@@ -288,8 +288,9 @@ def main():
     output=out/OUTPUT
     with zipfile.ZipFile(output,"w",zipfile.ZIP_DEFLATED,compresslevel=7) as z:
         for p in sorted(out.rglob("*")):
-            if p.is_file() and p!=output and p.suffix in
-               (".json",".txt",".log",".h",".c",".elf",".bin",".fwsc",".ld",".zip"):
+            if (p.is_file() and p!=output and
+                    p.suffix in (".json",".txt",".log",".h",".c",
+                                 ".elf",".bin",".fwsc",".ld",".zip")):
                 z.write(p,p.relative_to(out))
     with zipfile.ZipFile(output) as z:
         need(z.testzip() is None,"B316 review ZIP CRC")
