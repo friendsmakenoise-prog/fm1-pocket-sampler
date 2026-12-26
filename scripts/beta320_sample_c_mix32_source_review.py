@@ -46,7 +46,7 @@ def patch(original:bytes)->bytes:
     need(s.count("#define BB40_GAIN_MAX 65534u")==1 and
          s.count("if (v > 131068u) v = 131068u;")==1 and
          s.count("BB_CHOP_MIX_SHIFT 9")==1 and
-         s.count("const int16_t BB420_ULAW_DECODE[256]")==1,
+         s.count("static const int16_t BB420_ULAW_DECODE[256] = {")==1,
          "native sample range/gain bounds changed")
     need(s.count("bb_chop_render_voice(")==3 and
          s.count("bb_chop_render_voice(t, &bb_chop_current[t], 32767)")==1 and
