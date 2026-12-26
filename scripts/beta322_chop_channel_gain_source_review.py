@@ -82,7 +82,7 @@ def patch(raw:bytes,variant:str)->bytes:
          "original uint8 level and mute bounds changed")
     need(s.count("if (v > 131068u) v = 131068u;")==1 and
          s.count("static int32_t bb_chop_render_voice(")==1 and
-         s.count("const int16_t BB420_ULAW_DECODE[256]")==1,
+         s.count("static const int16_t BB420_ULAW_DECODE[256] = {")==1,
          "chop gain/sample maximum bound cannot be proven")
     head=s.index("static int32_t bb_chop_mix_one(")
     tail=s.index("static void bb_irq_quiet(",head)
