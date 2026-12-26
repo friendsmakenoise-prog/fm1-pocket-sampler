@@ -18,6 +18,7 @@ PRELUDE=r"""
 #include <limits.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 static volatile uint8_t bb53_level[5]={100,100,100,65,100};
 static uint8_t bb53_mute[5]={0};
 """
