@@ -36,6 +36,7 @@ B313_ELF_SHA="78068c3a0225ba53da98821c29b93b6fedec51aacd9d4f84e54576b4e0524fe6"
 B313_APP_SHA="8e472bba7bf63a61188e911f00bcf16cadcd4992c1667d0faadc21a6b95367eb"
 B313_VOICE_BYTES=0x1b2
 B320_HEADER=ROOT/"hardware/ac791n/review/b320/b320_chop32.h"
+B320_HEADER_SHA="8746558d411d8cafa70ec899ea184f0854e9209b93ed7d61dd70648aa918cd3d"
 SOURCE_APPLIED_MARKER="    x = b320_interp32(s0,s1,frac);"
 B320_EXPECTED_MAC_SOURCE_SHA="655167c2424427cb0f87b7b68c80635b1eb15864c2917c3211eacff05ea752dc"
 def sha(data:bytes)->str:return hashlib.sha256(data).hexdigest()
@@ -169,7 +170,8 @@ def main():
             owner_disasm.append(z.read("text_disassembly.txt").decode())
         owner_archive.append(p)
         header=B320_HEADER.read_bytes()
-        need(header.count(b"b320_interp32")==1 and
+        need(sha(header)==B320_HEADER_SHA and
+             header.count(b"b320_interp32")==1 and
              header.count(b"b320_output32")==1 and
              header.count(b"uint32_t product")==2 and
              b"int64_t" not in header,
