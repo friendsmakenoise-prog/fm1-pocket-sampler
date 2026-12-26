@@ -1,0 +1,37 @@
+name: B321 native Sample C chop32 PI32v2 pretrial source gates
+on:
+  pull_request:
+    paths:
+      - 'hardware/ac791n/review/b320/**'
+      - 'scripts/beta320_*'
+      - 'scripts/beta321_*'
+      - 'tests/test_beta320_*'
+      - 'tests/test_beta321_*'
+      - '.github/workflows/b321-chop32-native-review.yml'
+permissions:
+  contents: read
+jobs:
+  portable-source-preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile B320/B321 Python review scripts
+        run: |
+          python3 -m py_compile scripts/beta320_sample_c_mix32_source_review.py
+          python3 -m py_compile scripts/beta321_native_chop32_target_preflight_review.py
+      - name: Run bounded chop arithmetic in real C twice under UBSan
+        run: python3 -m unittest discover -s tests -p 'test_beta320*.py' -q
+      - name: B321 native gate and exact ELF parser source test
+        run: python3 -m unittest discover -s tests -p 'test_beta321*.py' -q
+      - name: State exact nonapproval boundary
+        run: |
+          echo 'Host C and native preflight-script source PASS does NOT imply PI32v2 target performance.'
+          echo 'Native PI32v2 linker and 9-case dual-core emulator require the owner Mac SDK and pinned source ZIPs.'
+          echo 'No FWSC or device access; FM857 remains installed and all sound/project backups remain safe.'

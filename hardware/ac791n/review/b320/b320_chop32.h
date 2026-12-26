@@ -1,9 +1,9 @@
 /* B320 REVIEW-ONLY pure chop PCM mathematics.
  * Preserve signed-floor Q16 interpolation and >>9 rounding.
  * Preconditions proven from native B313 source:
- * s0,s1 ∈ [-32768,32767] (int16 mu-law decode);
- * frac ∈ [0,65535]; extra_gain ∈ [0,32768];
- * v->gain_q15 ∈ [0,131068] (bb40_gain_mul clamp).
+ * s0,s1 in [-32768,32767] (int16 mu-law decode);
+ * frac in [0,65535]; extra_gain in [0,32768];
+ * v->gain_q15 in [0,131068] (bb40_gain_mul clamp).
  * Maximum unsigned gain product: 32767*131068 < 2^32;
  * maximum sample product +511: 32768*131068+511 < 2^32.
  * NO RAM globals, NO DSP features removed, NO CPU1 changes.
