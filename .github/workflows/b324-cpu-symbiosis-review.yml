@@ -1,0 +1,32 @@
+name: B324 CPU0 CPU1 mix-aware admission and native trace source review
+on:
+  pull_request:
+    paths:
+      - 'scripts/b324_mix_aware_admission.h'
+      - 'scripts/beta324_*'
+      - 'tests/b324_mix_aware_admission_host.c'
+      - 'tests/test_beta324_*'
+      - '.github/workflows/b324-cpu-symbiosis-review.yml'
+permissions:
+  contents: read
+jobs:
+  bounded-admission-source:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Syntax check historical B309/B310 trace replay
+        run: python3 -m py_compile scripts/beta324_cpu_symbiosis_trace_review.py
+      - name: Run bounded C overlap/admission cases under UB sanitizer at O0 and O2
+        run: python3 -m unittest discover -s tests -p 'test_beta324*.py' -q
+      - name: Explain strict nonactivation boundary
+        run: |
+          echo 'No native calibrated WCETs or hardware timer ratio: additional voice scheduling remains disabled.'
+          echo 'Historical emulator global instruction steps are not CPU0/CPU1 hardware cycles.'
+          echo 'No firmware, no changed CPU1 mailbox or 20-byte transport, no device access.'
