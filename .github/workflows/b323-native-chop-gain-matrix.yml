@@ -1,0 +1,36 @@
+name: B323 safe PI32v2 A/B/C channel gain matrix source preflight
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta322_*'
+      - 'scripts/beta323_*'
+      - 'tests/test_beta322_*'
+      - 'tests/test_beta323_*'
+      - '.github/workflows/b323-native-chop-gain-matrix.yml'
+permissions:
+  contents: read
+jobs:
+  pure-c-and-bridge-script:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python syntax, before any JieLi build
+        run: |
+          python3 -m py_compile scripts/beta322_chop_channel_gain_source_review.py
+          python3 -m py_compile scripts/beta323_native_gain_matrix_emulator_pretrial_review.py
+      - name: Host C volume arithmetic, all levels, million random values
+        run: python3 -m unittest discover -s tests -p 'test_beta322*.py' -q
+      - name: Synthetic 9-case emulator receipt, nested fault and native selection checks
+        run: python3 -m unittest discover -s tests -p 'test_beta323*.py' -q
+      - name: Explicit absence of hardware acceptance
+        run: |
+          echo 'Source and host C PASS only. Owner Mac PI32v2 compile and real emulator acceptance pending.'
+          echo 'Only select variants which reduce native mixer code or instructions, then require all 45 musical hashes.'
+          echo 'No FWSC, USB writes, hardware clock calibration or flash approval.'
