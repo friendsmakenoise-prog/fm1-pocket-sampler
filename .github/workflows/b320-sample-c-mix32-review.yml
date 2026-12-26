@@ -1,0 +1,31 @@
+name: B320 Sample C slice math source and portable C parity
+on:
+  pull_request:
+    paths:
+      - 'hardware/ac791n/review/b320/**'
+      - 'scripts/beta320_*'
+      - 'tests/test_beta320_*'
+      - '.github/workflows/b320-sample-c-mix32-review.yml'
+permissions:
+  contents: read
+jobs:
+  review-only-arithmetic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile Python and C review code
+        run: python3 -m py_compile scripts/beta320_sample_c_mix32_source_review.py
+      - name: Run 1.5 million arithmetic parity tests at O0 and O2 with UBSan
+        run: python3 -m unittest discover -s tests -p 'test_beta320*.py' -q
+      - name: Explicit boundary
+        run: |
+          echo 'Host parity only; cannot infer PI32v2 runtime, final audio buffer or firmware size.'
+          echo 'No native ABI, dual-core emulator or FM858 firmware approved by this run.'
+          echo 'The exact B313 owner ZIP is required for a full source review artifact.'
