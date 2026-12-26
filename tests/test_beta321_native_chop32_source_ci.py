@@ -46,7 +46,7 @@ class NativeChop32Review(unittest.TestCase):
             else:self.assertIn(expected,text)
 
     def test_real_pi32_objdump_symbol_reader_rejects_bad_sizes(self):
-        line="02001cba l     F .text\\t\\t 000001b2 bb_chop_render_voice\\n"
+        line="02001cba l     F .text\t\t 000001b2 bb_chop_render_voice\n"
         self.assertEqual(b321.symbol_size(line,"bb_chop_render_voice"),434)
         with self.assertRaisesRegex(ValueError,"absent/ambiguous"):
             b321.symbol_size(line+line,"bb_chop_render_voice")
