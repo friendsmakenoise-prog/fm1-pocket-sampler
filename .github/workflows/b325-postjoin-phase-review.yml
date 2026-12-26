@@ -1,0 +1,29 @@
+name: B325 CPU0 postjoin MIX phase source audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta325_render_phase_source_gate.py'
+      - 'tests/test_beta325_render_phase_ci.py'
+      - '.github/workflows/b325-postjoin-phase-review.yml'
+permissions:
+  contents: read
+jobs:
+  source-phase-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Source Python syntax
+        run: python3 -m py_compile scripts/beta325_render_phase_source_gate.py
+      - name: Source phase test with optional exact owner B313
+        run: python3 -m unittest discover -s tests -p 'test_beta325*.py' -q
+      - name: Explicit no hardware acceptance
+        run: |
+          echo 'Source-only gate: not a direct installed FM857 binary audit.'
+          echo 'No calibration, no additional CPU0 voices, no FWSC, no hardware access.'
