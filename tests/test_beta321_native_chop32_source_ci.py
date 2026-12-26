@@ -65,6 +65,25 @@ class NativeChop32Review(unittest.TestCase):
         self.assertNotIn("hardware_cycle_count_proven=True",
             (ROOT/"scripts/beta321_native_chop32_target_preflight_review.py").read_text())
 
+    def test_digest_fault_result_is_nested_in_emulator_words(self):
+        # The owner B321 native run (2026-12-26) completed 9/9 cases,
+        # but a report assertion incorrectly read case["first_failure"].
+        # The actual B308/B313 emulator schema nests this in case["words"].
+        source=(ROOT/"scripts/beta321_native_chop32_target_preflight_review.py").read_text()
+        self.assertIn('byname[name]["words"]["first_failure"]',source)
+        self.assertIn('oldby[name]["words"]["first_failure"]',source)
+        self.assertNotIn('byname[name]["first_failure"]',source)
+        owner=Path("/mnt/data/B321_PI32V2_CHOP32_NATIVE_NINE_CASE_REVIEW_ONLY.zip")
+        if owner.is_file():
+            import io,json
+            with zipfile.ZipFile(owner) as z:
+                with zipfile.ZipFile(io.BytesIO(z.read(
+                    "B313_NINE_CASE_NATIVE_EMULATOR_REVIEW_ONLY.zip"))) as inner:
+                    rows=json.loads(inner.read("receipt.json"))["cases"]
+                failures={c["name"]:c["words"]["first_failure"] for c in rows}
+                self.assertEqual(failures["parallel_digest_fault"],6)
+                self.assertEqual(set(failures.values()),{0,6})
+
     def test_exact_accepted_b313_archive_if_available(self):
         paths=[Path("/mnt/data")/b321.B313_NAME,
                ROOT/"hardware/ac791n/build"/b321.B313_NAME,
