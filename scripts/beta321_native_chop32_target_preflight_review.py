@@ -212,7 +212,7 @@ def main():
             oldby={r["name"]:r for r in oldr["cases"]}
             for name in ("parallel_digest_fault",):
                 need(byname[name]["case_pass"] is True and
-                     byname[name]["first_failure"]==oldby[name]["first_failure"]==6,
+                     byname[name]["words"]["first_failure"]==oldby[name]["words"]["first_failure"]==6,
                      "B321 fail-closed CPU1 digest-fault path changed")
             (out/"B321_DIRECT_B313_45_FIELD_MUSICAL_PARITY.json").write_text(
                  json.dumps(matched,indent=2,sort_keys=True)+"\n")
