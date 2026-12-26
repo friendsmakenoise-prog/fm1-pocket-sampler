@@ -42,6 +42,16 @@ B320's source patch changes **only those statements** to bounded unsigned 32-bit
 
 A small `b320_chop32.h` contains the signed-floor helper functions, with **no new globals**. `scripts/beta320_sample_c_mix32_source_review.py` authenticates the exact B313 archive SHA-256 `80fc4c09781ddcecd542e3aeaadb45b7210f84951f598c679b49ef4d2fad9a32` and native `main_b300.c` SHA-256 `87a9d81c7df1a3d89ae649ae05734170b3250459db2dae573aae40a45c8aad98`, verifies bounds/call sites, performs three uniquely anchored source replacements, and proves the inverse restores **every byte** of original source. It generates **source-only** review ZIP, *never* an ELF/FWSC or firmware candidate.
 
+## Standalone B320 owner-download review evidence
+
+A CRC-clean review ZIP was independently generated in the analysis workspace:
+
+- `B320_SAMPLE_C_MIX32_SOURCE_AND_HOST_REVIEW_ONLY.zip`, **105,684 bytes**, exact SHA-256 **`2b19aa905796d808bc11f272bb324d921a912b2793e7733880e1932b5a1109ba`**.
+- Includes inverse-guarded `B320_EXACT_SOURCE_DELTA.patch`, candidate main C source, arithmetic header, real-function host parity harness, JSON test receipt and review-only README.
+- **Does not** contain any owner's sound data, FM858/FWSC firmware, PI32v2 binary or a hardware flashing utility.
+- Derived sound file SHA-256 fingerprints from accepted owner's second Complete Project: A `46e92073fa42a1b2851534b64a6a6a2bda8907e939922cfbf3a52b01093ce4cc`; B `ec9e2b47fc571a18572e7f3610fb02a998932f63003081fdc692c8dff20af91a`; C `d8ee89d1211e1eb8746f187354b7ac9289c259496be8cfcf2d4cd5377f8d3c15`.
+- A successful `guards_pass_for_host_arithmetic_only` entry must **never** be promoted to native PI32v2/firmware/hardware approval.
+
 ## Independent host-parity work already done
 
 Using the exact Sample A/B/C sound data from the user's verified second FM857 Complete Project backup (not synthetic substitutes), independently extracted the original source's **real μ-law decode lookup table, `bb_chop_voice_t` layout and original `bb_chop_render_voice` function**, compiled both original and altered voice functions into one host test, then advanced identical independent voice states.
