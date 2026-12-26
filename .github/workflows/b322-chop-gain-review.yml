@@ -1,0 +1,29 @@
+name: B322 Sample C chopped-channel gain signed32 source equivalence
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta322_*'
+      - 'tests/test_beta322_*'
+      - '.github/workflows/b322-chop-gain-review.yml'
+permissions:
+  contents: read
+jobs:
+  full-uint8-level-equivalence:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify Python source
+        run: python3 -m py_compile scripts/beta322_chop_channel_gain_source_review.py
+      - name: Compile and run original 64bit / four bounded candidate implementations
+        run: python3 -m unittest discover -s tests -p 'test_beta322*.py' -q
+      - name: Source-only evidence warning
+        run: |
+          echo 'Host C exact gain equivalence proves neither PI32v2 cycle reductions nor glitch cure.'
+          echo 'No native ELF, no real Sample C timing, no new FWSC and no hardware access.'
