@@ -131,6 +131,7 @@ def main()->int:
              b323_original_mixer_instructions=b["original_mixer_instructions"],
              b323_origin_B313_sha256=B313_SHA)
         def native_matrix(out:Path,original,prereq):
+            started.append(out)
             need(selected_stage[0] is None,
                  "B323 native matrix called more than once")
             main=(out/"main_b300.c").read_bytes()
@@ -154,6 +155,8 @@ def main()->int:
                     dis=(stage/"text_disassembly.txt").read_text()
                     bytes_=b321.symbol_size(sym,"bb_chop_mix_one")
                     ops=b321.instruction_count(dis,"bb_chop_mix_one")
+                    (stage/"B323_variant_native_meta.json").write_text(
+                        json.dumps(built,sort_keys=True,indent=2)+"\n")
                     row.update(compiled=True,mixer_text_bytes=bytes_,
                                mixer_disasm_instructions=ops,
                                delta_bytes=bytes_-b["original_mixer_bytes"],
@@ -228,11 +231,9 @@ def main()->int:
         # B313 creates an archive regardless of PASS/STOP; post-process the
         # exact existing archive to attach matrix and B323 disposition.
         # The original B313 runner prints its own STOP and output path.
-        root=BUILD
-        candidates=sorted(root.glob("B313_NATIVE_PREFLIGHT_*/"+OUTPUT),
-                          key=lambda p:p.stat().st_mtime,reverse=True)
-        need(bool(candidates),"B323 output archive not found after B313 build")
-        archive=candidates[0]
+        need(len(started)==1,"B323 native matrix not entered exactly once")
+        archive=started[0]/OUTPUT
+        need(archive.is_file(),"B323 output archive not produced in current native run")
         with zipfile.ZipFile(archive) as z:
             need(z.testzip() is None,"preliminary B323 ZIP corrupt")
             entries={n:z.read(n) for n in z.namelist()}
