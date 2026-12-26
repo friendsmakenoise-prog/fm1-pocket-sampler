@@ -48,11 +48,13 @@ def patch(original:bytes)->bytes:
          s.count("BB_CHOP_MIX_SHIFT 9")==1 and
          s.count("static const int16_t BB420_ULAW_DECODE[256] = {")==1,
          "native sample range/gain bounds changed")
+    mixer=s[s.index("static int32_t bb_chop_mix_one("):
+            s.index("static void bb_irq_quiet(",s.index("static int32_t bb_chop_mix_one("))]
     need(s.count("bb_chop_render_voice(")==3 and
          s.count("bb_chop_render_voice(t, &bb_chop_current[t], 32767)")==1 and
          s.count("bb_chop_render_voice(t, &bb_chop_tail[t], g)")==1 and
-         s.count("g = (int32_t)(r << 9);")==1 and
-         s.count("if (r > BB_CHOP_CROSSFADE) r = BB_CHOP_CROSSFADE;")==1,
+         mixer.count("g = (int32_t)(r << 9);")==1 and
+         mixer.count("if (r > BB_CHOP_CROSSFADE) r = BB_CHOP_CROSSFADE;")==1,
          "unknown extra-gain call or crossfade bound changed")
     i=s.index(START);j=s.index(END,i)
     f=s[i:j]
