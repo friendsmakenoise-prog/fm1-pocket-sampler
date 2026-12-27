@@ -56,3 +56,17 @@ The output is only `B326_B323_GAIN_B317_C0HX_COMPACT_NATIVE_EMULATOR_REVIEW_ONLY
 B324/325 proved retrospective trace ordering and exact render stages: CPU1 drum coordination and join wait count towards CPU0 `OPS`, while A/B/C chop, FX and master work occur in **post-join `MIX`**. The original user Sample C playing vs muted measured **TOT +405µs, MIX +361µs, OPS +40µs**; the main new load is after the join. Consequently, even if we make CPU1 acknowledgement fast, any adaptive extra CPU0 work must reserve conservative post-join Sample C and FX time. `B324`'s source-only admission rule remains `calibration_valid=0` until true physical CPU0/CPU1/timer WCET and IRQ/memory margins can be proven; no extra adaptive voice is authorised.
 
 **No B323 firmware flash, no original FM858 B317 flash, no Companion restart, no user sounds or presets compromised.** The original two FM857 Complete Project backups remain the recovery evidence.
+
+## 5. One-shot owner JieLi target preflight (only if source gates pass)
+
+This is the first step that requires the owner's Mac compiler. It **does not** flash or restart the existing FM857/Companion. Keep all three accepted B313/B323/B317 owner ZIPs in their original `hardware/ac791n/build` output folders or `~/Downloads`; the script accepts explicit `--b313-zip`, `--b323-zip`, `--b317-zip` paths if SHA-pinned originals were moved.
+
+```bash
+cd "$HOME/Documents/GitHub/fm1-pocket-sampler"
+git fetch origin
+git switch feature/b326-b323-b317-compact-integration-preflight 2>/dev/null || git switch --track origin/feature/b326-b323-b317-compact-integration-preflight
+git pull --ff-only origin feature/b326-b323-b317-compact-integration-preflight
+python3 -m py_compile scripts/beta326_gain_b317_compact_native_preflight_review.py && python3 -m unittest discover -s tests -p 'test_beta326*.py' -q && python3 scripts/beta326_gain_b317_compact_native_preflight_review.py --source-only && python3 scripts/beta326_gain_b317_compact_native_preflight_review.py
+```
+
+Output for review (PASS or STOP): `B326_B323_GAIN_B317_C0HX_COMPACT_NATIVE_EMULATOR_REVIEW_ONLY.zip`. Upload that ZIP, **not the internal `.bin`** and not the original B317 FWSC. A successful 9/9 emulator run is **not a speed or physical crackle fix**; a separate hardware diagnostic/approval is required. If the saved FM857 executable cap is exceeded, the B326 script must STOP rather than overwrite the occupied suffix.
