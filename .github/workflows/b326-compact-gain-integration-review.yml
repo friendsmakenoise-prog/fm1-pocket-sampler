@@ -1,0 +1,31 @@
+name: B326 B323 gain plus B317 compact C0HX source integration
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta326_gain_b317_compact_native_preflight_review.py'
+      - 'tests/test_beta326_compact_gain_source_ci.py'
+      - '.github/workflows/b326-compact-gain-integration-review.yml'
+permissions:
+  contents: read
+jobs:
+  exact-source-adapter:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Parse pure Python preflight
+        run: python3 -m py_compile scripts/beta326_gain_b317_compact_native_preflight_review.py
+      - name: Source-only three-parent adapter checks
+        run: python3 -m unittest discover -s tests -p 'test_beta326*.py' -q
+      - name: Hardware acceptance must remain incomplete
+        run: |
+          echo 'The public GitHub CI does NOT contain exact owner B313/B323/B317 source ZIPs.'
+          echo 'Do NOT claim that portable CI alone compiled PIE32v2, proved 9-case native emulator parity, or measured Sample C speed.'
+          echo 'A successful source-only preflight on owner ZIPs must precede native target link.'
+          echo 'No FWSC, flashing, Companion restart, current NOR readback, or adaptive second voice.'
