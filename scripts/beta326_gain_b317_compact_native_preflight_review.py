@@ -62,8 +62,8 @@ def locate(name:str,digest:str,explicit:Path|None=None)->Path:
         sorted(BUILD.glob("B3*/*/"+name))+
         sorted(BUILD.glob("B2*/"+name)))
     for p in choices:
-        if p is not None and p.is_file() and not p.is_symlink() and
-           0<p.stat().st_size<20_000_000 and sha(p.read_bytes())==digest:
+        if (p is not None and p.is_file() and not p.is_symlink() and
+            0<p.stat().st_size<20_000_000 and sha(p.read_bytes())==digest):
             return p
     raise ValueError("STOP B326 exact SHA-pinned archive not found: "+name)
 def safezip(path:Path)->zipfile.ZipFile:
