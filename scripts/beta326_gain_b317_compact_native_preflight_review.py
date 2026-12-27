@@ -253,6 +253,11 @@ def direct_fmus_restore(stage:Path,state:dict,build:dict)->dict:
          b"FM-1_857" not in app,
          "B326 would overrun FM857's occupied executable suffix")
     (stage/"B326_GAIN_C0HX_COMPACT_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").write_bytes(app)
+    # Keep B314/B317 legacy evidence names truthful after restoring the
+    # two direct native FMUS calls; never leave a stale nine-patched app.
+    (stage/"B314_REBASED_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").write_bytes(app)
+    (stage/"b314_nine_hooks.json").write_text(
+        json.dumps(hooks,indent=2,sort_keys=True)+"\n")
     (stage/"b326_nine_original_sites.json").write_text(
         json.dumps(hooks,indent=2,sort_keys=True)+"\n")
     build.update(_candidate_app=app,rebased_app_sha256=sha(app),
