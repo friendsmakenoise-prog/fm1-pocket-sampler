@@ -83,10 +83,13 @@ class B326Integration(unittest.TestCase):
             self.assertEqual(sum(x["replacement"]=="bb903_text"
                                  for x in state["b317hooks"]),2)
             self.assertEqual(len(state["b323_parent"]),182360)
-            changed=state.copy()
-            changed["b323_parent"]=state["b323_parent"][:-1]+b"\x00"
-            with self.assertRaisesRegex(ValueError,"native CALL"):
-                # A mutated parent must not be accepted as the real target.
-                b326.direct_fmus_restore(Path("/missing"),changed,dict(_candidate_app=b""))
+            class CorruptParent:
+                def read(self,name):
+                    data=z323.read(name)
+                    if name==b326.B323_PARENT_NAME:
+                        data=data[:-1]+bytes((data[-1]^1,))
+                    return data
+            with self.assertRaisesRegex(ValueError,"parent source or size changed"):
+                b326.match_receipts(z313,CorruptParent(),z317)
 
 if __name__=="__main__":unittest.main()
