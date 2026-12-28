@@ -1,0 +1,30 @@
+name: B327 saved FM857 wrapper reproducibility and review-only FM858
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta327_*'
+      - 'tests/test_beta327_*'
+      - '.github/workflows/b327-fwsc-saved-wrapper-review.yml'
+permissions:
+  contents: read
+jobs:
+  crc-wrapper-source:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Syntax check standalone review wrapper script
+        run: python3 -m py_compile scripts/beta327_fm858_b326_fwsc_saved_wrapper_review.py
+      - name: Check exact SHA pins, old B317 positive-control and nonflash safety gates
+        run: python3 -m unittest discover -s tests -p 'test_beta327*.py' -q
+      - name: No flashed device or actual NOR validation
+        run: |
+          echo 'Generic public CI has no owner native or saved FWSC archives.'
+          echo 'Independent local B327 repack used actual owner B317/B326 and reproduced the original B317 wrapper bit-for-bit.'
+          echo 'CI source-only PASS is not physical device testing or FM858 flash approval.'
