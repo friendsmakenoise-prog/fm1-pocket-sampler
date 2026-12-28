@@ -117,6 +117,13 @@ def generate(z317:zipfile.ZipFile,z326:zipfile.ZipFile):
     need(all(new_members[i]==data["members"][i] for i in range(1,8)),
          "UFW nonflash source member changed")
     first_nonff=old_plain[b315.APP+NATIVE_BYTES:b315.APP+FM857_OCCUPIED]
+    # B315 is a general-purpose accepted wrapper, but its original provenance
+    # fields refer to a *different* B314 experiment. Avoid presenting them
+    # as though the B327 selected native source came from B314.
+    for stale in ("source_native_b314_sha256",
+                  "source_owner_b314_zip_sha256",
+                  "source_fm857_b304_zip_sha256"):
+        report.pop(stale,None)
     report.update(status=
         "PASS B327 ORIGINAL B317 BIT-EXACT REPRODUCTION + B326 MIXER C0HX SAVED FM857 FWSC REVIEW ONLY",
         B317_archive_sha256=B317_SHA,B326_archive_sha256=B326_SHA,
