@@ -365,7 +365,12 @@ def main():
                 need(z.testzip() is None,"new B331 native review archive CRC failed")
                 allfiles={n:z.read(n) for n in z.namelist()}
             receipt=json.loads(allfiles["receipt.json"])
-            receipt.update(outcome)
+            # Do not overwrite the B313 runner's ACTUAL native/emulator result
+            # with our initial STOP defaults. Preserve PASS only when real
+            # nine-case evidence is already in the generated archive.
+            receipt.update({key:value for key,value in outcome.items()
+                            if key not in ("status","guards_pass",
+                                           "native_compiled","emulator_cases_passed")})
             receipt.update(native_compiled=bool(receipt.get("native_elf_sha256")),
                            source_parent_B323_gain=True,
                            J0HX_existing_TIMER_join_observer=True,
