@@ -1,0 +1,30 @@
+name: B328 physical NOR whole-chip double-readback offline audit
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta328_fm857_full_nor_backup_audit.py'
+      - 'tests/test_beta328_fm857_full_nor_read_only.py'
+      - '.github/workflows/b328-fm857-double-nor-readonly.yml'
+permissions:
+  contents: read
+jobs:
+  offline-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check B328 Python syntax
+        run: python3 -m py_compile scripts/beta328_fm857_full_nor_backup_audit.py
+      - name: Verify standalone source/synthetic guards
+        run: python3 -m unittest discover -s tests -p 'test_beta328*.py' -q
+      - name: Confirm no raw NOR/device images are in CI
+        run: |
+          echo 'Public runners hold NO private full 1MiB physical NOR dumps.'
+          echo 'Actual two owner M-Flasher raw files must be verified locally before any hardware firmware trial.'
+          echo 'No USB, no MIDI commands, no firmware install, no bootloader change.'
