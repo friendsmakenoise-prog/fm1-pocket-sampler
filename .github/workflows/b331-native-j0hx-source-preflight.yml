@@ -1,0 +1,31 @@
+name: B331 native J0HX join-wait observer preflight source gate
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta331_*'
+      - 'tests/test_beta331_*'
+      - '.github/workflows/b331-native-j0hx-source-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  no-flash-native-planning:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile B331 review-only Python source
+        run: python3 -m py_compile scripts/beta331_j0hx_native_compact_dualcore_pretrial_review.py
+      - name: Verify no-FWSC and nine-call machine code gates
+        run: python3 -m unittest discover -s tests -p 'test_beta331*.py' -q
+      - name: Scope boundary
+        run: |
+          echo 'This is a source test with NO user-owned binary archives and NO native JieLi compiler.'
+          echo 'Actual native execution needs signed original B313/B323/B326/B330 ZIPs on the owner Mac.'
+          echo 'The B331 runner must STOP if it fails 9/9 x three musical references or exceeds the 185180B original FM857 executable.'
+          echo 'No ROM download mode, M-Flasher, USB, FWSC, firmware installation, or physical timing claim.'
