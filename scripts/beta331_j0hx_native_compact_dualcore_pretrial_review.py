@@ -17,6 +17,7 @@ owner's pinned JieLi Mac environment. CI source gates are NOT native PASS.
 """
 from __future__ import annotations
 import argparse
+from contextlib import ExitStack
 import hashlib
 import io
 import json
@@ -43,9 +44,9 @@ INPUTS={
              "9c65fae176a6b633522144473d14712d5a4ff1b90b3af6b61cfe0ecad2286264"),
     "b326":("B326_B323_GAIN_B317_C0HX_COMPACT_NATIVE_EMULATOR_REVIEW_ONLY.zip",
              "327183a2917350d20a0232a621727995735cd14fab2dad7dbe5e310c0fa7c2ec"),
-    "b330":("B330_CPU0_JOIN_WAIT_TIMER_SOURCE_REVIEW_ONLY.zip",
-             "9dca0514df221e8cd25458c763bad96e2dbc9c2db3d544b4f83ac7333bbe8031"),
 }
+B330_ARCHIVE_NAME="B330_CPU0_JOIN_WAIT_TIMER_SOURCE_REVIEW_ONLY.zip"
+B330_ARCHIVE_SHA="9dca0514df221e8cd25458c763bad96e2dbc9c2db3d544b4f83ac7333bbe8031"
 ORIG_MAIN_SHA="87a9d81c7df1a3d89ae649ae05734170b3250459db2dae573aae40a45c8aad98"
 B323_MAIN_SHA="db30f000ce11fee34fac2079a7bc1a871f01d348735ac65085ec55315d5db476"
 B330_JOIN_HEADER_SHA="51a1cd2b4eb87309386b89dc2acff8521ee590efead9838d5c595923149bcf1e"
@@ -76,17 +77,20 @@ def safezip(path:Path):
              ".." not in name.split("/") for name in names),
          "input ZIP damaged, duplicate or unsafe member "+path.name)
     return z
-def authenticate(z313,z323,z326,z330)->dict:
-    for label,z in zip(INPUTS,(z313,z323,z326,z330)):
-        data=z.read("receipt.json")
-        r=json.loads(data)
-        need(label!="b330" or r.get("host_C_ABI_safe_tests_passed") is True,
-             "B330 four original host ABI tests did not PASS")
-        if label in ("b313","b323","b326"):
-            need(r.get("guards_pass") is True and
-                 r.get("emulator_cases_passed")==9 and
-                 r.get("flash_approved") is False,
-                 label+" musical parity or no-flash gate missing")
+def authenticate(z313,z323,z326,z330=None)->dict:
+    for label,z in zip(INPUTS,(z313,z323,z326)):
+        r=json.loads(z.read("receipt.json"))
+        need(r.get("guards_pass") is True and
+             r.get("emulator_cases_passed")==9 and
+             r.get("flash_approved") is False,
+             label+" musical parity or no-flash gate missing")
+    # The exact B330 source transformation is recreated from SHA-pinned
+    # B313/B326 C files. B330 ZIP is optional extra provenance, not a
+    # fourth required Mac download or an independent native dependency.
+    if z330 is not None:
+        r330=json.loads(z330.read("receipt.json"))
+        need(r330.get("host_C_ABI_safe_tests_passed") is True,
+             "optional original B330 host acceptance changed")
     old=z313.read("main_b300.c")
     modified=z323.read("main_b300.c")
     need(sha(old)==ORIG_MAIN_SHA and
@@ -98,10 +102,12 @@ def authenticate(z313,z323,z326,z330)->dict:
     raw_overlay=z326.read("b265_live.c")
     overlay=b330.patch_overlay(raw_overlay)
     need(sha(h)==B330_JOIN_HEADER_SHA and
-         h==z330.read("b250_render_B330_join_wait_REVIEW_ONLY.h") and
-         sha(overlay)==B330_J0HX_OVERLAY_SHA and
-         overlay==z330.read("b265_live_B330_J0HX_REVIEW_ONLY.c"),
-         "accepted original B330 exact J0HX source transformation drift")
+         sha(overlay)==B330_J0HX_OVERLAY_SHA,
+         "B330 exact independently host-proven J0HX transformation drift")
+    if z330 is not None:
+        need(h==z330.read("b250_render_B330_join_wait_REVIEW_ONLY.h") and
+             overlay==z330.read("b265_live_B330_J0HX_REVIEW_ONLY.c"),
+             "optional original B330 ZIP disagrees with pinned J0HX source")
     need(sha(z326.read(
          "B326_GAIN_C0HX_COMPACT_APP_REVIEW_ONLY_DO_NOT_FLASH.bin"))==
          B326_COMPACT_APP_SHA,
@@ -265,6 +271,8 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__,add_help=False)
     for label in INPUTS:
         ap.add_argument("--"+label+"-zip",type=Path)
+    ap.add_argument("--b330-zip",type=Path,
+                    help="optional source evidence ZIP; not needed for target build")
     ap.add_argument("--source-only",action="store_true",
                     help="PIN + exact source reversion + reference ZIP gates; do not compile")
     args,original_b313_args=ap.parse_known_args()
@@ -283,17 +291,26 @@ def main():
         adaptive_second_voice_enabled=False,
         original_FM857_occupied_executable_bytes=ORIGINAL_EXE_LIMIT)
     try:
-        with safezip(chosen["b313"]) as z313, \
-             safezip(chosen["b323"]) as z323, \
-             safezip(chosen["b326"]) as z326, \
-             safezip(chosen["b330"]) as z330:
+        with ExitStack() as stack:
+            z313=stack.enter_context(safezip(chosen["b313"]))
+            z323=stack.enter_context(safezip(chosen["b323"]))
+            z326=stack.enter_context(safezip(chosen["b326"]))
+            z330=None
+            if args.b330_zip is not None:
+                candidate=args.b330_zip
+                need(candidate.is_file() and not candidate.is_symlink() and
+                     sha(candidate.read_bytes())==B330_ARCHIVE_SHA,
+                     "optional original B330 source ZIP SHA mismatch")
+                z330=stack.enter_context(safezip(candidate))
             state=authenticate(z313,z323,z326,z330)
             outcome.update(source_sha256={k:v[1] for k,v in INPUTS.items()},
+                           original_B330_source_evidence_zip_sha256=B330_ARCHIVE_SHA,
+                           B330_binary_zip_download_required=False,
                            exact_B323_gain_only_source_verified=True,
                            B330_exact_reversible_join_relocation_verified=True,
                            B326_full_CPU1_linked_J0HX_source_derived_exactly=True)
             if args.source_only:
-                outcome.update(status="PASS B331 FOUR ACCEPTED ARCHIVES + EXACT SOURCE-ONLY / NO FWSC",
+                outcome.update(status="PASS B331 THREE NATIVE ARCHIVES + EXACT B330 SOURCE / NO FWSC",
                                guards_pass=True)
                 print(json.dumps(outcome,indent=2,sort_keys=True))
                 return 0
