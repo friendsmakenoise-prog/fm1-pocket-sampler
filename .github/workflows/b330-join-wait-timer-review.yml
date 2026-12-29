@@ -1,0 +1,30 @@
+name: B330 CPU0 join-wait TIMER source relocation review
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta330_*'
+      - 'tests/test_beta330_*'
+      - '.github/workflows/b330-join-wait-timer-review.yml'
+permissions:
+  contents: read
+jobs:
+  source-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Syntax check reversible source patch
+        run: python3 -m py_compile scripts/beta330_join_wait_timer_source_review.py
+      - name: Fail closed source guard tests
+        run: python3 -m unittest discover -s tests -p 'test_beta330*.py' -q
+      - name: No native or hardware claims from source CI
+        run: |
+          echo 'Independent host 57-case source tests exist in owner B330 audit ZIP; public CI has no owner B313/B326 native source ZIP.'
+          echo 'Native JieLi compiler, 9-case emulator and hardware TIMER calibration not run by this job.'
+          echo 'No FWSC, no bootloader/M-Flasher or USB operations; FM857 unchanged.'
