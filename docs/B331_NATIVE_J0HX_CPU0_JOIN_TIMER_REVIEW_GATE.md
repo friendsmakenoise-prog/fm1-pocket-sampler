@@ -37,7 +37,7 @@ Independent source-only JSON `B331_JOIN_WAIT_NATIVE_INPUT_FEASIBILITY_READ_ONLY.
 
 `scripts/beta331_j0hx_native_compact_dualcore_pretrial_review.py` reuses the accepted B313 native toolchain/host/PI32v2 linker and original overlay build, **not a replacement emulator or a new CPU1 ABI**. It:
 
-1. Authenticates all four exact owner ZIP SHA-256s, the original source checksums and every source transform, and imports the accepted B313 compiler/linker gates.
+1. Authenticates the three required owner native ZIP SHA-256s (B313, B323, B326) and recreates B330's exact source transformations with pinned SHA-256s. The original B330 14KB ZIP can be independently supplied as an optional additional source check, but is **not required on the owner's Mac**.
 2. Patches only B313's staged original main with the selected B323 bounded gain and original `b250_render.h` with B330 join-hook timing. Recompiles the **entire CPU0/CPU1 native program** with the original `-Os` flags, original RAM layout and original nine CALL windows.
 3. Derives AUTO linker aliases from the **newly linked native ELF symbols**, re-renders exact B326 `J0HX` source with `-Oz` and existing HEX telemetry header, then rebuilds the unchanged filter, enforcing no new RAM/data/BSS.
 4. Re-encodes original nine PI32 CALL windows; restores the final two original direct FMUS CALLs, retaining exactly seven approved AUTO/filter redirects. Ensures no parent bytes changed outside approved CALL windows.
@@ -45,7 +45,9 @@ Independent source-only JSON `B331_JOIN_WAIT_NATIVE_INPUT_FEASIBILITY_READ_ONLY.
 6. Runs all nine musical dual-core emulator scenarios, compares **45/45 musical audio/voice/drum/gain/nonzero hashes separately against accepted B313, B323 and B326**, and checks the intentional CPU1 digest fault first_failure=6.
 7. Emits a no-FWSC `B331_NATIVE_B323_GAIN_J0HX_JOIN_WAIT_EMULATOR_REVIEW_ONLY.zip` whether the native run passes or stops. No firmware image is built and no device is accessed.
 
-`--source-only` mode requires the same four owner ZIP files but does not run the native toolchain. The public GitHub Mac/Linux CI only runs script syntax and pure source guards and must not be mistaken for actual target acceptance.
+`--source-only` mode requires only the three original B313, B323 and B326 native ZIPs and runs no native toolchain. If the original B330 source ZIP is available, it may be checked with optional `--b330-zip`; its absence does not relax the pinned header/footer SHA-256 gates. The public GitHub Mac/Linux CI only runs script syntax and pure source guards and must not be mistaken for actual target acceptance.
+
+**Build input simplification:** The actual selected B330 J0HX header and overlay C files have immutable SHA-256s from the independently executed four-archive source audit. The native runner reconstructs those files directly from B313/B326 and refuses any checksum drift. **Owner Mac needs no separate B330 ZIP.**
 
 ## Expected owner Mac test (only when requested)
 
@@ -60,7 +62,7 @@ python3 scripts/beta331_j0hx_native_compact_dualcore_pretrial_review.py --source
 python3 scripts/beta331_j0hx_native_compact_dualcore_pretrial_review.py
 ```
 
-If the four original ZIPs are not under their historical `hardware/ac791n/build/B3*/` folders or `~/Downloads`, supply `--b313-zip`, `--b323-zip`, `--b326-zip` and `--b330-zip` with actual paths. The B313 native backend still accepts its original source input switches `--b307-zip`, `--b308-zip`, `--b312-zip`, `--b288-zip`, only when needed. No code path flashes the unit.
+If the **three required** B313/B323/B326 native ZIPs are not in historical `hardware/ac791n/build/B3*/` folders or `~/Downloads`, supply `--b313-zip`, `--b323-zip` and `--b326-zip` with actual paths. B330 is recreated exactly from those sources: no B330 download needed. The B313 native backend still accepts its original source input switches `--b307-zip`, `--b308-zip`, `--b312-zip`, `--b288-zip`, only when needed. No code path flashes the unit.
 
 ## Hardware and recovery boundary
 
