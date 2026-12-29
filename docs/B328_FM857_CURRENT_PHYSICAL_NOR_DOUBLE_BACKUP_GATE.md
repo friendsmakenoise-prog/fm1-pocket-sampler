@@ -4,6 +4,27 @@
 
 This is the first *physical* recovery evidence that the existing two accepted Complete Project archives cannot provide. The independent B317/B327 firmware wrappers were assembled against a **saved** FM857 firmware file, not the actual current 1 MiB NOR image with the user's custom sounds, firmware boot area, calibration and project journal.
 
+## BLOCKER CONFIRMED BY OWNER — M-FLASHER ENTRY IS UNAVAILABLE ON BESPOKE FM857
+
+**29 December 2026: B328 physical acquisition is ON HOLD. DO NOT REPEAT THE M-Flasher GUI steps below on this unit.** The owner confirmed that a prior attempt did not enter ROM DOWNLOAD MODE because this project runs bespoke B-Boy firmware.
+
+This limitation is consistent with our own earliest firmware history:
+- `docs/changelog-v0.9.1.md` states explicitly: "Explicitly ignores the mask-ROM UBOOT SysEx soft key" and adds a linked-image gate rejecting `usb_update_mode`.
+- `hardware/ac791n/tools/build_beta1.py` explicitly rejects a compiled native app containing `usb_update_mode`. The accepted B313 native source `main_b300.c` lacks that literal; source ancestry and this owner's prior unsuccessful test support the ROM-entry blockage but are not a new physical identity/probe test.
+- The generic M-Flasher **DOWNLOAD MODE** button sends `F0 22 24 35 7D F7`, which is distinct from the normal firmware update / M-UPGRADE command `F0 22 24 35 7F F7`. Normal M-UPGRADE remains a known way of installing firmware but **does not** give M-Flasher a full NOR read. See https://fm1-dev.github.io/wiki/MIDI-and-USB.html and https://jvitkauskas.github.io/m-apps/flasher/guide/ .
+- Original stock M-VAVE bootloader has **no firmware-independent key-only ROM-entry combination**. Felucca OCT-/OCT+ and replacement m-bootloader REC at power-on are not implied to exist on our FM857 unit. **Do not install m-bootloader merely to get a backup**: installation itself writes the protected 16KiB bootloader without a pre-existing physical full-chip recovery image.
+
+**Safe alternatives, in order of minimum intervention:**
+
+1. Retain both already accepted FM857 Complete Project backups, verified no-FWSC recovery kit, exact saved FM857 rollback and existing Companion 0.3.35. The full-NOR gate remains explicitly UNSATISFIED, not silently waived.
+2. Do an **offline, review-only architecture** for a native USB-MIDI soft-key ROM entry, but understand that enabling that handler in FM857 requires a **new firmware flash before the missing NOR backup**, reversing the original backup-first safety premise. Source availability, memory-map validity, exact 185180B executable occupancy, all musical functionality and independently verified rollback must be examined before even offering such an experiment. No automatic patch or installation.
+3. A completely independent USB ROM-key hardware dongle, such as a microcontroller-based FM-1 transporter, can bypass the running firmware, but adds physical/USB electrical complexity and has not been tested on this user's unit. Research-only; do not assume the user owns or wants extra hardware.
+4. If the owner explicitly accepts the extra residual recovery risk, a **separately approved normal M-UPGRADE firmware trial** using existing two complete project backups and saved FM857 rollback could be considered, but it must be labelled **no physical full-NOR readback, factory calibration/bootloader/journal and interrupted-update recovery not proven**; user must consent to that specific difference in safety, and no B327 flash authorisation is implied.
+
+**No new B328 Mac command, no repeated M-Flasher attempt.** The Python two-image checker remains correct **only if independently acquired actual raw 1MiB NOR files become available**. The GUI steps below are historical conditional instructions, not a current device action.
+
+---
+
 ## Existing accepted data, still safe
 
 - Two Complete Project FM857 captures (24 December 2026, generation 40) match at the song, A/B/C, DX7/Bass and decrypted/encrypted 16-pad drums: both ZIP CRCs and every component SHA256 passed.
