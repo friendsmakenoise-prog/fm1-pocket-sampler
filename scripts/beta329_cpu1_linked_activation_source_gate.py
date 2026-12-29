@@ -66,12 +66,14 @@ def audit(zip_path:pathlib.Path)->dict:
         auto=z.read("B314_AUTO_READOUT_REVIEW_ONLY.elf")
         need(auto[:5]==b"\x7fELF\x01" and auto[5]==1,
              "not a native 32-bit little endian JieLi ELF")
-        # ELF .text offset is 120 for the original SHA-pinned B326 ELF.
+        # Read actual ELF32 e_shoff and native 40-byte section descriptors.
         import struct
-        off,size,address=struct.unpack_from("<III",auto,4844+40+16)[0],None,None
-        # Independently verify known .text section without trusting any
-        # firmware-generated address or touching the device.
-        section=struct.unpack_from("<IIIIIIIIII",auto,4844+40)
+        shoff=struct.unpack_from("<I",auto,32)[0]
+        section_count=struct.unpack_from("<H",auto,48)[0]
+        need(section_count==5 and shoff+section_count*40<=len(auto),
+             "PI32 ELF section table changed")
+        # Section 1 is the accepted, SHA-pinned native AUTO .text.
+        section=struct.unpack_from("<IIIIIIIIII",auto,shoff+40)
         address,start,nbytes=section[3],section[4],section[5]
         need(address==AUTO_START and nbytes==AUTO_BYTES and
              auto[start:start+nbytes]==app[PARENT_BYTES:PARENT_BYTES+nbytes],
