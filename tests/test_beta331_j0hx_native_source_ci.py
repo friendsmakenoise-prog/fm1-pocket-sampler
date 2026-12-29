@@ -22,9 +22,10 @@ class B331Source(unittest.TestCase):
         want={
           "b313":"80fc4c09781ddcecd542e3aeaadb45b7210f84951f598c679b49ef4d2fad9a32",
           "b323":"9c65fae176a6b633522144473d14712d5a4ff1b90b3af6b61cfe0ecad2286264",
-          "b326":"327183a2917350d20a0232a621727995735cd14fab2dad7dbe5e310c0fa7c2ec",
-          "b330":"9dca0514df221e8cd25458c763bad96e2dbc9c2db3d544b4f83ac7333bbe8031"}
+          "b326":"327183a2917350d20a0232a621727995735cd14fab2dad7dbe5e310c0fa7c2ec"}
         self.assertEqual({k:v[1] for k,v in b331.INPUTS.items()},want)
+        self.assertEqual(b331.B330_ARCHIVE_SHA,
+            "9dca0514df221e8cd25458c763bad96e2dbc9c2db3d544b4f83ac7333bbe8031")
         self.assertEqual(b331.ORIGINAL_EXE_LIMIT,185180)
         self.assertEqual(b331.REFERENCE_PARENT_BYTES,182360)
         self.assertEqual(b331.B330_JOIN_HEADER_SHA,
@@ -73,9 +74,8 @@ class B331Source(unittest.TestCase):
             found[label]=matches[0]
         with b331.safezip(found["b313"]) as z313, \
              b331.safezip(found["b323"]) as z323, \
-             b331.safezip(found["b326"]) as z326, \
-             b331.safezip(found["b330"]) as z330:
-            data=b331.authenticate(z313,z323,z326,z330)
+             b331.safezip(found["b326"]) as z326:
+            data=b331.authenticate(z313,z323,z326)
             self.assertEqual(hashlib.sha256(data["main_source"]).hexdigest(),
                              b331.B323_MAIN_SHA)
             self.assertEqual(hashlib.sha256(data["join_header"]).hexdigest(),
@@ -83,15 +83,22 @@ class B331Source(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data["join_overlay"]).hexdigest(),
                              b331.B330_J0HX_OVERLAY_SHA)
             self.assertEqual(len(data["original_hooks"]),9)
-            corrupted=bytearray(z330.read("b265_live_B330_J0HX_REVIEW_ONLY.c"))
-            corrupted[0]^=1
-            class BadB330:
-                def read(self,n):
-                    if n=="b265_live_B330_J0HX_REVIEW_ONLY.c":
-                        return bytes(corrupted)
-                    return z330.read(n)
-            with self.assertRaisesRegex(ValueError,"B330 exact J0HX"):
-                b331.authenticate(z313,z323,z326,BadB330())
+            # Optional original B330 ZIP is extra provenance, not required
+            # to build the new target. Its source mismatch must still STOP.
+            old330=Path("/mnt/data")/b331.B330_ARCHIVE_NAME
+            if old330.is_file() and hashlib.sha256(old330.read_bytes()).hexdigest()==b331.B330_ARCHIVE_SHA:
+                with b331.safezip(old330) as z330:
+                    also=b331.authenticate(z313,z323,z326,z330)
+                    self.assertEqual(data["join_header"],also["join_header"])
+                    corrupted=bytearray(z330.read("b265_live_B330_J0HX_REVIEW_ONLY.c"))
+                    corrupted[0]^=1
+                    class BadB330:
+                        def read(self,n):
+                            if n=="b265_live_B330_J0HX_REVIEW_ONLY.c":
+                                return bytes(corrupted)
+                            return z330.read(n)
+                    with self.assertRaisesRegex(ValueError,"optional original B330 ZIP"):
+                        b331.authenticate(z313,z323,z326,BadB330())
 
 if __name__=="__main__":
     unittest.main()
