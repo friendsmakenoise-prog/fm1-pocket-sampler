@@ -1,0 +1,30 @@
+name: B329 native CPU1 startup linked-path source gate
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta329_*'
+      - 'tests/test_beta329_*'
+      - '.github/workflows/b329-linked-cpu1-activation-review.yml'
+permissions:
+  contents: read
+jobs:
+  linked-call-source-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile read-only Python audit
+        run: python3 -m py_compile scripts/beta329_cpu1_linked_activation_source_gate.py
+      - name: Validate ELF CALL encodings and four startup/retirement hooks
+        run: python3 -m unittest discover -s tests -p 'test_beta329*.py' -q
+      - name: No hardware certification from public source CI
+        run: |
+          echo 'Public CI has no exact private owner B326 compiled ELF ZIP.'
+          echo 'Independent B329 accepted owner archive separately; this checks source, not physical FM857 CPU1 activity.'
+          echo 'No FWSC, no M-Flasher, no USB, no adaptive extra FM voice.'
