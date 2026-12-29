@@ -332,7 +332,11 @@ def main():
                 # The unchanged/host-proven original 57-case test was run in
                 # B330. The completed native program's musical parity still
                 # has to pass 9 native emulator cases AFTER linking.
+                original_uncompacted_app_sha=linked["candidate_native_app_sha256"]
                 linked.update(
+                    candidate_native_app_sha256=selected["final_app_sha256"],
+                    rebased_app_bytes=selected["native_application_bytes"],
+                    b331_original_precompact_B313_app_sha256=original_uncompacted_app_sha,
                     b331_integrated_JOIN_WAIT=True,
                     b331_original_9_native_calls=len(linked["original_nine_calls"]),
                     b331_compact_auto_bytes=auto["auto_overlay_bytes"],
