@@ -1,0 +1,31 @@
+name: B332 saved FM857 J0HX FM858 wrapper reproducibility review
+on:
+  pull_request:
+    paths:
+      - 'scripts/beta332_*'
+      - 'tests/test_beta332_*'
+      - '.github/workflows/b332-j0hx-saved-wrapper-review.yml'
+permissions:
+  contents: read
+jobs:
+  source-gates-no-device:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile source-only offline FWSC review script
+        run: python3 -m py_compile scripts/beta332_j0hx_fm858_saved_wrapper_review.py
+      - name: Verify immutable SHA pins, two positive controls and fail-closed no-flash declarations
+        run: python3 -m unittest discover -s tests -p 'test_beta332*.py' -q
+      - name: Reiterate unverified hardware and recovery state
+        run: |
+          echo 'Public runners have none of the four SHA-pinned owner ZIP archives.'
+          echo 'The independent offline B332 package was constructed and validated against the original saved FM857 source, not physical live NOR.'
+          echo 'DO NOT FLASH. M-Flasher ROM entry blocked on bespoke FM857.'
+          echo 'No calibrated J0HX, CPU1 load, interrupt timing, adaptive voice or audible crackle relief established.'
