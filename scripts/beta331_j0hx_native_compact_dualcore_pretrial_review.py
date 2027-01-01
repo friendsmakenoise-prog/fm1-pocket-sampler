@@ -61,12 +61,19 @@ def need(ok:bool,msg:str):
     if not ok:raise ValueError("STOP B331: "+msg)
 def locate(label:str,explicit:Path|None=None)->Path:
     name,digest=INPUTS[label]
-    places=(([explicit] if explicit is not None else [])+
-        [BUILD/name,Path.home()/"Downloads"/name,Path("/mnt/data")/name]+
-        sorted(BUILD.glob("B3*/"+name)))
+    def valid(p:Path)->bool:
+        return (p.is_file() and not p.is_symlink() and
+                0<p.stat().st_size<20_000_000 and sha(p.read_bytes())==digest)
+    if explicit is not None:
+        # Explicit evidence must be verified AS SPECIFIED. Silently falling
+        # back to another valid ZIP would hide a corrupt or wrong owner path.
+        need(valid(explicit),
+             "explicit SHA-pinned source missing or mismatched: "+str(explicit))
+        return explicit
+    places=([BUILD/name,Path.home()/"Downloads"/name,Path("/mnt/data")/name]+
+            sorted(BUILD.glob("B3*/"+name)))
     for p in places:
-        if (p is not None and p.is_file() and not p.is_symlink() and
-            0<p.stat().st_size<20_000_000 and sha(p.read_bytes())==digest):
+        if valid(p):
             return p
     raise ValueError("SHA-pinned accepted owner input not found: "+name)
 def safezip(path:Path):
