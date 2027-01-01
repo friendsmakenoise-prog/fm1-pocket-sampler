@@ -222,6 +222,10 @@ def restore_original_fmus_calls(out,linked,build,reference_hooks):
          "B331 unexpectedly changed main-code bytes outside seven redirected CALLs")
     result=bytes(candidate)
     (out/"B331_J0HX_JOIN_WAIT_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").write_bytes(result)
+    # Legacy B314 intermediate is a nine-redirect staged image. The final
+    # B331 program restores two original direct FMUS calls; retain exactly
+    # ONE authoritative binary under every legacy packaging filename.
+    (out/"B314_REBASED_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").write_bytes(result)
     (out/"B313_TIMER_PROBE_REBASED_APP_REVIEW_ONLY_DO_NOT_FLASH.bin").write_bytes(result)
     (out/"b314_nine_hooks.json").write_text(
         json.dumps(hooks,indent=2,sort_keys=True)+"\n")
